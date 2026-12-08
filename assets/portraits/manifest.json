@@ -1,0 +1,3269 @@
+{
+  "version": 1,
+  "fighters": {
+    "ryu": {
+      "sourcePath": "assets/portraits/raw/ryu.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.71,
+            0.46
+          ],
+          [
+            0.66,
+            0.56
+          ],
+          [
+            0.64,
+            0.67
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0.6,
+            "y": 0.38,
+            "w": 0.4,
+            "h": 0.54,
+            "hue": "cool",
+            "maxOpaque": 135,
+            "power": 1.15
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 348,
+        "y": 36,
+        "w": 416,
+        "h": 520
+      },
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.87,
+          "featherPx": 20,
+          "edgeFeather": {
+            "leftPx": 6,
+            "rightPx": 14,
+            "topPx": 0
+          }
+        },
+        "baseHash": "6ee5aed874514271007848c5107ed0709af563675f96208f4fe81558e7758ae1",
+        "overhangHash": "e090edfedfc6be8af205af2a5ecc2260f77b18c60f4b60bc6b0f3ced48bfd291"
+      },
+      "fullHash": "6b208aec553b51a2173319eda7c0850269a48e0b25ee5d1675aebb7c6cee1cd1",
+      "headshotHash": "84aa31bbaeedbd9e66f54307c3e075dc51c39e46689042feadfc8c17be3d7526",
+      "notes": ""
+    },
+    "zangief": {
+      "sourcePath": "assets/portraits/raw/zangief.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": []
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 304,
+        "y": 14,
+        "w": 440,
+        "h": 550
+      },
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "112%",
+        "overhangMask": {
+          "maxY": 0.89,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 6,
+            "rightPx": 6,
+            "topPx": 0
+          },
+          "excludePolys": [
+            {
+              "points": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  0.4,
+                  0
+                ],
+                [
+                  0.4,
+                  0.109
+                ],
+                [
+                  0,
+                  0.109
+                ]
+              ],
+              "edgeFeathers": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "points": [
+                [
+                  0.843,
+                  0.46
+                ],
+                [
+                  1,
+                  0.46
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  0.843,
+                  1
+                ]
+              ],
+              "edgeFeathers": [
+                8,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "baseHash": "9108289916e6e6c854e7d27b8db4a28fbf818ddccc3e78f90ed5fddd2da23547",
+        "overhangHash": "b913755e7e1a9346481c7518dfd7606971495458b75f82a8e92115f0d08be436"
+      },
+      "fullHash": "a6a9e149c20b622dbbea4031239ff3a73ec02068d6e5cfbb9102b774cd744463",
+      "headshotHash": "5c009d5e87681c0d2926771353687e1b6310b5a517d5b0f814c3d17db66b43e1",
+      "notes": ""
+    },
+    "chunli": {
+      "sourcePath": "assets/portraits/raw/chunli.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "extraSeeds": [],
+        "seedBgPoints": [
+          [
+            0.14,
+            0.66
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.82,
+            0.52
+          ],
+          [
+            0.85,
+            0.24
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.02,
+            "w": 0.38,
+            "h": 0.86,
+            "hue": "cool",
+            "maxOpaque": 120,
+            "power": 1.12
+          },
+          {
+            "x": 0.66,
+            "y": 0.28,
+            "w": 0.34,
+            "h": 0.56,
+            "hue": "cool",
+            "maxOpaque": 120,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 368,
+        "y": 66,
+        "w": 344,
+        "h": 430
+      },
+      "fullHash": "fced7592eb5f37a17956455964d9c530597608552f9b8b49e774b759fa063407",
+      "headshotHash": "1ca70a1d5450e117736e03ddfe894425ae834a270e2b621aa2ce46480acfac45",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.86,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 12,
+            "rightPx": 12,
+            "topPx": 0
+          }
+        },
+        "baseHash": "5c8619e329596b063fd3c7ee74a5d247f822f4ca86695df872690b9ff4b20bb4",
+        "overhangHash": "d9677d69a1165eddcde7df0bf59ff201967ea2409eb33fe8aa7dc014812a35fe"
+      }
+    },
+    "ken": {
+      "sourcePath": "assets/portraits/raw/ken.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.7,
+            0.66
+          ],
+          [
+            0.68,
+            0.72
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0.64,
+            "y": 0.6,
+            "w": 0.14,
+            "h": 0.2,
+            "hue": "warm",
+            "maxOpaque": 90,
+            "power": 1.1
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 296,
+        "y": 44,
+        "w": 416,
+        "h": 520
+      },
+      "popout": {
+        "enabled": true,
+        "panX": "0%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.87,
+          "featherPx": 20,
+          "edgeFeather": {
+            "leftPx": 6,
+            "rightPx": 8,
+            "topPx": 0
+          }
+        },
+        "baseHash": "e5d84ccf908aef9738d0b77e38c9da009726fdc1fc5beeb39fa84150515ff65e",
+        "overhangHash": "192d8057fada97ff229f0603a1571429d4369909baa04a7852748938b346f8b4"
+      },
+      "fullHash": "e7cd24dfeb348f0d704943644e23e93da852b1e6df67c4cc8505aafbdf7c1338",
+      "headshotHash": "8cb31a08fe9763cd69d349c0782efa0f0f78ad33756eef74e031d1ece039f117",
+      "notes": ""
+    },
+    "axl": {
+      "sourcePath": "assets/portraits/raw/axl.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.848,
+            0.754
+          ],
+          [
+            0.805,
+            0.52
+          ],
+          [
+            0.791,
+            0.551
+          ],
+          [
+            0.66,
+            0.62
+          ],
+          [
+            0.66,
+            0.48
+          ],
+          [
+            0.63,
+            0.55
+          ],
+          [
+            0.28,
+            0.28
+          ],
+          [
+            0.768,
+            0.675
+          ],
+          [
+            0.733,
+            0.292
+          ],
+          [
+            0.287,
+            0.307
+          ],
+          [
+            0.18,
+            0.323
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0.02,
+            "y": 0.14,
+            "w": 0.38,
+            "h": 0.68,
+            "hue": "any",
+            "maxOpaque": 115,
+            "power": 1.12
+          },
+          {
+            "x": 0.68,
+            "y": 0.24,
+            "w": 0.3,
+            "h": 0.6,
+            "hue": "any",
+            "maxOpaque": 110,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 328,
+        "y": 38,
+        "w": 344,
+        "h": 430
+      },
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "115%",
+        "overhangMask": {
+          "maxY": 0.9,
+          "featherPx": 16,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 6,
+            "topPx": 0
+          }
+        },
+        "baseHash": "514136659e23f4a4596ffa8af124538f92eec263bad88af9cbdf54f01448a075",
+        "overhangHash": "b815860c82257997467537e3bab4f4913c8554a2d70584c6867eb77c6cbf88c0"
+      },
+      "fullHash": "70e09ecbfec9aab7968462022af4b26c746a0a0583d50db1e549abf81926a93a",
+      "headshotHash": "657e6e802ccef5c85d49f114f7d999bbec9b4af15bbf25f78310600dad231eaa",
+      "notes": ""
+    },
+    "giovanna": {
+      "sourcePath": "assets/portraits/raw/giovanna.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [
+          {
+            "x": 0.26,
+            "y": 0.68,
+            "w": 0.52,
+            "h": 0.32
+          }
+        ],
+        "seedBgPoints": [
+          [
+            0.113,
+            0.715
+          ],
+          [
+            0.223,
+            0.746
+          ],
+          [
+            0.223,
+            0.465
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.42,
+            "w": 0.38,
+            "h": 0.48,
+            "hue": "green",
+            "maxOpaque": 125,
+            "power": 1.12
+          },
+          {
+            "x": 0.54,
+            "y": 0.02,
+            "w": 0.46,
+            "h": 0.56,
+            "hue": "green",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 350,
+        "y": 24,
+        "w": 360,
+        "h": 450
+      },
+      "popout": {
+        "enabled": true,
+        "panX": "-2%",
+        "zoomHeight": "115%",
+        "overhangMask": {
+          "maxY": 0.86,
+          "featherPx": 20,
+          "edgeFeather": {
+            "leftPx": 10,
+            "rightPx": 8,
+            "topPx": 0
+          }
+        },
+        "baseHash": "8b676e9115ec784b79eef92262c20fec13cb6a652171ed3bae4614063167ebfe",
+        "overhangHash": "4bbd6d3e3178f9af61120e57a02b7f22811c645c93b427a1506cc3d39bc16dfb"
+      },
+      "fullHash": "6f06eedeb1f32742cd4c5519fc019f0fe0d7327a0ab73c342ea14d04b4b6d02c",
+      "headshotHash": "01a16e148cbc3c547cc1774f36e00ef6172c75a40d9359bc93c2d0f12c6fe99b",
+      "notes": ""
+    },
+    "cviper": {
+      "sourcePath": "assets/portraits/raw/cviper.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.26,
+            0.45
+          ],
+          [
+            0.76,
+            0.4
+          ],
+          [
+            0.8,
+            0.52
+          ],
+          [
+            0.83,
+            0.65
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0,
+            "w": 0.42,
+            "h": 0.58,
+            "hue": "cool",
+            "maxOpaque": 120,
+            "power": 1.12
+          },
+          {
+            "x": 0,
+            "y": 0.54,
+            "w": 0.32,
+            "h": 0.42,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          },
+          {
+            "x": 0.68,
+            "y": 0.26,
+            "w": 0.32,
+            "h": 0.56,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 358,
+        "y": 52,
+        "w": 360,
+        "h": 450
+      },
+      "fullHash": "bab35546d3979cbe37ef9bf0b25592e412cd8f0d250fbe853626be49c9e3b389",
+      "headshotHash": "b93204a1071fabedc95d45cb8a6c307ef851da4788a6d983345501ebde74bda3",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.94,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 10,
+            "rightPx": 10,
+            "topPx": 0
+          }
+        },
+        "baseHash": "3a5cd08b83008d3518595cf1cf8e19d8f567d86ec266b861c1838bf334527576",
+        "overhangHash": "6251174e5afe06f8aff408436cd5f01bdae2a3209010bc7228943ae8b9610e6b"
+      }
+    },
+    "cammy": {
+      "sourcePath": "assets/portraits/raw/cammy.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": []
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 352,
+        "y": 14,
+        "w": 384,
+        "h": 480
+      },
+      "popout": {
+        "enabled": true,
+        "panX": "-2%",
+        "zoomHeight": "115%",
+        "overhangMask": {
+          "maxY": 0.84,
+          "featherPx": 20,
+          "edgeFeather": {
+            "leftPx": 10,
+            "rightPx": 6,
+            "topPx": 0
+          },
+          "excludePolys": [
+            {
+              "points": [
+                [
+                  0,
+                  0.75
+                ],
+                [
+                  0.196,
+                  0.75
+                ],
+                [
+                  0.196,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ]
+              ],
+              "edgeFeathers": [
+                12,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "baseHash": "7cadf06a242d98aca1fb7929acfa8449f512eb87d1a2fc3376c76f4c7af73bc8",
+        "overhangHash": "5f2027dd29a48e27670e33b9cca9c9ac32f701a592d35c02ee7b1fe10407c509"
+      },
+      "fullHash": "6b5d767395d4142a21f0c33a6d30357b0c21bbc0a6f61c2a1f802c4d6f726fc1",
+      "headshotHash": "b9468a63c7505e68cff054ac1411e76dfb633ca5dc487c1686c403374a92f3d7",
+      "notes": ""
+    },
+    "vega": {
+      "sourcePath": "assets/portraits/raw/vega.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.14,
+            0.46
+          ],
+          [
+            0.85,
+            0.46
+          ],
+          [
+            0.25,
+            0.65
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.24,
+            "w": 0.34,
+            "h": 0.58,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          },
+          {
+            "x": 0.7,
+            "y": 0.22,
+            "w": 0.3,
+            "h": 0.66,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 252,
+        "y": 54,
+        "w": 368,
+        "h": 460
+      },
+      "fullHash": "f5ea3f6921b7122397bfc0d759db2548e527fbe991f48b61dcdefafb724cf75f",
+      "headshotHash": "829feb50cd02a7cc47e50e76d2a81f00a6a770d94ad37f0d97bd7d4cbcb10119",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.96,
+          "featherPx": 16,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 10,
+            "topPx": 0
+          }
+        },
+        "baseHash": "3c56a290a29433c202e80fdcb9c5e31dd281bd39af03e68bb7c0bce80c0c2b55",
+        "overhangHash": "333bf160f0938a8f3cee0da296a3cb3b66dc8eafd1909c171aa1a6cfd6083678"
+      }
+    },
+    "akuma": {
+      "sourcePath": "assets/portraits/raw/akuma.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "naturalEdgeCrop": {
+          "minEdgeCoverage": 0.04,
+          "depthFrac": 0.08
+        },
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.154,
+            0.469
+          ],
+          [
+            0.211,
+            0.204
+          ],
+          [
+            0.704,
+            0.631
+          ],
+          [
+            0.648,
+            0.7
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.02,
+            "w": 1,
+            "h": 0.84,
+            "hue": "any",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 320,
+        "y": 48,
+        "w": 368,
+        "h": 460
+      },
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.93,
+          "featherPx": 16,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 6,
+            "topPx": 0
+          },
+          "excludePolys": [
+            {
+              "points": [
+                [
+                  0,
+                  0.81
+                ],
+                [
+                  0.183,
+                  0.81
+                ],
+                [
+                  0.183,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ]
+              ],
+              "edgeFeathers": [
+                8,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "baseHash": "622c68853ca2cbd7ca3ad223e4088a5438f6ccf5537590a64612a7b3be65b861",
+        "overhangHash": "2c8c26f62fd1d06e142bbed9c89870a42ee313bee33b032420bea5ef2c51cebf"
+      },
+      "fullHash": "6924d4dfb1f60f9bf148707b6c9c329b5c16362a85baf491ffc3169342ffd40c",
+      "headshotHash": "db3a69fa9de2b70ef565bbdf97340a43847696f66076b633511678f35052fc51",
+      "notes": ""
+    },
+    "testament": {
+      "sourcePath": "assets/portraits/raw/testament.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.12,
+            0.72
+          ],
+          [
+            0.16,
+            0.82
+          ],
+          [
+            0.84,
+            0.44
+          ],
+          [
+            0.76,
+            0.62
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.5,
+            "w": 0.32,
+            "h": 0.44,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          },
+          {
+            "x": 0.68,
+            "y": 0.16,
+            "w": 0.32,
+            "h": 0.7,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 356,
+        "y": 76,
+        "w": 336,
+        "h": 420
+      },
+      "fullHash": "6434bcd58c7b2e7645dd811b174b20b27048bb5841e95833313f133dfe65a0de",
+      "headshotHash": "22d079f2d3b67bacbc34f84c1c212c595f5983548a838e727f8ec9d3afb5dd49",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.98,
+          "featherPx": 14,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 10,
+            "topPx": 0
+          }
+        },
+        "baseHash": "ffb6b184884b96fb3d17f0b9d001357d7cc439c35c6dec2bd7e7d52a1877331f",
+        "overhangHash": "e74320b1f0a9ec8bd33ed27d7a30f2a60733080f54d332dc47fcc82e2f6dfb65"
+      }
+    },
+    "guile": {
+      "sourcePath": "assets/portraits/raw/guile.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "naturalEdgeCrop": {
+          "protectRects": [
+            {
+              "x": 0.32,
+              "y": 0,
+              "w": 0.38,
+              "h": 0.25
+            }
+          ]
+        },
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.12,
+            0.5
+          ],
+          [
+            0.82,
+            0.65
+          ],
+          [
+            0.88,
+            0.3
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0,
+            "w": 0.3,
+            "h": 0.86,
+            "hue": "warm",
+            "maxOpaque": 120,
+            "power": 1.12
+          },
+          {
+            "x": 0.72,
+            "y": 0.14,
+            "w": 0.28,
+            "h": 0.74,
+            "hue": "warm",
+            "maxOpaque": 120,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 304,
+        "y": 12,
+        "w": 432,
+        "h": 540
+      },
+      "fullHash": "b9e273f0fc76c8c9942335c9785c2324e1c5bcf1082fe3f13ad5abea9b451649",
+      "headshotHash": "303e581ed4f5d36daf986ededd5170e9680cd9d59188312aadd3701c3dda2208",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.86,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 12,
+            "rightPx": 10,
+            "topPx": 0
+          }
+        },
+        "baseHash": "f13d931320d90df16bf6a86cb9638bad9441350afa0426b8071b17a181fa7e3c",
+        "overhangHash": "86d3ba0e7ad1bd0688fa9db403369036c702d2e3d1063efcb34a1c62da66347d"
+      }
+    },
+    "may": {
+      "sourcePath": "assets/portraits/raw/may.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.89,
+            0.14
+          ],
+          [
+            0.16,
+            0.56
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.28,
+            "w": 0.32,
+            "h": 0.66,
+            "hue": "cool",
+            "maxOpaque": 115,
+            "power": 1.12
+          },
+          {
+            "x": 0.72,
+            "y": 0.38,
+            "w": 0.28,
+            "h": 0.56,
+            "hue": "cool",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 332,
+        "y": 20,
+        "w": 368,
+        "h": 460
+      },
+      "fullHash": "62e9a8f93c5ef45896674f7c22260805221b221cd1434f8513e7f854540926e9",
+      "headshotHash": "4b5817fc53357e43d4920739900f6f3ed2b66f9fbf6fba27e85552e68f1b2dbe",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.98,
+          "featherPx": 12,
+          "edgeFeather": {
+            "leftPx": 10,
+            "rightPx": 10,
+            "topPx": 0
+          }
+        },
+        "baseHash": "f93eb0a39a323deb9d4e3662a2eebea0864bf9338b11d473eabd5f1f78571c97",
+        "overhangHash": "a6a86d79aab10073257404e9b2b254de3a9934c90d3de2f9721636276211af30"
+      }
+    },
+    "mbison": {
+      "sourcePath": "assets/portraits/raw/mbison.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.14,
+            0.7
+          ],
+          [
+            0.85,
+            0.66
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0.66,
+            "y": 0.1,
+            "w": 0.34,
+            "h": 0.54,
+            "hue": "any",
+            "maxOpaque": 120,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 340,
+        "y": 52,
+        "w": 352,
+        "h": 440
+      },
+      "fullHash": "73edd042944d80ae94b65c2d305e65c3df7f011be7fccd1565b52bd04ea46f0b",
+      "headshotHash": "64287d8deaa2204846f433c556343d26e016ab1c271ebb25d59fb9ec5efd87a4",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.86,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 8,
+            "topPx": 0
+          },
+          "excludePolys": [
+            {
+              "points": [
+                [
+                  0,
+                  0.78
+                ],
+                [
+                  0.183,
+                  0.78
+                ],
+                [
+                  0.183,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ]
+              ],
+              "edgeFeathers": [
+                10,
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "points": [
+                [
+                  0.837,
+                  0.62
+                ],
+                [
+                  1,
+                  0.62
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  0.837,
+                  1
+                ]
+              ],
+              "edgeFeathers": [
+                10,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "baseHash": "605a4f1f7efe2fa7666428f56508ef6d91b55117dd71e184f3e6cb457da2b232",
+        "overhangHash": "f1107d1eb30a5fa353e5f410af10b2834a1463919b1e52d0520a8c08560ba03e"
+      }
+    },
+    "ky": {
+      "sourcePath": "assets/portraits/raw/ky.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.14,
+            0.46
+          ],
+          [
+            0.86,
+            0.46
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.04,
+            "w": 0.34,
+            "h": 0.56,
+            "hue": "cool",
+            "maxOpaque": 120,
+            "power": 1.12
+          },
+          {
+            "x": 0.68,
+            "y": 0.04,
+            "w": 0.32,
+            "h": 0.54,
+            "hue": "cool",
+            "maxOpaque": 120,
+            "power": 1.12
+          },
+          {
+            "x": 0.72,
+            "y": 0.46,
+            "w": 0.28,
+            "h": 0.42,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 320,
+        "y": 24,
+        "w": 408,
+        "h": 510
+      },
+      "fullHash": "8b9e879c77c75790c08086b3e16ebb73bbbc49482edfde34790420a0f7b58352",
+      "headshotHash": "632d4e1012c2c3a2bf79e9d1953bbb5938ad82b1ceed08e85bbe5de025966a9b",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.94,
+          "featherPx": 20,
+          "edgeFeather": {
+            "leftPx": 10,
+            "rightPx": 10,
+            "topPx": 0
+          }
+        },
+        "baseHash": "4e9c6851519205f1b14a6be00e6d670a68b0c50e4648721e627a75e30bcf144a",
+        "overhangHash": "223cc9cc6eb06a68fa0c33e4c7aa762ce35a344b6e844a0340fe980e2a3172ce"
+      }
+    },
+    "sagat": {
+      "sourcePath": "assets/portraits/raw/sagat.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.14,
+            0.56
+          ],
+          [
+            0.85,
+            0.46
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.16,
+            "w": 0.3,
+            "h": 0.7,
+            "hue": "warm",
+            "maxOpaque": 120,
+            "power": 1.12
+          },
+          {
+            "x": 0.72,
+            "y": 0.1,
+            "w": 0.28,
+            "h": 0.56,
+            "hue": "warm",
+            "maxOpaque": 120,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 354,
+        "y": 26,
+        "w": 360,
+        "h": 450
+      },
+      "fullHash": "b3db7e9d54380d6892a5cd341bfb11c651a578e3ce964fba5776b9f057dce475",
+      "headshotHash": "ec238f709057c322d43c23277d4abe06620936ebced955b33da15386e97eb16f",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.86,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 10,
+            "rightPx": 10,
+            "topPx": 0
+          }
+        },
+        "baseHash": "11f7623d6e7bf6ad72c5ff02506b52327c72b09efc543a843c1a35130e544067",
+        "overhangHash": "8f70645fea91fceb25158385d82fe96a16d5d975e1f6ba28fd3754eb1dbdd432"
+      }
+    },
+    "millia": {
+      "sourcePath": "assets/portraits/raw/millia.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.1,
+            0.44
+          ],
+          [
+            0.86,
+            0.44
+          ],
+          [
+            0.22,
+            0.66
+          ],
+          [
+            0.76,
+            0.64
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.16,
+            "w": 0.32,
+            "h": 0.7,
+            "hue": "cool",
+            "maxOpaque": 120,
+            "power": 1.12
+          },
+          {
+            "x": 0.7,
+            "y": 0.44,
+            "w": 0.3,
+            "h": 0.46,
+            "hue": "cool",
+            "maxOpaque": 120,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 350,
+        "y": 32,
+        "w": 336,
+        "h": 420
+      },
+      "fullHash": "5888e1e7acad63ccd7b3b32dde86694b4fe486269310803d111c5cba44ca4daa",
+      "headshotHash": "b6913c6c4ed5ad3cc50b049df52127c0e97cb3328e0c5f76f9f34441462846f0",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.85,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 12,
+            "rightPx": 12,
+            "topPx": 0
+          }
+        },
+        "baseHash": "ee91d1323a008be42e52c4a7a43c380fdffc01d980125e4cc90f70f007885e1f",
+        "overhangHash": "21d323b2a34a658c040bc851936af49bcd9eeb2905605e5a03f2d8410730e9fd"
+      }
+    },
+    "sol": {
+      "sourcePath": "assets/portraits/raw/sol.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.16,
+            0.25
+          ],
+          [
+            0.86,
+            0.26
+          ],
+          [
+            0.78,
+            0.68
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.2,
+            "w": 0.32,
+            "h": 0.7,
+            "hue": "warm",
+            "maxOpaque": 120,
+            "power": 1.12
+          },
+          {
+            "x": 0.7,
+            "y": 0.12,
+            "w": 0.3,
+            "h": 0.54,
+            "hue": "warm",
+            "maxOpaque": 120,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 340,
+        "y": 26,
+        "w": 376,
+        "h": 470
+      },
+      "fullHash": "a04df7e7df608958699b783c7d99897b58347bf6d9b860e1cef6d6913676e1ea",
+      "headshotHash": "899362aa6e57442527e568e4257563f23c18f5d1537cd0c95d799ba64de40469",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.87,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 12,
+            "rightPx": 6,
+            "topPx": 0
+          }
+        },
+        "baseHash": "92fbc086fd6979227eb5602c1e5b4da5679c5091136a3ff33d564366b44f399d",
+        "overhangHash": "d1ebe1c2a8f2cc060ad2ccb674513ad3299f2d8459a0dfe85a3091fb8420e65a"
+      }
+    },
+    "dan": {
+      "sourcePath": "assets/portraits/raw/dan.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.14,
+            0.68
+          ],
+          [
+            0.83,
+            0.32
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.25,
+            "w": 0.42,
+            "h": 0.62,
+            "hue": "any",
+            "maxOpaque": 120,
+            "power": 1.12
+          },
+          {
+            "x": 0.68,
+            "y": 0.35,
+            "w": 0.32,
+            "h": 0.46,
+            "hue": "any",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 380,
+        "y": 54,
+        "w": 352,
+        "h": 440
+      },
+      "fullHash": "6612af1375d6d89a5600c67e020613800fb6af93b0ff5f49d2a7e2ecac3a0c59",
+      "headshotHash": "600944f0072058beabe01d9d38f49e08faa3d617fc48c9ba113377210ade67df",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.87,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 6,
+            "topPx": 0
+          }
+        },
+        "baseHash": "341b0dc256b7ead86374e9ea7ddf3c6f1e1721fced95e57fb38ebf07720fd7f3",
+        "overhangHash": "45f42fb4bc6c79036301171e1248fd2398964ba2c6fc194b089b838593eb41cf"
+      }
+    },
+    "potemkin": {
+      "sourcePath": "assets/portraits/raw/potemkin.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.133,
+            0.782
+          ],
+          [
+            0.8,
+            0.25
+          ],
+          [
+            0.11,
+            0.35
+          ],
+          [
+            0.77,
+            0.34
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0,
+            "w": 0.36,
+            "h": 0.88,
+            "hue": "warm",
+            "maxOpaque": 120,
+            "power": 1.12
+          },
+          {
+            "x": 0.62,
+            "y": 0,
+            "w": 0.38,
+            "h": 0.78,
+            "hue": "warm",
+            "maxOpaque": 120,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 382,
+        "y": 60,
+        "w": 328,
+        "h": 410
+      },
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.87,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 6,
+            "topPx": 0
+          }
+        },
+        "baseHash": "0d2750f5a68556a5a1b09eb8623f418c9d47c1245bbb3dc944b46de69e7da421",
+        "overhangHash": "b42cecb66bda04631d0a38561812c98bed00026abbc42ab1c9192d934c836c38"
+      },
+      "fullHash": "80cd11fa400d830b0173cc0a88efa8cba37c20ee7c0374eabc3ccf675b1c1969",
+      "headshotHash": "9c4837d9c1c54b8f90db9d9d2ea598ae558d338ba7e3fed801ef3b3d09156b93",
+      "notes": ""
+    },
+    "ragna": {
+      "sourcePath": "assets/portraits/raw/ragna.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.14,
+            0.46
+          ],
+          [
+            0.84,
+            0.4
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.16,
+            "w": 0.32,
+            "h": 0.72,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          },
+          {
+            "x": 0.68,
+            "y": 0.22,
+            "w": 0.32,
+            "h": 0.68,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 332,
+        "y": 44,
+        "w": 352,
+        "h": 440
+      },
+      "fullHash": "912cabb4b494afa1e12037f83a81a51b8e88c71d88a7c4466b30f804bfef4659",
+      "headshotHash": "4550eca392e31da8af685d997b5aa839cefe253656c9988a637bf77490661eb0",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.86,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 10,
+            "rightPx": 10,
+            "topPx": 0
+          },
+          "excludePolys": [
+            {
+              "points": [
+                [
+                  0,
+                  0.78
+                ],
+                [
+                  0.183,
+                  0.78
+                ],
+                [
+                  0.183,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ]
+              ],
+              "edgeFeathers": [
+                10,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "baseHash": "0b23206f579f129868a8e69ac6b6437458669e7a574763e084fd04373b318318",
+        "overhangHash": "a59fc81a80101d06c911564a0acf9bdf7136b2f03baecaab2f2f41f8a6d311e0"
+      }
+    },
+    "jin": {
+      "sourcePath": "assets/portraits/raw/jin.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.15,
+            0.45
+          ],
+          [
+            0.85,
+            0.3
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.48,
+            "w": 0.34,
+            "h": 0.42,
+            "hue": "cool",
+            "maxOpaque": 120,
+            "power": 1.12
+          },
+          {
+            "x": 0.66,
+            "y": 0.24,
+            "w": 0.34,
+            "h": 0.56,
+            "hue": "cool",
+            "maxOpaque": 120,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 336,
+        "y": 54,
+        "w": 352,
+        "h": 440
+      },
+      "fullHash": "8d4b529dac9fc426dd29995fe0aa3b1e2bc7e009c5c4bc0f328848610abf11b2",
+      "headshotHash": "b0f897e2e6109844d2cd92e2493fb1f130900e6227453656b6a9fa9e0f17405d",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.94,
+          "featherPx": 20,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 8,
+            "topPx": 0
+          }
+        },
+        "baseHash": "4521ad24eda0eb1e2b6ae0c1e44e360e2658787d8743f63f2947a2a505aa5c21",
+        "overhangHash": "48d0efb1c9d93d344d219cebc6e0ac23466996561a943b77e388ed8b1599c740"
+      }
+    },
+    "noel": {
+      "sourcePath": "assets/portraits/raw/noel.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.24,
+            0.62
+          ],
+          [
+            0.76,
+            0.42
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.66,
+            "w": 0.28,
+            "h": 0.3,
+            "hue": "cool",
+            "maxOpaque": 125,
+            "power": 1.12
+          },
+          {
+            "x": 0.76,
+            "y": 0.18,
+            "w": 0.24,
+            "h": 0.3,
+            "hue": "cool",
+            "maxOpaque": 125,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 298,
+        "y": 104,
+        "w": 304,
+        "h": 380
+      },
+      "fullHash": "e6438ae2dcaba6a81865eba37390498fb4649d154b4d84b9fdeeb0a4103956b2",
+      "headshotHash": "ae270100acf497fc08161b96f23675db74d691090ccd7f4ea4c861a9c10db384",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.91,
+          "featherPx": 14,
+          "edgeFeather": {
+            "leftPx": 10,
+            "rightPx": 12,
+            "topPx": 0
+          }
+        },
+        "baseHash": "cf1c6a60556c773a29276defde34a93f8eb72c0e2aa11e2ed6cd1892bc7cb81e",
+        "overhangHash": "fea8874c826ac2cd8afbdbcc7b670b39d53b78b65cc9611771ee4a118b4e9e05"
+      }
+    },
+    "taokaka": {
+      "sourcePath": "assets/portraits/raw/taokaka.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.15,
+            0.62
+          ],
+          [
+            0.84,
+            0.68
+          ],
+          [
+            0.24,
+            0.48
+          ],
+          [
+            0.75,
+            0.44
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.04,
+            "w": 0.3,
+            "h": 0.82,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          },
+          {
+            "x": 0.72,
+            "y": 0.14,
+            "w": 0.28,
+            "h": 0.76,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 324,
+        "y": 58,
+        "w": 368,
+        "h": 460
+      },
+      "fullHash": "576cd9e333acb45c732e67116c411904097ee43adb8326d5a1209cadd73a7235",
+      "headshotHash": "66fb6f5c8b30238184eadd6b2d979dbdbf2632ba4b7ff05f7cd3def3030d0928",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.87,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 10,
+            "rightPx": 8,
+            "topPx": 0
+          }
+        },
+        "baseHash": "579d92d8d0ce558f4a488f11a829222cfcf49652bedb03ac18a5985f25da39e0",
+        "overhangHash": "f82168b494772ad8868552fbe0cf4cd1a3a7d646190c4ddffd8e029b1eccfecc"
+      }
+    },
+    "tager": {
+      "sourcePath": "assets/portraits/raw/tager.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.14,
+            0.45
+          ],
+          [
+            0.86,
+            0.36
+          ],
+          [
+            0.22,
+            0.24
+          ],
+          [
+            0.74,
+            0.24
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.1,
+            "w": 0.34,
+            "h": 0.78,
+            "hue": "cool",
+            "maxOpaque": 125,
+            "power": 1.12
+          },
+          {
+            "x": 0.68,
+            "y": 0.1,
+            "w": 0.32,
+            "h": 0.78,
+            "hue": "cool",
+            "maxOpaque": 125,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 372,
+        "y": 32,
+        "w": 344,
+        "h": 430
+      },
+      "fullHash": "1b42eff6744b177db7eb5c510614c2b548bd988f66203ceead10c849743d2cb1",
+      "headshotHash": "0dc7c28d62a67f86834049a25cc18a5181d7102ff410b0c1f205d1cee44da8d8",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.95,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 12,
+            "rightPx": 12,
+            "topPx": 0
+          }
+        },
+        "baseHash": "819fa3c22d3c29fee491fac06281fa7461baa964e516218d7c8a8106ebfcc4a0",
+        "overhangHash": "976e13ca17ba9e15d793316ca6e4608cb42583db59a127e93f2eecc312453aa5"
+      }
+    },
+    "nu13": {
+      "sourcePath": "assets/portraits/raw/nu13.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "extraSeeds": [],
+        "seedBgPoints": [
+          [
+            0.14,
+            0.48
+          ],
+          [
+            0.14,
+            0.68
+          ],
+          [
+            0.86,
+            0.56
+          ],
+          [
+            0.74,
+            0.72
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.04,
+            "w": 0.34,
+            "h": 0.86,
+            "hue": "any",
+            "maxOpaque": 115,
+            "power": 1.12
+          },
+          {
+            "x": 0.68,
+            "y": 0.24,
+            "w": 0.32,
+            "h": 0.66,
+            "hue": "any",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 342,
+        "y": 36,
+        "w": 352,
+        "h": 440
+      },
+      "fullHash": "c8b1faf581a0d4c0eb2d8a85bbfdfaed1b91a139fc745d051f77165f5ef608a4",
+      "headshotHash": "89ce75dc5817dd407c8574d3224c10096a9404424cd7cade2f85b1c78286fd3d",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.87,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 8,
+            "topPx": 0
+          }
+        },
+        "baseHash": "ab9f9f3b5610859ba76691e9ca55cfb5e62eb980c5829360a2884335072e5643",
+        "overhangHash": "d2799244e7d686a2328139ebaace4ec611428a3c088958fcf20f87a088d5cb70"
+      }
+    },
+    "bang": {
+      "sourcePath": "assets/portraits/raw/bang.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "extraSeeds": [],
+        "seedBgPoints": [
+          [
+            0.86,
+            0.44
+          ],
+          [
+            0.87,
+            0.56
+          ],
+          [
+            0.15,
+            0.36
+          ],
+          [
+            0.28,
+            0.35
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.45,
+            "w": 0.25,
+            "h": 0.5,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          },
+          {
+            "x": 0.72,
+            "y": 0.22,
+            "w": 0.28,
+            "h": 0.62,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 332,
+        "y": 54,
+        "w": 360,
+        "h": 450
+      },
+      "fullHash": "4aa3ffdaac500132d7f085a7ec676d2dd34f948c7606842370a0ecefd2279c06",
+      "headshotHash": "b6e613718f66771cccfd6ac38e5ed71282b84fc681ef9ca2e24098dec63cb8cf",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.87,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 10,
+            "topPx": 0
+          }
+        },
+        "baseHash": "f58b98816a724e7367793a5a7d4eda2567f6e27315924903264633cb5e0b29ff",
+        "overhangHash": "81db51783ed6ec201fd35e6c7908cb336369d44374e097a5e73589714e414ea9"
+      }
+    },
+    "hakumen": {
+      "sourcePath": "assets/portraits/raw/hakumen.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.12,
+            0.56
+          ],
+          [
+            0.22,
+            0.72
+          ],
+          [
+            0.85,
+            0.54
+          ],
+          [
+            0.77,
+            0.74
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.24,
+            "w": 0.32,
+            "h": 0.64,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          },
+          {
+            "x": 0.68,
+            "y": 0.08,
+            "w": 0.32,
+            "h": 0.46,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 324,
+        "y": 40,
+        "w": 376,
+        "h": 470
+      },
+      "fullHash": "01a42291e13513fad6cd496cef06575399d5a0fdbdd8817a7171a96ce612ec3d",
+      "headshotHash": "257b7aa6fd432594e853496c6f11bc718cf975cab278bff58ca5791e5e9adbdf",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.88,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 6,
+            "topPx": 0
+          }
+        },
+        "baseHash": "5abfacd40e0d4e5c0b60edba9043da6ce3210103470d868cbd915c77d2599f49",
+        "overhangHash": "c3858065bf9fca5e438aa63c19a042bc6858c2069b52b8a14cca3c3e9a378dcb"
+      }
+    },
+    "platinum": {
+      "sourcePath": "assets/portraits/raw/platinum.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.16,
+            0.42
+          ],
+          [
+            0.22,
+            0.62
+          ],
+          [
+            0.86,
+            0.56
+          ],
+          [
+            0.75,
+            0.66
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.24,
+            "w": 0.3,
+            "h": 0.62,
+            "hue": "any",
+            "maxOpaque": 115,
+            "power": 1.12
+          },
+          {
+            "x": 0.7,
+            "y": 0.24,
+            "w": 0.3,
+            "h": 0.6,
+            "hue": "any",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 356,
+        "y": 74,
+        "w": 352,
+        "h": 440
+      },
+      "fullHash": "af6367b17accf9ae9a3caf358eb13f0ad23a5252b7d2a68b7f835fd29132e0a2",
+      "headshotHash": "61d12195546941ed5a2de81389cc7a9faea2abfa867cb112e6f09badf8258573",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.94,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 10,
+            "rightPx": 10,
+            "topPx": 0
+          }
+        },
+        "baseHash": "ce4491877a52c83ec62051205d463556196f628f3fa466828bca84d3166fd99a",
+        "overhangHash": "7778b8a1d5d4ab434f49a702f8bbf0d356fe541aaa4be8bdfbda60c9c919b7e7"
+      }
+    },
+    "leo": {
+      "sourcePath": "assets/portraits/raw/leo.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.14,
+            0.24
+          ],
+          [
+            0.88,
+            0.48
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.14,
+            "w": 0.28,
+            "h": 0.68,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          },
+          {
+            "x": 0.72,
+            "y": 0.36,
+            "w": 0.28,
+            "h": 0.44,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 354,
+        "y": 32,
+        "w": 360,
+        "h": 450
+      },
+      "fullHash": "221e945d88704b63f03632f9788ccc5b37678b1b0cf191d9e9597b6b17b2f1b8",
+      "headshotHash": "9b15c60e12123c8f65c0f10d9c1cbcc4d35c99360be372b87389f491af61dca5",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.94,
+          "featherPx": 20,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 6,
+            "topPx": 0
+          }
+        },
+        "baseHash": "324f74e2fa4eddf9be078c2ef8173823a812cd387a2eaba8d6c6e941f48311ed",
+        "overhangHash": "2187b843215ffd8ed878b61161c02c31f6197c2dc0593ac7466d7900b47b33e8"
+      }
+    },
+    "chipp": {
+      "sourcePath": "assets/portraits/raw/chipp.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.24,
+            0.35
+          ],
+          [
+            0.78,
+            0.65
+          ],
+          [
+            0.72,
+            0.5
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.16,
+            "w": 0.32,
+            "h": 0.72,
+            "hue": "any",
+            "maxOpaque": 115,
+            "power": 1.12
+          },
+          {
+            "x": 0.66,
+            "y": 0.42,
+            "w": 0.34,
+            "h": 0.48,
+            "hue": "any",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 472,
+        "y": 54,
+        "w": 368,
+        "h": 460
+      },
+      "fullHash": "884b74c54a79e87ca672f5cd5f8caff2727dd2756a88d76c4408452b83e6fccf",
+      "headshotHash": "f1dc78ea07edd1dd78709a5d130d18db2483d71ea0fb9985c3f315a9d10b8b5d",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.87,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 10,
+            "rightPx": 8,
+            "topPx": 0
+          }
+        },
+        "baseHash": "cb747ada1a22dadd2b48bbeba44716e6f33acd8739fcca94787b19966b63c935",
+        "overhangHash": "91a008970405835f5a359e89afb3c8120c411006e5fce9cf634c86cc94a0d792"
+      }
+    },
+    "anji": {
+      "sourcePath": "assets/portraits/raw/anji.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.358,
+            0.289
+          ],
+          [
+            0.3,
+            0.27
+          ],
+          [
+            0.25,
+            0.32
+          ],
+          [
+            0.22,
+            0.38
+          ],
+          [
+            0.602,
+            0.254
+          ],
+          [
+            0.729,
+            0.514
+          ],
+          [
+            0.874,
+            0.282
+          ],
+          [
+            0.321,
+            0.104
+          ],
+          [
+            0.71,
+            0.65
+          ],
+          [
+            0.75,
+            0.42
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0.04,
+            "y": 0.02,
+            "w": 0.95,
+            "h": 0.76,
+            "hue": "green",
+            "maxOpaque": 120,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 350,
+        "y": 86,
+        "w": 304,
+        "h": 380
+      },
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "115%",
+        "overhangMask": {
+          "maxY": 0.88,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 6,
+            "rightPx": 8,
+            "topPx": 0
+          },
+          "excludePolys": [
+            {
+              "points": [
+                [
+                  0,
+                  0.79
+                ],
+                [
+                  0.065,
+                  0.795
+                ],
+                [
+                  0.125,
+                  0.85
+                ],
+                [
+                  0.186,
+                  0.875
+                ],
+                [
+                  0.186,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ]
+              ],
+              "edgeFeathers": [
+                4,
+                5,
+                5,
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "points": [
+                [
+                  0.834,
+                  0.74
+                ],
+                [
+                  1,
+                  0.74
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  0.834,
+                  1
+                ]
+              ],
+              "edgeFeathers": [
+                8,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "baseHash": "26931653b7e535ff9aef77bcfcdbae27be8a3c0d3ef7e2308b27588b4bf80653",
+        "overhangHash": "106bbefd5690cafac0e61bfad60821095ce6e514cf118d70b52aa891c8a82c44"
+      },
+      "fullHash": "10865c7094af5bacf1036d680cf0972f0d22f600422c506d01506342325a9a1b",
+      "headshotHash": "3ac6b2fb0710271120b52cfeb63a06526888a73514571abace6e00365c902b46",
+      "notes": ""
+    },
+    "ramlethal": {
+      "sourcePath": "assets/portraits/raw/ramlethal.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "extraSeeds": [],
+        "seedBgPoints": [
+          [
+            0.14,
+            0.42
+          ],
+          [
+            0.86,
+            0.28
+          ],
+          [
+            0.85,
+            0.74
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.14,
+            "w": 0.34,
+            "h": 0.68,
+            "hue": "green",
+            "maxOpaque": 115,
+            "power": 1.12
+          },
+          {
+            "x": 0.72,
+            "y": 0.18,
+            "w": 0.28,
+            "h": 0.68,
+            "hue": "green",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 326,
+        "y": 36,
+        "w": 352,
+        "h": 440
+      },
+      "fullHash": "0b811fb4a68fa531e77fc821baf5e831168470ae3b58dcd0716a10db8a8cd8f5",
+      "headshotHash": "95404e81a183b879df1ee6eaa4bb423753cc39b65ad013978d4d1be788f73ba6",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.98,
+          "featherPx": 14,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 8,
+            "topPx": 0
+          }
+        },
+        "baseHash": "1131023dca4fc5c7d98b222b9d91341173f61464914683caed93e708fd230d88",
+        "overhangHash": "5395d9f6674ada768acd4be399ea51b6dbddf2268be58b3786f4d0fb00a876a1"
+      }
+    },
+    "nagoriyuki": {
+      "sourcePath": "assets/portraits/raw/nagoriyuki.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.14,
+            0.3
+          ],
+          [
+            0.86,
+            0.36
+          ],
+          [
+            0.78,
+            0.32
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0.68,
+            "y": 0.1,
+            "w": 0.32,
+            "h": 0.66,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 348,
+        "y": 38,
+        "w": 360,
+        "h": 450
+      },
+      "fullHash": "470e52289b50c85c6e82563e2f3d105ee42d6b8c6b50740fb7b19bde53b0b06f",
+      "headshotHash": "a9a3d25c87077a82a9510d195bb2b8473f0920a07566cdd2a67ad77e129754e9",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.87,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 6,
+            "topPx": 0
+          }
+        },
+        "baseHash": "653761042e0e9c36e39a0b0f5a9bbe099f32734eb2945d88e63ce072eaa93a98",
+        "overhangHash": "096b2934f853f4a1b7a73e550870f6b04c10b6bb9f7a63a16820f479bbdba393"
+      }
+    },
+    "baiken": {
+      "sourcePath": "assets/portraits/raw/baiken.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.87,
+            0.733
+          ],
+          [
+            0.466,
+            0.058
+          ],
+          [
+            0.576,
+            0.112
+          ],
+          [
+            0.373,
+            0.07
+          ],
+          [
+            0.535,
+            0.073
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0.65,
+            "y": 0.05,
+            "w": 0.35,
+            "h": 0.82,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          },
+          {
+            "x": 0,
+            "y": 0.15,
+            "w": 0.25,
+            "h": 0.42,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 368,
+        "y": 128,
+        "w": 344,
+        "h": 430
+      },
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "115%",
+        "overhangMask": {
+          "maxY": 0.86,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 6,
+            "rightPx": 6,
+            "topPx": 0
+          }
+        },
+        "baseHash": "e69b8bd89fd442d8772c47d415c3f09af7dcc7808c7cb79ea809525924ccdf6e",
+        "overhangHash": "e4914ccd8216b969b8aa54d4c9adc6c61ab60d740aa9e7bd00b975039ff7be5a"
+      },
+      "fullHash": "5643d222b097255f24b999ac2a9675ee2d78aac4eaeaa93a7e7cae886e34033d",
+      "headshotHash": "f9e9790af57e1dbf4d8fd5860b286b1e9648c8e3d4545e704d692d0d4e102bc5",
+      "notes": ""
+    },
+    "faust": {
+      "sourcePath": "assets/portraits/raw/faust.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.24,
+            0.36
+          ],
+          [
+            0.76,
+            0.62
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0.64,
+            "y": 0.24,
+            "w": 0.36,
+            "h": 0.56,
+            "hue": "green",
+            "maxOpaque": 125,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 336,
+        "y": 62,
+        "w": 360,
+        "h": 450
+      },
+      "fullHash": "36c6fbc7cdd42d1d631d685938ce9267c4ef5bfd25b63e95ded0fdc6354932a2",
+      "headshotHash": "b09bf5d969274748bf85c074758145567784c56537176e68104f1e2bf3a45db4",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.86,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 6,
+            "rightPx": 10,
+            "topPx": 0
+          },
+          "excludePolys": [
+            {
+              "points": [
+                [
+                  0,
+                  0.72
+                ],
+                [
+                  0.183,
+                  0.72
+                ],
+                [
+                  0.183,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ]
+              ],
+              "edgeFeathers": [
+                10,
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "points": [
+                [
+                  0.837,
+                  0.76
+                ],
+                [
+                  1,
+                  0.76
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  0.837,
+                  1
+                ]
+              ],
+              "edgeFeathers": [
+                10,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "baseHash": "3d9376780597df9690a3661906845c768bef3b2b4fddefce96d488cdb882e5f4",
+        "overhangHash": "d8635917ff958cb34dcac733f873b21ec670b9b928055adb6182c0acd3fa66c5"
+      }
+    },
+    "ino": {
+      "sourcePath": "assets/portraits/raw/ino.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "extraSeeds": [],
+        "seedBgPoints": [
+          [
+            0.14,
+            0.46
+          ],
+          [
+            0.76,
+            0.36
+          ],
+          [
+            0.84,
+            0.68
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.3,
+            "w": 0.32,
+            "h": 0.42,
+            "hue": "any",
+            "maxOpaque": 115,
+            "power": 1.12
+          },
+          {
+            "x": 0.68,
+            "y": 0.38,
+            "w": 0.32,
+            "h": 0.48,
+            "hue": "any",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 286,
+        "y": 148,
+        "w": 312,
+        "h": 390
+      },
+      "fullHash": "8e1bb6b884bb13949d2a5652a8027c20e040810a34a5cad1b5341561b03a0cb7",
+      "headshotHash": "88eb719c128aa557512dce19fdd05c365eeab5d9eac7e85a2be98fa4439bd291",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.91,
+          "featherPx": 16,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 8,
+            "topPx": 0
+          }
+        },
+        "baseHash": "3dbfb69885ce1e21aa010497a82db635faab53080ea2d0c83b208f01a8a2222e",
+        "overhangHash": "7481eca1833837a107885d5aa555b6b730ae87b56c8614e832a5ed8d395ac044"
+      }
+    },
+    "jacko": {
+      "sourcePath": "assets/portraits/raw/jacko.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.16,
+            0.6
+          ],
+          [
+            0.86,
+            0.72
+          ],
+          [
+            0.25,
+            0.64
+          ],
+          [
+            0.72,
+            0.62
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.14,
+            "w": 0.32,
+            "h": 0.76,
+            "hue": "warm",
+            "maxOpaque": 120,
+            "power": 1.12
+          },
+          {
+            "x": 0.72,
+            "y": 0.5,
+            "w": 0.28,
+            "h": 0.42,
+            "hue": "warm",
+            "maxOpaque": 120,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 336,
+        "y": 40,
+        "w": 352,
+        "h": 440
+      },
+      "fullHash": "71573eeeddfe0c708f1a90c2b043275fc25eec16276b37e42417954e0e4a99ae",
+      "headshotHash": "e038fba8d8928c90e2b2a64d1186f5a865406cb72d6a46d95d28afaef8c281b3",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.87,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 10,
+            "rightPx": 10,
+            "topPx": 0
+          }
+        },
+        "baseHash": "872baae74cbc600c7b0ae7e73ec3ed88d7665921b05c614006139b8b875e15f3",
+        "overhangHash": "9fe3367219c483df1f600b22af5da234dd25bf983e100be9533ec851061253bb"
+      }
+    },
+    "happychaos": {
+      "sourcePath": "assets/portraits/raw/happychaos.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.16,
+            0.24
+          ],
+          [
+            0.12,
+            0.42
+          ],
+          [
+            0.8,
+            0.34
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.1,
+            "w": 0.36,
+            "h": 0.54,
+            "hue": "cool",
+            "maxOpaque": 120,
+            "power": 1.12
+          },
+          {
+            "x": 0.68,
+            "y": 0.12,
+            "w": 0.32,
+            "h": 0.54,
+            "hue": "warm",
+            "maxOpaque": 115,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 364,
+        "y": 30,
+        "w": 352,
+        "h": 440
+      },
+      "fullHash": "0e61c2d7addadb262075a91b95554f75afc9a6e1f618ecd6ecc9fd1a89eb71e5",
+      "headshotHash": "afd3d315b2e4862faa83160243d98703d9eb635c71827abab2da80800c3702e9",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.86,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 10,
+            "rightPx": 8,
+            "topPx": 0
+          },
+          "excludePolys": [
+            {
+              "points": [
+                [
+                  0,
+                  0.7
+                ],
+                [
+                  0.183,
+                  0.7
+                ],
+                [
+                  0.183,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ]
+              ],
+              "edgeFeathers": [
+                10,
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "points": [
+                [
+                  0.837,
+                  0.65
+                ],
+                [
+                  1,
+                  0.65
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  0.837,
+                  1
+                ]
+              ],
+              "edgeFeathers": [
+                10,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "baseHash": "4c2358f10d37ddf3e290ecc2bd792c084c5723841684eec955f147b65f664370",
+        "overhangHash": "e7c78b0914092f24527f7be6a074a0946ba6e1fd7419a00d1e7da29b3feeb26a"
+      }
+    },
+    "zato1": {
+      "sourcePath": "assets/portraits/raw/zato1.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.14,
+            0.44
+          ],
+          [
+            0.84,
+            0.56
+          ],
+          [
+            0.24,
+            0.72
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.18,
+            "w": 0.3,
+            "h": 0.7,
+            "hue": "any",
+            "maxOpaque": 110,
+            "power": 1.12
+          },
+          {
+            "x": 0.72,
+            "y": 0.28,
+            "w": 0.28,
+            "h": 0.6,
+            "hue": "any",
+            "maxOpaque": 110,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 334,
+        "y": 148,
+        "w": 376,
+        "h": 470
+      },
+      "fullHash": "5b2ea2349cba55425a3ef80d5ad0db2856ca9ea66bc8317cb57a2116dcd2fd50",
+      "headshotHash": "b475c29e19fdd49694280417e94e4292d281ab47e7c3cd1ae7e6583fc9537399",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.96,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 8,
+            "topPx": 0
+          }
+        },
+        "baseHash": "c1496dbec2456b91e9b0b38221d8d59d8d8767bcab8f1d36e160f7a5136dfa9c",
+        "overhangHash": "9c8e83e6f2aec6df49ded873798bde386ec9ed21d93aa3c4c2779caee0518b4a"
+      }
+    },
+    "goldlewis": {
+      "sourcePath": "assets/portraits/raw/goldlewis.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.14,
+            0.56
+          ],
+          [
+            0.78,
+            0.72
+          ],
+          [
+            0.42,
+            0.36
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0,
+            "w": 0.64,
+            "h": 0.7,
+            "hue": "cool",
+            "maxOpaque": 120,
+            "power": 1.12
+          },
+          {
+            "x": 0,
+            "y": 0,
+            "w": 0.45,
+            "h": 0.72,
+            "hue": "green",
+            "maxOpaque": 120,
+            "power": 1.12
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 484,
+        "y": 52,
+        "w": 352,
+        "h": 440
+      },
+      "fullHash": "b8dc321a6e1f5602854ee57ff96e9b3d0142d7ce0a641da391602dfd11dea6ee",
+      "headshotHash": "67dbdb7036e1a3ade04a00755140390cd9c722813c3b14d7dc3664d8e2a1c0b2",
+      "notes": "",
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.94,
+          "featherPx": 16,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 10,
+            "topPx": 0
+          }
+        },
+        "baseHash": "d6d2113f0decdc622d97b8c09cef4e3630515eb437d15e0c79e1eaec543ea105",
+        "overhangHash": "7952becb384c4f51254a282a0dc703521ed7e7e35989588c4c9aa739905f4023"
+      }
+    }
+  }
+}
