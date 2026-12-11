@@ -1,7 +1,7 @@
 # Run Modern Native in an Anytime Web Worker and Sunset Legacy Duplicates
 
 ## Status
-accepted
+accepted (amended by [ADR-0014](./0014-modern-js-ts-planner-on-headless-rules-oracle.md): inline `Blob` Web Worker and **Classic JS** `game/ai.js` sunset retained; WASM dependency dropped, deterministic per-tier rollout counts replace wall-clock cutoffs, and `src/ai/layer1/*` is promoted to permanent production code rather than deleted)
 
 In the browser, Modern Native runs inside an inline Blob Web Worker with a strict anytime millisecond budget (guarded by an `aiThinking` UI lock so clicks cannot race animations), while headless Node differential tests instantiate the exact same `.wasm` synchronously for determinism. Both `src/ai/layer1/*` and `game/ai.js` are temporary scaffolding rather than permanent dual runtimes.
 

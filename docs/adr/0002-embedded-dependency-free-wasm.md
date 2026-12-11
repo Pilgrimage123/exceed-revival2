@@ -1,7 +1,7 @@
 # Embed Dependency-Free Rust/WASM Core into the Self-Contained Game Bundle
 
 ## Status
-accepted
+superseded by [ADR-0014](./0014-modern-js-ts-planner-on-headless-rules-oracle.md) (standalone `file://` `exceed_poc.html` is preserved via zero-dependency TypeScript compilation into an inline `Blob` Web Worker without Rust/WASM)
 
 We keep `exceed-ai-core` free of external Rust crates (`wasm-bindgen`, `serde`) and communicate across a minimal linear-memory ABI, base64-embedding the compiled `.wasm` into the bundled `exceed_poc.html` during `build:game`.
 

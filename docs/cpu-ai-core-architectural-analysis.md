@@ -1,334 +1,127 @@
-# CPU AI Core Architectural Analysis & Alternative Core Choices
+# CPU AI Core Architectural Analysis & Modern JS/TS Blueprint
 
-> **Scope & Mandate:** Read-only architectural diagnosis of the Exceed Fighting System CPU AI (`game/ai.js`, `game/native-ai.js`, `src/ai/layer1/*`, `native/src/lib.rs`, and `docs/exceed-ai-layer1..4*.md`), cross-referenced against empirical benchmark data (`fighter_rating.md`), post-mortem retrospectives (`docs/ai-mechanics-retrospective.md`, `docs/recommended-fighters-ai-analysis.md`, `docs/ggst-ai-findings-and-suggestions.md`), and the live engine (`game/engine.js`, `game/cards.js`, `game/preview.js`). Zero code changes were made.
+> **Scope & Mandate:** Architectural diagnosis of the Exceed Fighting System **Enemy CPU** (`game/ai.js`, `game/native-ai.js`, `src/ai/layer1/*`, `native/src/lib.rs`, and `docs/exceed-ai-layer1..4*.md`), cross-referenced against empirical benchmark data (`fighter_rating.md`), post-mortem retrospectives (`docs/ai-mechanics-retrospective.md`, `docs/recommended-fighters-ai-analysis.md`, `docs/ggst-ai-findings-and-suggestions.md`), the live **Rules Oracle** (`game/engine.js`, `game/cards.js`, `game/preview.js`), and [ADR-0014](./adr/0014-modern-js-ts-planner-on-headless-rules-oracle.md).  
+> **Canonical Vocabulary:** [GLOSSARY.md](../GLOSSARY.md)
 
 ---
 
 ## Executive Verdict
 
-**Yes — there are fundamental architectural flaws at the core of the current CPU AI, and making different core choices would produce dramatically better outcomes with significantly less code complexity.**
+**Yes — there are fundamental architectural flaws at the core of Classic JS (`game/ai.js`), AND the 41-fighter Rust Effect IR + 10M-game Set-Transformer plan (`ADR-0002`, `ADR-0013`) is the wrong cure.**
 
-For dozens of iterations (`CHANGELOG.md`, `docs/ai-mechanics-retrospective.md`), the project has treated AI failures as **missing heuristic weights or missing regex clauses** inside `game/ai.js` (now **6,391 lines / 337 KB** of hand-maintained heuristics). Yet the empirical benchmark in `fighter_rating.md` (§3, 152 games / 304 character-slots across all 41 fighters) reveals a structural signature that cannot be explained by minor weight tuning:
+The codebase is not hitting a "heuristic ceiling" that requires a 41-fighter Rust rewrite or 10M games of deep RL. It is bleeding win rate from concrete architectural bugs in **Classic JS** (`game/ai.js`, now **9,339 lines** after commit `ee69b4e` welded ~1,800 lines of synchronous **Trainer**/**Beginner Coach** UI into it), while the hardest pieces — the authoritative generator **Rules Oracle** (`game/engine.js` + `game/cards.js`) and exact Fisher Noncentral Hypergeometric belief sampling (`src/ai/layer1/*` at `6.1 µs`/sample in V8) — are already sitting right here in JS/TS.
 
-| Roster Quadrant (`fighter_rating.md` §3) | Example Fighters & Empirical CPU Win Rates | Why the Current Core Architecture Produces This Outcome |
+### Empirical Signature (`fighter_rating.md` §3 — 152 Games / 41 Fighters)
+
+| Roster Quadrant (`fighter_rating.md` §3) | Example Fighters & Empirical Win Rates | Why Classic JS Produces This Outcome |
 | :--- | :--- | :--- |
-| **Quadrant II:** High Rules Complexity, Forgiving Execution *(Passive / Self-Contained Value)* | **Axl Low (`87.5%`)**, **Nagoriyuki (`87.5%`)**, **Fight (`87.5%`)**, **Nu-13 (`75.0%`)**, **Ragna (`75.0%`)**, **Leo (`75.0%`)** | Their power budget lives in **passive stat/range overrides or fat single-card numbers** that fire automatically at depth 1 without requiring multi-turn setup, dynamic hand-sculpting, or resource-cannibalizing micro-choices. |
-| **Quadrant I & III:** Setup-Dependent, Resource-Cannibalizing, or Breakpoint-Sensitive Kits | **Anji Mito (`0.0%`, 0–8)**, **Sol Badguy (`12.5%`, 1–7)**, **Noel Vermillion (`12.5%`, 1–7)**, **Baiken (`14.3%`, 1–6)**, **Chipp (`14.3%`, 1–6)**, **Jack-O (`14.3%`, 1–6)**, **C. Viper (`25.0%`, 2–6)**, **Millia (`25.0%`, 2–6)**, **Vega (`25.0%`, 2–6)**, **Zato-1 (`37.5%`, 3–5)** | Their power budget requires **state-conditioned multi-step planning** (planting a puppet at $t$ to cash in at $t+1$, holding specific card-type ratios across turns, or paying Force/Gauge only when an exact Speed/Guard/Stun breakpoint flips). The current core architecture is **structurally blind** to these dependencies. |
+| **Quadrant II:** High Rules Complexity, Forgiving Execution *(Passive / Self-Contained Value)* | **Axl Low (`87.5%`)**, **Nagoriyuki (`87.5%`)**, **Fight (`87.5%`)**, **Nu-13 (`75.0%`)**, **Ragna (`75.0%`)**, **Leo (`75.0%`)** | Power budget lives in passive stat/range overrides or fat single-card numbers that fire at depth 1 without multi-turn setup, hand cycling, or resource-cannibalizing micro-choices. |
+| **Quadrant I & III:** Setup-Dependent, Resource-Cannibalizing, or Breakpoint-Sensitive Kits | **Anji Mito (`0.0%`, 0–8)**, **Sol Badguy (`12.5%`, 1–7)**, **Noel Vermillion (`12.5%`, 1–7)**, **Baiken (`14.3%`, 1–6)**, **Chipp (`14.3%`, 1–6)**, **Jack-O (`14.3%`, 1–6)**, **C. Viper (`25.0%`, 2–6)**, **Millia (`25.0%`, 2–6)**, **Vega (`25.0%`, 2–6)**, **Zato-1 (`37.5%`, 3–5)** | Power budget requires state-conditioned multi-step planning (planting Eddie at $t$ to cash in at $t+1$, cycling bricked hands, or paying Force/Gauge only when an exact Speed/Guard/Stun breakpoint flips). **Classic JS** is structurally blind to these dependencies. |
 
-At its core, the CPU AI suffers from **seven foundational architectural defects**:
+### The False Dichotomy: Kill Both "Classic JS" and "Rust Effect IR"
 
-1. **The "Shadow Rules Engine" & English Regex-Scraping Anti-Pattern:** `game/ai.js` cannot execute `game/engine.js`. Instead, it maintains a second, hand-written combat and action simulator (`evalMatchupDetail`, `planApplyMyAction`, `parseBeforeMoverSpec`, `parseHitAndAfterSpecs`, `parseOnExceedPlan`, `parseOnCancelPlan`, `economyHookValue`) that **scrapes natural-language English prose (`card.text`, `card.boostText`, `char.exceedText`) with regular expressions**.
-2. **Static Root-Hand Pre-Tabulation (`buildPlanContext`) in the 3-Turn Planner:** `planThreeTurns` does not simulate cards moving between zones down the search tree. It precomputes a static lookup table from the **root hand and root board state**, reducing tree search to scalar arithmetic over `st.hand` (a float!) and `st.gauge` (a float!). Cards drawn at Ply 1 never enter the hand at Ply 3, and spatial/token state changes (like Zato's Eddie placement or corner walls) do not dynamically re-evaluate the strike matrix at Ply 3.
-3. **The Split-Brain Decision Pipeline (3 Disconnected Evaluators):** Neutral planning (`planThreeTurns`), Strike card selection (`chooseStrikeSelection`), and mid-strike generator yield handlers (`resolveAIStrikeRequest`) use **three different game-theoretic models, three different value scales, and non-communicating state assumptions**.
-4. **Max-Min Pessimism in Neutral vs. Mixed Nash in Strikes:** `buildPlanContext.exchangeDetail` (`game/ai.js:3921–3986`) evaluates initiating a Strike using **pure-strategy Max-Min** ($\max_i \min_j U(i, j)$ — assuming the opponent sees our face-down card and plays their exact best counter), whereas `chooseStrikeSelection` (`game/ai.js:2016–2181`) solves a **simultaneous mixed-strategy equilibrium**. Because $\max_i \min_j U(i, j)$ systematically undervalues mix-up fighters whose strength is simultaneous unreactable 50/50s (Millia, Chipp, C. Viper, Noel), the neutral planner refuses to initiate favorable mix-up Strikes!
-5. **General-Sum Uncalibrated Heuristic Weight Soup:** Payoffs in `evalMatchupDetail` and `planEvaluate` are unanchored additive points (`damage + 1.0 hit bonus + 0.36/card + ...`) rather than **zero-sum Win-Probability Equity ($\in [-1, +1]$)**. Worse, `solveMixedStrategy` (`game/ai.js:1834`) runs two-player general-sum regret matching on non-zero-sum matrices $A + B \neq 0$, where Hart & Mas-Colell regret matching is **not guaranteed to converge to a Nash equilibrium** (only to a coarse correlated equilibrium).
-6. **The Three-Runtime Fragmentation Trap (`game/ai.js` vs. `src/ai/layer1` vs. `native/src/lib.rs`):** The repository maintains three separate AI stacks that are not connected in production. The exact Fisher Noncentral Hypergeometric belief engine in `src/ai/layer1/` is **never called by `game/ai.js`**, and the Rust crate (`native/src/lib.rs`) only implements leaf math primitives without a 41-fighter rules engine—forcing `Modern Native` mode in the browser (`game/native-ai.js`) to fall back to Classic JS!
-7. **Uniform $\epsilon$-Random Blunder Injection for Difficulty Tiers (`AI_DIFFICULTIES`):** `Warrior` (`20%`) and `Student` (`40%`) inject uniform-random blunders at *every individual micro-prompt*, creating erratic "Grandmaster for 4 clicks, suicidal random on click 5" behavior instead of human-like bounded rationality.
+Choosing between **Classic JS** and **Modern Native** (Rust **Effect IR**) is a false dichotomy. The algorithmic stack (Layer 1 Fisher DP beliefs, Layer 2 Zero-Sum Water-Filling CFR+, Layer 3 SO-ISMCTS, QRE Softmax difficulty) is sound; the Rust rules port + 10M-game Set-Transformer runtime is the bottleneck.
 
----
-
-## Part I: The 7 Fundamental Core Flaws (Code & Empirical Proof)
-
-### Core Flaw 1: The "Shadow Rules Engine" & Regex-Scraping Architecture
-
-#### Architectural Reality
-In `game/cards.js`, card and character mechanics are authored as imperative JavaScript closures (`hooks.before(ctx)`, `hooks.hit(ctx)`, `hooks.after(ctx)`, `boost.resolve(ctx)`) that mutate a live `Engine` instance and `yield` interactive prompt objects inside generator coroutines (`*resolveStrikeSteps` in `game/engine.js`).
-
-Because `Engine` was originally coupled to the UI and lacked a fast `clone()` + headless auto-responder, three separate subsystems now re-implement the rules of Exceed independently:
-1. **`game/engine.js`** — The actual authoritative generator-based rules engine.
-2. **`game/preview.js`** — A cloned sandbox engine (`SimulateStrikePreview`) used only for UI hover tooltips.
-3. **`game/ai.js`** — A 6,391-line "shadow simulator" (`evalMatchupDetail` at `L927–1730` and `planApplyMyAction` at `L4428–4747`) that **does not run `hooks.before/hit/after` at all**, and instead guesses what cards do by running regular expressions against English prose (`card.text`, `card.boostText`, `char.innateText`, `char.exceedText`)!
-
-#### Concrete Evidence of Regex-Scraper Fragility in `game/ai.js`
-Inspecting `game/ai.js` reveals dozens of fragile English-prose regex parsers driving core combat math:
-- `parseBeforeMoverSpec(text)` (`game/ai.js:2783–2813`): Scrapes `/Before:\s*(?:If you initiated,\s*)?(?:You may\s+)?(Advance|Close|Retreat).../i`.
-- `parseHitAndAfterSpecs(card)` (`game/ai.js:857–883`): Splits `card.text` on `/(?<=[.\n])\s*/` and scrapes `/\b(Advance|Retreat|Close|Push|Pull).../i`.
-- `getBoostMoveSpec(card)` (`game/ai.js:2996–3050`): Splits `card.boostText` into sentences and runs 8 cascading regexes for `Advance or Retreat`, `Move`, `Push or Pull`, `Close`, etc.
-- `parseOnExceedPlan(char)` (`game/ai.js:4119–4143`): Scrapes `char.exceedText` for `/When you Exceed,\s*([^.\n]+)/i`.
-- `parseOnCancelPlan(char)` (`game/ai.js:4146–4168`): Scrapes `char.innateText + '\n' + char.exceedText` for `/(?:first time(?: each turn)? you Cancel|When you Cancel)[^\n]*/i`.
-- `evalMatchupDetail` (`game/ai.js:1179–1700`): Runs inline regexes for `/If you (?:Advanced|moved) past the opponent/`, `/edge of the arena/i`, `/Hit,\s*Range\s*(\d+)/i`, `/Before:\s*Spend up to/i`, etc.
-
-#### Why This Is Fundamentally Broken at the Core
-Every retrospective in `/docs/` (`ai-mechanics-retrospective.md`, `recommended-fighters-ai-analysis.md`, `ggst-ai-findings-and-suggestions.md`, `exceed-video-guides-and-audit.md`) documents the exact same failure pattern:
-- Whenever a card's English prose uses two sentences separated by a period (e.g., *"Hit: Gain Advantage. The opponent must discard 2 cards at random."* on Happy Chaos's *Deus Ex Machina*), a single-sentence regex (`[^.\n]*`) stops at the period and **blinds the AI to the entire second clause**.
-- Whenever a card's actual implementation lives in `hooks.hit(ctx)` or `hooks.after(ctx)` with custom logic (e.g., Anji's *Shitsu* discard-topdeck check, Noel's *Drive: Chain Revolver* multi-normal chain, Sol's *Tyrant Rave*, Zato's Eddie replacement, or Sagat's *Low Tiger Shot* recycle), **`evalMatchupDetail` has zero idea the hook exists** unless a developer manually writes a 40-line duplicate approximation in `game/ai.js`!
-- As `docs/exceed-video-guides-and-audit.md` (§5.1) proved with C. Viper's *Exoskeleton*, even when `boostText` has a typo, regex-scraping `boostText` propagates display typos directly into AI combat math.
+| Component | Verdict | Why |
+| :--- | :--- | :--- |
+| **Classic JS (`game/ai.js`, 9,339 lines)** | **Freeze as Benchmark Baseline, Then Delete** | Regex shadow evaluator, static root-hand table, pessimistic Max-Min in neutral, non-zero-sum regret matching, and welded synchronous **Trainer** UI. Keep frozen (`ee69b4e` + RNG/**Information Set** containment) solely as the **Strength Benchmark** opponent until the **Promotion Gate** passes. |
+| **Rust Rules Engine (`native/` + Effect IR + 10M Set-Transformer)** | **Abandon & Retire** | `src/ai/layer1` already runs at `6.1 µs` in V8. Porting 41+ fighters and 672 imperative JS closures into Rust creates a duplicate rules engine sync nightmare for zero practical gain. Port the ~300 lines of pure CFR+/PUCT math from `native/src/lib.rs` into TypeScript and archive/remove `native/`. |
+| **Modern Planner in JS/TS (`src/ai/*` + `Engine.cloneForSearch` in Inline `Blob` Web Worker)** | **Build This** | Runs all 41 fighters on Day 1 directly over `game/engine.js` (**Headless Forward Model**), preserves zero-server `file://` standalone `exceed_poc.html`, decouples **Trainer**/**Study Mode** via async `advise()`, and calibrates character-agnostic value weights via 25K–50K Node `worker_threads` self-play. |
 
 ---
 
-### Core Flaw 2: Static Root-Hand Pre-Tabulation (`buildPlanContext`) Breaks Multi-Turn Setup & Card Draw
+## Part I: The 7 Fundamental Core Flaws in Classic JS
 
-#### Architectural Reality
-To make 3-turn planning (`planThreeTurns`, `game/ai.js:4881–4961`) fast, `buildPlanContext` (`game/ai.js:3879–4111`) samples opponent hands **once at the root** and builds a memoized lookup function `exchangeDetail(dist, mods, myExceeded, iInitiate, usedMask)` over **`mePublicFull.hand` (the root hand)**.
-
-Look closely at the comment in `game/ai.js:4113–4117`:
-> *"Hand CONTENTS are not tracked per node — the exchange table is built from the root hand and `handFactor` discounts it as the hand shrinks..."*
-
-And look at what happens when the planner simulates drawing cards (`Prepare`, `Change Cards`, `Boost` with `Now: Draw N`, or `Exceed` with `Draw N`) in `planApplyMyAction` (`game/ai.js:4481–4500`):
-```js
-st.hand += 2; planDraw(st, 2); // st.hand is just a scalar number!
-```
-When the search reaches **Ply 3** (`planApplyMyAction(r2.st, a3, ctx)` at `game/ai.js:4940`) and evaluates a `Strike`, it calls:
-```js
-const ex = ctx.exchangeDetail(st.dist, st.mods, st.exceeded, true, st.usedMask || 0);
-```
-
-#### Why This Is Fundamentally Broken at the Core
-1. **Drawn Cards Have Zero Combat Identity at Ply 3:**
-   - Suppose the AI's root hand is bricked (e.g., 2 out-of-range cards). If the AI takes `Change Cards (2)` or `Prepare` or a `Draw 3` Boost (*Stylish* / *Bison Dollars*) on Ply 1, **`ctx.exchangeDetail` at Ply 3 still evaluates the exact same bricked root hand!**
-   - The newly drawn cards never enter `ctx.myHand`—they only increment the scalar `st.hand`, which solely feeds a generic concave bonus in `planEvaluate` (`+0.36/card`) and `planHandFactor(st)` (`<= 1.0`).
-   - Consequently, the 3-turn planner **cannot see that drawing/cycling unbricks its Strike at Ply 3**, forcing developers to bolt on ad-hoc `+0.55` quality hacks (`st.quality += 0.55` at `L4483, L4499`).
-2. **Spatial & Puppet State Is Erased by Distance-Only Indexing (`dist`):**
-   - Look at `buildPlanContext.exchangeDetail` (`game/ai.js:3924–3930`):
-     ```js
-     const key = dist + '|' + planModsKey(mods) + '|' + (myExceeded ? 1 : 0) + '|' + (iInitiate ? 1 : 0) + '|' + usedMask;
-     ...
-     const myPos = (oppPublic.pos + dist <= BOARD_SIZE - 1) ? oppPublic.pos + dist : oppPublic.pos - dist;
-     ```
-   - Notice what `exchangeDetail` does: **it throws away the actual 1D board coordinates `(st.myPos, st.oppPos)` and `eddiePositions`!** It fabricates a synthetic `myPos = oppPublic.pos ± dist` against the **root `oppPublic.pos`** and passes **`eddiePositions: null` (omitted!)** to `evalMatchupDetail` (`L3950–3962`).
-   - **Catastrophic consequence for Corner Kits, Vega, Cammy, and Zato-1:**
-     - **Zato-1 (`37.5%` W/R):** Because `exchangeDetail` omits `eddiePositions`, the 3-turn planner's exchange table thinks Zato's Eddie is `null` at every node in the 3-turn tree! It literally cannot plan *"Ply 1: Strike/Boost to place Eddie $\rightarrow$ Ply 3: Strike from Eddie's space"*.
-     - **Corner & Side-Swap Kits (Sol `12.5%`, Vega `25.0%`, Cammy `50.0%`, Goldlewis):** Because `exchangeDetail` reconstructs `myPos` solely from `dist` relative to root `oppPublic.pos`, two states with the same `dist = 2`—one where the opponent is pinned at arena edge `0` (`oppPos = 0, myPos = 2`) and one in mid-screen (`oppPos = 4, myPos = 6`)—receive the **exact same `memo` key and exchange value**! Thus the 3-turn planner is blind to corner-pinning setup, wall-blocked cross-ups (Cammy's *Spiral Arrow* failing at `pos 0/8`), and Vega's edge bonus (`pos === 0 || pos === 8`) inside `exchangeDetail`!
+1. **The Shadow Rules Engine & Regex-Scraping Anti-Pattern:**
+   - `game/engine.js` is the authoritative generator-based **Rules Oracle** (`*resolveStrikeSteps`), and `game/preview.js` (`SimulateStrikePreview`, 1,219 lines) is a separate **single-sided fog-of-war UI projection** (it builds `makeSimPlayer` / `fakeEngine` and never clones `Engine` or runs `*resolveStrikeSteps`).
+   - Meanwhile, `game/ai.js` cannot execute `game/engine.js`. Its combat/action evaluators (`evalMatchupDetail`, `planApplyMyAction`, `parseBeforeMoverSpec`, `parseHitAndAfterSpecs`, `parseOnExceedPlan`, `parseOnCancelPlan`, `economyHookValue`) scrape English prose (`card.text`, `card.boostText`, `char.exceedText`) with ~105 regular expressions. Multi-sentence clauses after periods, custom `hooks.before`/`hit`/`after` closures, and display typos propagate directly into blind combat math.
+2. **Static Root-Hand Pre-Tabulation (`buildPlanContext`) in the 3-Turn Planner:**
+   - `planThreeTurns` precomputes a static `exchangeDetail(dist, mods, myExceeded, iInitiate, usedMask)` lookup table from the **root hand** and tracks `st.hand` and `st.gauge` as floats. Cards drawn at Ply 1 (`Prepare`, `Change Cards`, `Draw` Boosts) never enter the Ply-3 hand.
+   - `exchangeDetail` also discards exact **Arena Space** coordinates `(myPos, oppPos)` and passes `eddiePositions: null`, fabricating `myPos = oppPublic.pos ± dist` against root `oppPublic.pos`. This blinds the planner to Zato-1's Eddie setups (`37.5%`), Vega's edge passives (`25.0%`), and corner-pin/cross-up geometry (Sol `12.5%`, Cammy).
+3. **Pessimistic Pure Max-Min in Neutral vs. Simultaneous Mixed Nash in Strikes:**
+   - `exchangeDetail` values neutral `Strike` initiation via pure Max-Min ($\max_{a} \mathbb{E}[\min_{b} U(a, b)]$), physically assuming the opponent sees the AI's card face-up and picks their hard counter. By Von Neumann's Minimax Theorem ($\max_a \min_b U < \max_\sigma \min_\tau \sigma^T U \tau$), mix-up/speedster fighters (**Chipp `14.3%`, Millia `25.0%`, Noel `12.5%`, C. Viper `25.0%`, Baiken `14.3%`**) score negative expected value for initiating Strikes and stall passively instead of cashing in on unreactable 50/50s.
+4. **The Split-Brain 4-Stage Pipeline & Coin-Flip Yields:**
+   - Neutral planning assumes float Force-per-card; a separate Stage-2 knapsack later picks Force discards; `chooseStrikeSelection` re-samples opponent hands and delegates `chooseFaceUp` (Sagat, Happy Chaos) and `shouldPaySetTimeOption` (Noel, Ramlethal) to post-hoc checks while evaluating **Wild Swing** via an outside-matrix threshold; and `*resolveStrikeSteps` generator yields (`grasp_move`, `block_force`, `sustain_choice`, `optional_gauge_spend`, `optional_retreat`) fall back to local greedy rules or `rng() < 0.5` coin flips.
+5. **Non-Zero-Sum General-Sum Regret Matching & Uncalibrated Weight Soup:**
+   - `solveMixedStrategy` runs simultaneous external regret matching on a general-sum bimatrix ($A + B \neq 0$ from asymmetric hit-tempo bonuses and unshared resource penalties), which converges only to Coarse Correlated Equilibria (CCE), not Nash equilibria. `planEvaluate` sums unanchored damage points alongside ad-hoc `st.quality` patches (`+0.55`, `-0.70`, etc.).
+6. **Three-Runtime Fragmentation & 9,339-Line Monolith:**
+   - `src/ai/layer1/*` (~1,200+ lines of tested TS Fisher DP) sits unused in live play; `native/src/lib.rs` (655 lines) implements only 5 isolated math functions with no rules engine; and commit `ee69b4e` welded ~1,800 lines of synchronous **Trainer**/**Beginner Coach** UI (`adviseCurrentDecision`) into `game/ai.js`, growing it to 9,339 lines.
+7. **Uniform $\epsilon$-Random Blunders (`AI_DIFFICULTIES`):**
+   - Injecting `rng() < randomness` (`Warrior 20%`, `Student 40%`) at every micro-prompt compounds to $(1 - 0.40)^5 = 7.7\%$ clean multi-step turns at `Student` and causes immersion-breaking blunders (Range-1 **Ultra** at Range 6, pitching Ultras for 1 Force).
 
 ---
 
-### Core Flaw 3: Pessimistic Max-Min in Neutral (`exchangeDetail`) vs. Simultaneous Nash in Strikes (`chooseStrikeSelection`)
+## Part II: The 5 Core Choices & Guardrails Against the 2 Practical Traps
 
-#### Architectural Reality
-Compare how `buildPlanContext.exchangeDetail` (`game/ai.js:3932–3982`) computes the value of a Strike during neutral planning versus how `chooseStrikeSelection` (`game/ai.js:2155`) computes the value of a Strike once committed:
+### Core Choice 1: True Headless Forward Model Directly on `game/engine.js`
 
-- **In Neutral Planning (`exchangeDetail`, `L3932–3981`):**
-  ```js
-  for (let mi = 0; mi < myHand.length; mi++) {
-    ...
-    for (let hi = 0; hi < oppHands.length; hi++) {
-      let worst = null;
-      for (let i = 0; i < n; i++) {
-        const d = evalMatchupDetail({ myCard, oppCard: oppHand[i], ... });
-        if (!worst || d.value < worst.value) worst = d; // <-- PURE MAX-MIN!
-      }
-      totalV += worst.value * hw;
-    }
-  }
-  ```
-  Mathematically, `exchangeDetail` computes:
-  $$V_{\text{plan}}(\text{Strike}) = \max_{a \in \text{MyHand}} \mathbb{E}_{H_{\text{opp}}} \left[ \min_{b \in H_{\text{opp}}} U(a, b) \right]$$
-- **In Actual Strike Resolution (`chooseStrikeSelection`, `L2155`):**
-  Solves a mixed strategy $\sigma^*$ over simultaneous hidden choices:
-  $$V_{\text{nash}}(\text{Strike}) = \max_{\sigma \in \Delta(\text{MyHand})} \min_{\tau \in \mathcal{Q}(w)} \sigma^T U \tau$$
+1. **Silent `Engine` & Fast Struct Clone (`Engine.cloneForSearch(determinization)`):**
+   - Add `silent: true` mode to `game/engine.js` (suppressing `this.events`, `this.log`, and global `EventBus` emissions) and a lightweight `Engine.cloneForSearch(determinization)` that copies player scalars (`pos`, `life`, `exceeded`, `reshuffleUsed`, `eddiePos`, `astralCard`, `overdrive`) and shallow-copies immutable card-reference arrays (`hand`, `deck`, `discard`, `gauge`, `boostsInPlay`, `sealedCards`).
+   - Extract neutral action legality and step transitions (`getLegalNeutralActions`, `applyNeutralStep`, handling Force payments, Boosts, Cancels, `extraActionsRemaining`, and end-of-turn draw/discard-to-7) out of `game/ui.js` onto `Engine` itself so IS-MCTS steps real multi-turn neutral + Strike transitions.
+   - Leave `game/preview.js` untouched for single-sided fog-of-war UI hover projections.
+2. **One Shared Deterministic Yield Micro-Policy (`resolveStrikeYield`):**
+   - `*resolveStrikeSteps` in `game/engine.js` yields **8 distinct prompt types**: `optional_retreat`, `grasp_move`, `block_force`, `optional_force_spend_pow`, `optional_gauge_spend`, `hadoken_recycle_choice`, `sustain_choice`, and `sustain_choice_paid`.
+   - Handle all 8 yields with one shared, zero-coin-flip `resolveStrikeYield(yieldReq, engineState, perspective)` that evaluates discrete options (lethal/stun survival thresholds on `block_force`/`optional_force_spend_pow`, target **Arena Space** coverage on `grasp_move`, continuous retention on `sustain_choice_paid`) using the fast post-Strike potential `Φ_post(s')`. Use this exact same function inside headless matrix cells **and** when `GameController` resolves live **Enemy CPU** mid-strike prompts.
 
-#### Why This Is Fundamentally Broken at the Core
-By Von Neumann's Minimax Theorem, for any simultaneous game where no single pure card dominates every opponent response, **the pure Max-Min value is strictly smaller than the simultaneous Mixed Nash value**:
-$$\max_{a} \min_{b} U(a, b) \;<\; \max_{\sigma} \min_{\tau} \sigma^T U \tau$$
-What does $\max_a \min_b U(a, b)$ physically assume? **It assumes the AI must play every attack face-up, allowing the opponent to see the card and pick their hard counter $b$ from hand!**
+### Core Choice 2: Strictly Zero-Sum Factored Strike Matrix *(Guarding Against Trap 2)*
 
-In Exceed:
-- A heavy stat-ball fighter (Quadrant II: **Axl, Nagoriyuki, Fight, Ragna**) often has a single card that beats *almost everything* in the opponent's hand ($\max_a \min_b U(a,b) > 0$), so `exchangeDetail` happily tells them to Strike.
-- A mix-up / fragile speedster / RPS fighter (Quadrant III: **Chipp `14.3%`, Millia `25.0%`, Noel `12.5%`, Baiken `14.3%`, C. Viper `25.0%`**) wins via **simultaneous unreactable mix-ups**: Card $A_1$ (fast poke) crushes $B_1$ (slow heavy) but loses to $B_2$ (high guard), while Card $A_2$ (Spike / guard-break) crushes $B_2$ but loses to $B_1$.
-- Under simultaneous mixed Nash ($\sigma = [0.5, 0.5]$), the mix-up fighter has a **strongly positive expected value (`+1.5`)**.
-- Under `exchangeDetail`'s pure Max-Min ($\max_a \min_b$), Card $A_1$'s worst case is `-3.0` (vs $B_2$) and Card $A_2$'s worst case is `-3.0` (vs $B_1$), so **`exchangeDetail` scores the Strike at `-3.0`!**
-- **Result:** The neutral planner (`planThreeTurns`) systematically thinks initiating a Strike with a mix-up fighter is suicidal (`-3.0`), so it wastes turns playing passive boosts, moving aimlessly, or Preparing while the opponent farms it! This is one of the single biggest mathematical bugs explaining why Chipp (`14.3%`), Noel (`12.5%`), Millia (`25.0%`), and C. Viper (`25.0%`) collapse in `fighter_rating.md`.
+- **Trap 2 (Over-Factoring Strike Matrix Rows):** Expanding `(card, isEX, spendCrit, spendSetTimeOption, faceUp, beforeMoveTarget)` can balloon a 7-card hand into 40+ rows before dominance pruning, multiplying headless engine calls.
+- **The Fix:**
+  1. Factor **only** `(single | ex | wild_swing)` × **binary, high-impact pre-reveal commitments** when legal and non-no-op: `spendCrit` (Street Fighter `1` **Gauge** when card/character has a real Critical clause), `faceUp` (Sagat / Happy Chaos *Steady Aim*), and `spendSetTimeOption` (Noel Drive, Ramlethal, Giovanna, Nagoriyuki). Keep continuous movement (`Before: Move up to N`) inside `resolveStrikeYield` unless crossing a concrete range band or corner boundary.
+  2. Include **Wild Swing** directly as a matrix row (integrating over `knownDeckTop[0]` if known, else expected value over `deckRemainingCounts` + reshuffle-loss risk), eliminating external `takeLMargin` thresholds.
+  3. Apply **pre-solve strict row dominance pruning**, enforce strict antisymmetry ($U_{\text{opp}} = -U_{\text{ai}} \in [-1, +1]$), and solve via **Sampled-Type Harsanyi CFR+** ($K = 48$ hands at root Strike, `< 15–30 ms`) and **Availability-Capped Water-Filling CFR+** (inside neutral search).
 
----
+### Core Choice 3: Single-Observer IS-MCTS in an Inline `Blob` Web Worker *(Guarding Against Trap 1)*
 
-### Core Flaw 4: The Split-Brain Pipeline & Decoupled Micro-Decision Yield Handlers
+- **Trap 1 (The `IS-MCTS × Generator × Strike Matrix` Latency Cliff):** Stepping full JS generator coroutines for every `(myAction, oppAction)` cell across 800 rollouts would execute 40,000–80,000 generator runs per turn.
+- **The Fix:**
+  1. **Inline `Blob` Web Worker (`scripts/build-game.mjs`):** Compile `src/ai/*` via zero-runtime-dependency TypeScript compilation and construct an inline `Blob` Web Worker from `[cards.js, engine.js, compiled src/ai/*]` so search runs off the main thread while preserving zero-server `file://` standalone `exceed_poc.html`.
+  2. **Split Simulation Fidelity & Deterministic Budgets:** Run full $K = 48$ Harsanyi CFR+ at root Strike (`chooseStrikeAction`). Inside neutral SO-ISMCTS, use **deterministic per-tier rollout counts** (`Champion = 250`, `Warrior = 100`, `Student = 1-ply / 24` — ensuring 100% seed reproducibility across fast/slow CPUs for tests and benchmarks) and only invoke Water-Filling CFR+ at `Strike` edges or terminal leaves.
+  3. **Combat-Complete Per-Turn Strike Transposition Cache:** Cache `(myRow, oppCol)` generator results per turn keyed by the full combat-relevant tuple:
+     `(initiator, myRowActionKey, oppColActionKey, myPos, oppPos, myEddiePos, oppEddiePos, myExceeded, oppExceeded, modSig, lifeAndResourceBucket)`
+     where `lifeAndResourceBucket` captures exact life + spendable Force/Gauge caps for lethal and reactive-spend breakpoints.
+  4. **Committed Neutral Payloads (`ForcePruner`):** Every neutral macro-action (`Move(targetSpace)`, `ChangeCards(count)`, `Boost(cardKey, choiceVariant)`, `Cancel`, `CharacterAction`, `Exceed`, `Prepare`, `Reshuffle`, `Strike`) binds its canonical Force card keys (`selectCanonicalForcePayment`) and Boost choice parameters upfront inside the Worker and returns `{ targetSpace, forceCardKeys, boostChoice, cancelPlan }`.
 
-#### Architectural Reality
-A single turn in Exceed is not an atomic choice—it is a sequential decision chain:
-$$\text{Neutral Action} \;\longrightarrow\; \text{Force Payment UIDs} \;\longrightarrow\; \text{Boost Choice / Cancel} \;\longrightarrow\; \text{Set-Time Option / Face-Up / Critical} \;\longrightarrow\; \text{Strike Card} \;\longrightarrow\; \text{Before/Hit/After/Cleanup Yields}$$
+### Core Choice 4: Promote `src/ai/layer1`, Decouple `Trainer`, & Retire `native/` + `game/ai.js`
 
-In the current codebase, this chain is fractured across **four completely decoupled code paths** (`game/ai.js` + `game/ui.js`):
-1. **Stage 1 (`planThreeTurns` / `chooseAction`):** Picks an abstract action (`{ type: 'move', target: 2 }` or `{ type: 'boost', uid }`) assuming average Force-per-card (`st.forcePerCard`, `game/ai.js:4213`) without choosing *which* cards will be pitched to Force.
-2. **Stage 2 (`ui.js` Force / Choice Prompts & `pickForceCardsMRVWithCost`):** After the action is already committed, a separate greedy knapsack heuristic decides which hand/gauge cards to discard for Force.
-3. **Stage 3 (`chooseStrikeSelection` + `shouldPaySetTimeOption` + `chooseFaceUp`):** Re-samples opponent hands from scratch with a different RNG seed and sample count (`samples = 120` vs `oppHandSamples = 12`), picks a Strike card, and *then* separately calls `shouldPaySetTimeOption` (`game/ai.js:5348`) and `chooseFaceUp` (`game/ai.js:2469`).
-4. **Stage 4 (`resolveAIStrikeRequest`, `game/ai.js:2219–2463`):** During `*resolveStrikeSteps`, every interactive generator yield (`grasp_move`, `block_force`, `sustain_choice`, `sustain_choice_paid`, `optional_force_spend_pow`, `optional_gauge_spend`, `place_eddie`, `named_choice_effect`) is answered by a local greedy 1-ply rule that has **zero memory of why `chooseStrikeSelection` or `planThreeTurns` entered the Strike**.
+- **Promote `src/ai/layer1/*`:** Wire `src/ai/layer1` directly into the live JS/TS Worker runtime; port the ~300 lines of pure math (`solve_zero_sum_cfr_rnr`, `select_puct`) from `native/src/lib.rs` into `src/ai/`, and retire `native/`, **Effect IR**, per-fighter **DSL Parity**, and the `"Classic JS vs. Modern native"` UI toggle.
+- **Async `Trainer` (`Beginner Coach` + `Study Mode` + `"Execute Advice"` + Post-Strike Review):** Support cancellable `Worker.advise(requestId, mode, humanInfoSet)` strictly at `Champion` ($\tau = 0$) over the human's **Information Set**, returning Layer 1/2/3 diagnostics + executable `cardKey` payloads rendered in a dedicated `game/coach.js` module (preempted immediately if the human acts or an **Enemy CPU** turn begins).
+- **Retire `game/ai.js` at the Promotion Gate:** Keep `game/ai.js` frozen at `ee69b4e` (with seeded RNG + **Information Set** containment) solely as the headless **Strength Benchmark** opponent until the **Promotion Gate** passes, then delete `game/ai.js`.
 
-#### Concrete Proof: Why Anji (`0.0%`), Sol (`12.5%`), and Noel (`12.5%`) Fail Here
-- **Noel Vermillion (`12.5%` W/R) & Ramlethal (`setTimeOption`):** `chooseStrikeSelection` evaluates cards using `evalMatchupDetail`, which assumes an optimistic heuristic for `setTimeOption`. Then, *after* the card is chosen, `shouldPaySetTimeOption` (`game/ai.js:5348`) re-evaluates whether to pay `{1}` Force or `1G` on a newly sampled answer set. If `shouldPaySetTimeOption` declines (or burns the exact card needed for next turn's follow-up), the Strike whiffs or loses the breakpoint that justified picking that card in the first place!
-- **Sagat & Happy Chaos (`chooseFaceUp`):** Instead of treating `(Card, FaceDown)` and `(Card, FaceUp)` as distinct rows inside the Nash payoff matrix $A$ during `chooseStrikeSelection`, the AI first picks a card assuming it is **face-down**, and *only afterwards* calls `chooseFaceUp` (`game/ai.js:2469`) to ask if that already-chosen card should be flipped face-up! Thus, a card that is mediocre face-down (like Sagat's R6–8 *Low Tiger Shot* at Speed 2, or Exceeded *Tiger Destruction*) is under-selected in Step 1 because Step 1 didn't evaluate it with its face-up stat bonus!
-- **Anji Mito (`0.0%` W/R, 0–8):** Anji's kit revolves around **Guard-point counters** (*Suigetsu No Hakobi*, *Midare*, *Kou*) and **topdeck-reveal / Guard-transfer hooks** (*Shitsu*, *Fuujin*, *Rin*). In `game/ai.js`, his neutral planning, boost choices, and strike selection do not jointly plan topdeck setup (`knownDeckTop`) with Guard-breakpoint counter strikes.
+### Core Choice 5: Bounded-Rationality Difficulty & Two-Head Texel / Tiny-MLP Calibration
 
----
-
-### Core Flaw 5: Non-Zero-Sum General-Sum Regret Matching & Unanchored Heuristic Weight Soup
-
-#### Architectural Reality
-1. **Non-Zero-Sum Matrix in `solveMixedStrategy` (`game/ai.js:1834–1935`):**
-   Look at the comment on `solveMixedStrategy` (`game/ai.js:1826–1830`):
-   > *"`A[i][j]` is my value when I play i and they play j; `B[i][j]` is THEIR value in the same cell — the game is general-sum here (evalMatchup gives both sides a tempo bonus for connecting, so both can score positively in one exchange), so both sides get their own regret vector rather than assuming zero-sum."*
-   - **Fundamental Game-Theory Flaw:** Exceed is a **strictly two-player zero-sum game with terminal outcomes $\{0, 1\}$ (Win / Loss)**. A single Strike exchange cannot genuinely be "+2 for me AND +2 for my opponent" in win probability!
-   - Because `evalMatchupDetail` adds asymmetric positive constants (`+1.0` hit tempo bonus to whoever connects, so a mutual hit gives `+1.0` to *both* $A[i][j]$ and $B[i][j]$) and `chooseStrikeSelection` (`L2095–2120`) subtracts `candidateResourceCost` from $A[i][j]$ **without adding it to $B[i][j]$**, the solver runs simultaneous external regret matching on a **general-sum bimatrix $(A, B)$ where $A + B \neq 0$**.
-   - In game theory (Hart & Mas-Colell 2000), independent regret matching on a general-sum game $(A, B)$ converges only to the set of **Coarse Correlated Equilibria (CCE)**, **NOT a Nash Equilibrium**—and its time-averaged marginals $(\bar{\sigma}_A, \bar{\sigma}_B)$ can cycle or place mass on dominated/exploitable strategies when $A + B \neq 0$!
-2. **Unanchored Additive Weight Soup in `planEvaluate` (`game/ai.js:4805–4875`):**
-   - `planEvaluate` sums `w.life * Δlife + w.strikeSetup * exVal + w.range * Δrange + w.gauge * gauge + handVal + w.boost * effContinuous + w.exceeded + st.quality`.
-   - Meanwhile, `planApplyMyAction` injects dozens of ad-hoc patches directly into `st.quality` (`-0.70` at `L4457`, `-0.75` at `L4473`, `+0.55` at `L4483`, `-0.45` at `L4487`, `+0.15 * act.n` at `L4495`, `-0.55` at `L4506`, `-0.70` at `L4507`, `-0.25` at `L4511`).
-   - Because these weights are in arbitrary "net damage points" rather than calibrated win-probability equity, every time a new `+0.55` patch is added to fix one scenario (e.g., Prepare-Chicken), it shifts the relative indifference boundary between moving, boosting, and striking across all 41 fighters.
-
----
-
-### Core Flaw 6: The Three-Runtime Fragmentation Trap (`game/ai.js` vs. `src/ai/layer1` vs. `native/src/lib.rs`)
-
-#### Architectural Reality
-Currently, the repository contains **three parallel AI implementations** that do not work together at runtime:
-
-| Codebase Layer | Language & Location | What It Actually Contains Today | Is It Wired Into Live Browser Gameplay? |
-| :--- | :--- | :--- | :--- |
-| **1. Classic JS AI** | Vanilla JS (`game/ai.js`, 6,391 lines) | Ad-hoc uniform sampling (`sampleOpponentHand`) + heuristic multiplier (`handLikelihood`), regex shadow evaluator (`evalMatchupDetail`), general-sum regret matching (`solveMixedStrategy`), static 3-turn table planner (`planThreeTurns`). | **YES** — powers 100% of live browser CPU games. |
-| **2. Layer 1 Belief Engine** | TypeScript (`src/ai/layer1/*`, ~1,200 lines) | Exact 41-fighter card conservation ledger, Bayesian log-odds Soft-Tell updater, and exact $O(U \cdot K)$ Fisher Noncentral Hypergeometric DP compiler & rejection-free sampler (`6 µs`/sample in V8). | **NO!** Tested by `npm test`, never imported or called by `game/ai.js` or `exceed_poc.html`. |
-| **3. Native Rust Crate** | Rust (`native/src/lib.rs`, 655 lines) + JS Bridge (`game/native-ai.js`, 357 lines) | Only 5 isolated math functions (`BeliefState::probability_at_least_one`, `choose_force_payment`, `compute_force_discard_cost`, `solve_zero_sum_cfr_rnr`, `select_puct`). **Has no Exceed rules engine, no card definitions, and no `chooseNeutralAction` / `chooseStrikeAction` implementation!** | **NO!** Per `native/README.md`, no `.wasm` binary is shipped, and `NativeCpuAI` always falls back to `game/ai.js`. |
-
-#### Why This Is a Core Strategic Trap
-The 4-layer architecture docs (`docs/exceed-ai-layer1..4.md`) envision porting all 41 fighters' rules into Rust/C++ and training a 192K-parameter Set-Transformer neural network in PyTorch over 10,000,000 self-play games.
-- **The bottleneck is NOT V8 speed vs. Rust speed:** `src/ai/layer1` already benchmarks **12,000 exact Fisher Noncentral Hypergeometric determinizations in 73 ms (`6.1 µs` per sample)** inside Node.js/V8!
-- **The bottleneck IS the rules engine duplication:** Porting 41 fighters with ~350 unique card hooks and interactive generator choices from `game/cards.js` + `game/engine.js` into Rust would create a **fourth** duplicate rules engine that has to be kept in sync with `game/engine.js` under ADR-0001's differential fuzzing gate.
-- Meanwhile, because Layer 1 (`src/ai/layer1`) and the clean Layer 2/3 algorithms (`docs/exceed-ai-layer2-strike-resolver.md`, `docs/exceed-ai-layer3-neutral-ismcts.md`) were treated as a "future native/WASM replacement" instead of being wired directly into the JS/TS browser runtime, **the live game is still running `game/ai.js`'s ad-hoc `sampleOpponentHand` and static 3-ply table lookup!**
-
----
-
-### Core Flaw 7: Naive Uniform $\epsilon$-Randomness Difficulty Tiers (`AI_DIFFICULTIES`)
-
-#### Architectural Reality
-In `game/ai.js:91–95`:
-```js
-const AI_DIFFICULTIES = {
-  champion: { key: 'champion', label: 'Champion', randomness: 0 },
-  warrior:  { key: 'warrior',  label: 'Warrior',  randomness: 0.20 },
-  student:  { key: 'student',  label: 'Student',  randomness: 0.40 },
-};
-```
-Every decision entry point (`chooseAction` at `L5790`, `chooseStrikeSelection` at `L2057`, `chooseNamedCardKey` at `L2647`, `chooseRangeToName` at `L2765`, `resolveAIStrikeRequest` at `L2220`, `chooseOverdriveOption` at `L2558`, `chooseFaceUp` at `L2475`) begins with:
-```js
-if (rng() < randomness) return pickRandomLegalChoice(...);
-```
-
-#### Why This Is Fundamentally Broken at the Core
-1. **Compound Failure on Multi-Prompt Turns:** A turn with a Boost + Choice + Cancel + Strike + Set-Time Option + Hit Prompt makes **5 to 6 sequential calls** to AI decision functions. At `Student` (`randomness = 0.40`), the probability that the AI completes a single multi-step turn without at least one uniform-random blunder is $(1 - 0.40)^5 = \mathbf{7.7\%}$!
-2. **Unnatural, Immersion-Breaking Mistakes:** Uniform random selection does not make human-like "second-best" mistakes (like playing a slightly suboptimal poke at Range 2). It makes **absurd, immersion-breaking blunders** like throwing a 4-Gauge Ultra at Range 6 when its range is `1–2`, spending 4 Force on Block against a 1-damage attack, or randomly pitching a 2-Force Ultra to pay a 1-Force Move when holding four dead Normals.
-3. **Failure to Separate Skill Levels Smoothly:** As noted in `HANDOFF.md` §9 (*"Difficulty ladder noise"*), on 1-step kits 20% random noise barely changes win rate, whereas on multi-step kits it causes total self-destruction.
-
----
-
-## Part II: What Alternative Core Choices Should Be Made for Better Outcomes?
-
-To achieve high win rates across **all four quadrants** of the 41-fighter roster (especially fixing Quadrant I/III setup, puppet, and breakpoint kits like Anji, Sol, Noel, Baiken, Chipp, Jack-O, C. Viper, Millia, Vega, and Zato-1) while *shrinking* maintenance overhead and eliminating regex drift, five foundational core choices should replace the current architecture.
-
----
-
-### Core Choice 1: Unify `engine.js`, `preview.js`, and `ai.js` onto One Fast Headless Forward Model (Eliminate the Regex Shadow Evaluator)
-
-#### The Paradigm Shift
-**Stop parsing English prose (`card.text` / `card.boostText`) in `game/ai.js` to guess what a Strike or Boost does.** The repository *already* has the exact, authoritative rules of all 41 fighters in `game/engine.js` and `game/cards.js`, and `game/preview.js` (`SimulateStrikePreview`) *already* demonstrates that `Engine` can be cloned into a silent headless sandbox (`silent: true`, no DOM, no logs) to run `*resolveStrikeSteps`!
-
-#### How to Architect It Properly
-1. **Fast Struct-Clone (`Engine.cloneForSearch(infoSetDeterminization)`):**
-   - Replace slow deep-object cloning in `preview.js` with a lightweight state-array clone (copying player scalars `pos, life, exceeded, reshuffleUsed, eddiePos, astralState` and shallow-copying the card-reference arrays `hand, deck, discard, gauge, boostsInPlay, overdrive, sealed` since card definitions in `cards.js` are immutable once instantiated).
-   - A lightweight `Engine` state clone in V8 takes **`< 1.5 µs`**.
-2. **Deterministic Micro-Policy Auto-Responder for Generator Yields:**
-   - When the AI evaluates a Strike cell `(myAction, oppAction)` or a Neutral action `(Boost / Action / Exceed)` inside the headless `Engine`, step the generator `gen.next(answer)` using a fast, deterministic **Breakpoint Micro-Policy** (`fastMicroPolicy(yieldReq, engineState)`):
-     - For `block_force` / `optional_force_spend_pow`: compute exact lethal / stun thresholds directly from the live `ctx.attStats` and `ctx.defStats` exposed by the engine yield!
-     - For `grasp_move` / `before_move` / `after_move` / `place_eddie`: evaluate the resulting `(myPos, oppPos, eddiePos)` coordinates directly against the remaining hand's in-range threat coverage.
-3. **Why Outcomes Improve Immediately:**
-   - **Zero Simulator Drift:** Every single card hook (`hooks.before`, `hooks.hit`, `hooks.after`, `critical.hit`, `liveStatMods`, `setTimeOption`) in `game/cards.js` is executed **for real** by the AI's combat evaluator.
-   - **Deletes ~2,500 Lines of Regex Fragility:** Eliminates `parseBeforeMoverSpec`, `parseHitAndAfterSpecs`, `parseOnExceedPlan`, `parseOnCancelPlan`, `economyHookValue`, and 800+ lines of fragile regex branches in `evalMatchupDetail`.
-   - **Single Source of Truth:** Fixing a card bug in `game/cards.js` (such as C. Viper's *Exoskeleton* or *Temple Massage* or Sagat's *Low Tiger Shot*) automatically updates the live engine, the UI Strike Preview, AND the CPU AI simultaneously.
-
----
-
-### Core Choice 2: Factor Mid-Strike & Set-Time Choices into "Macro-Actions" Inside a True Zero-Sum Matrix
-
-#### The Paradigm Shift
-Instead of picking a card first and delegating `Critical`, `Face-Up` (Sagat / Happy Chaos), `setTimeOption` (Noel / Ramlethal / Giovanna / Nagoriyuki), and `Before: Move up to N` to disconnected post-hoc heuristics, **enumerate distinct tactical variants as rows in the Strike Payoff Matrix $U$**, and enforce **strict antisymmetry ($U_{\text{opp}} = -U_{\text{ai}}$)**.
-
-#### How to Architect It Properly
-1. **Factored Strike Row Candidates ($\mathcal{A}_{\text{AI}}$):**
-   - For each legal card/EX pair in hand, generate candidate rows `(card, isEX, spendCrit, spendSetTimeOption, faceUp, beforeMoveTarget)`:
-     - Only expand `spendCrit = true` or `spendSetTimeOption = true` when affordable.
-     - Only expand `faceUp = true` for fighters with `faceUpStatBonus` (Sagat, Happy Chaos holding *Steady Aim*).
-     - Only expand distinct `beforeMoveTarget` values when `Before:` movement is optional (`up to N` or `Advance or Retreat`).
-   - Apply **Strict Row Dominance Pruning** (`docs/exceed-ai-layer2-strike-resolver.md` §2.2): any variant that is dominated across all legal opponent columns is pruned in microseconds before CFR+ runs, keeping the active matrix tiny ($4 \times 8$ to $10 \times 12$).
-2. **Strictly Antisymmetric Win-Probability-Anchored Payoff ($U_{ij} \in [-1, +1]$):**
-   - Define a single state potential function $\Phi(s)$ calibrated in **effective life-equivalents** (where 1 Force/card, 1 Gauge, Advantage, corner pin, and active Eddie/Continuous Boosts have state-dependent shadow prices), and map the post-strike state $s'_{ij}$ to zero-sum equity:
-     $$U_{ij} = \tanh\!\left(\frac{\Phi_{\text{AI}}(s'_{ij}) - \Phi_{\text{Opp}}(s'_{ij})}{S(\text{life}_{\text{AI}}, \text{life}_{\text{Opp}})}\right)$$
-     with terminal states anchored at $\pm 1.0$.
-   - Because $U_{\text{opp}}(i, j) = -U_{ij}$ is strictly zero-sum, **Water-Filling Availability-Capped CFR+ / Sampled-Type Harsanyi CFR+** (`docs/exceed-ai-layer2-strike-resolver.md` §2.2) is mathematically guaranteed to converge to the exact Nash Equilibrium in 50–150 iterations (`< 0.3 ms`).
-3. **Why Outcomes Improve Immediately:**
-   - **Fixes Sagat (`chooseFaceUp`), Noel (`12.5%`), Sol (`12.5%`), and Ramlethal:** The solver sees inside the matrix that `(Low Tiger Shot, Face-Up)` at Range 6–8 dominates `(Low Tiger Shot, Face-Down)`, and that Noel paying her `setTimeOption` (`Drive`) flips specific opponent Normal columns from losses to stuns.
-
----
-
-### Core Choice 3: Replace Static 3-Ply Table Lookup (`buildPlanContext`) with In-Browser Single-Observer IS-MCTS + Layer 2 Rollout Value
-
-#### The Paradigm Shift
-Replace `buildPlanContext` + `planThreeTurns` (which precomputes a static root-hand Max-Min table indexed only by `dist`) with **Single-Observer Information-Set Monte Carlo Tree Search (SO-ISMCTS)** running directly in JavaScript/TypeScript on top of the **already-built `src/ai/layer1` belief engine** and **Layer 2 Water-Filling CFR+ strike evaluation**.
-
-#### Why This Directly Fixes the Empirical Failure Modes in `fighter_rating.md`
-1. **True Card-Zone Tracking Across Plies (Fixes Bricked-Hand Cycling & Combo Setup):**
-   - In IS-MCTS, each iteration $k \in \{1, \dots, N_{\text{sims}}\}$ samples a concrete determinization $d_k = (\text{OppHand}_k, \text{OppDeck}_k, \text{MyDeckOrder}_k)$ from `src/ai/layer1` in **`6 µs`**.
-   - As the simulation steps through Ply 1 (`Prepare`, `Change Cards`, `Boost: Stylish`, `Action: Bison/Bang`) $\rightarrow$ Ply 2 $\rightarrow$ Ply 3, **real card keys move from `MyDeckOrder_k` into `MyHand`!**
-   - At Ply 3, the AI evaluates the Strike using the **actual post-draw, post-boost, post-move hand and 1D board coordinates `(myPos, oppPos, eddiePos)`**, not a static root-hand table!
-2. **Nash Strike Value Instead of Pessimistic Max-Min in Neutral (Fixes Mix-Up Fighters):**
-   - Whenever a search node evaluates a `Strike` action (or reaches a leaf state), instead of computing pessimistic pure Max-Min ($\max_i \min_j U_{ij}$), it evaluates the **Availability-Capped Water-Filling CFR+ game value $V^*_{\text{Strike}}$** (or the exact response against the sampled determinization's best response during tree traversal).
-   - Consequently, mix-up and fast-pressure kits (**Chipp `14.3%`, Millia `25.0%`, Noel `12.5%`, C. Viper `25.0%`, Baiken `14.3%`**) accurately recognize when their simultaneous 50/50 mix-up holds positive expected value (`+High Ground`), cashing in with Strikes instead of passively stalling!
-3. **Exact 1D Spatial & Token Coordinates (Fixes Zato-1, Vega, Cammy, Sol, Anji):**
-   - Because tree nodes preserve full `(myPos, oppPos, eddiePos, activeBoosts, knownDeckTop)` state rather than collapsing the board into a scalar `dist`, the search natively discovers:
-     - **Zato-1 (`37.5%` W/R):** Ply 1 action/strike plants `eddiePos` behind the opponent $\rightarrow$ Ply 3 Special attacks from `eddiePos` become inescapable.
-     - **Vega (`25.0%` W/R):** Moving to space `0` or `8` activates his edge passive for Ply 3 Specials/Ultras.
-     - **Anji (`0.0%` W/R):** Setting up `knownDeckTop` or Guard-boosts on Ply 1 directly unlocks high-GRD counter strikes on Ply 2/3.
-
----
-
-### Core Choice 4: Wire `src/ai/layer1` Directly into the Browser Runtime Now (Stop Waiting on a 41-Fighter Rust Rewrite)
-
-#### The Paradigm Shift
-Look at the Three-Runtime split in Flaw 6:
-- `src/ai/layer1` (`belief-engine.ts`, `card-ledger.ts`, `soft-tell-updater.ts`, `fisher-dp-sampler.ts`) is **already written, debugged, and passing 100% of unit tests in TypeScript**, running at **`6.1 µs` per rejection-free sample** in V8.
-- Meanwhile, `game/ai.js` still uses its own inferior `unseenPoolForOpponent` + `sampleOpponentHand` + `handLikelihood` (`game/ai.js:18–195`), which lacks Fisher Noncentral Hypergeometric marginal compilation ($P(c \in H_{\text{opp}})$ and $P(\text{EX}(c) \subseteq H_{\text{opp}})$) and lacks hard reveal exclusions (`Parry`, `Reading`, `Intimidate`, `Shadaloo Intelligence`).
-- **Core Architectural Decision:** Compile/bundle `src/ai/layer1` (along with TypeScript implementations of Layer 2 Water-Filling CFR+ and Layer 3 IS-PUCT) directly into the browser bundle so `game/ai.js` and `Modern` mode immediately use exact Fisher DP beliefs and water-filling CFR+ across all 41 fighters **today**, using the JS/TS forward model. Rust/WASM (`native/src/lib.rs`) should only be used as an optional SIMD accelerator for the numeric matrix/CFR+ hot loop, **never** as a duplicate 41-fighter rules engine.
-
----
-
-### Core Choice 5: Replace Uniform $\epsilon$-Random Blunders with Bounded-Rationality Difficulty Scaling (Quantal Response + Belief/Horizon Attenuation)
-
-#### The Paradigm Shift
-Eliminate `if (rng() < randomness) return pickRandomLegalChoice()` from every function in `game/ai.js`. Replace it with a three-axis **Bounded Rationality** model that makes lower difficulties play like human beginners and intermediates:
-
-| Difficulty Axis | **Student** (Beginner) | **Warrior** (Intermediate) | **Champion** (Master) |
-| :--- | :--- | :--- | :--- |
-| **1. Search Horizon & Rollout Budget** | **1-Ply Myopic** (evaluates immediate turn only; no multi-turn Cancel/Setup lookahead) | **2-Ply Tactical** (evaluates my action + opponent's immediate response; 150 rollouts) | **Full 3–4 Ply IS-MCTS** (full setup/counter-setup lookahead; 800+ rollouts) |
-| **2. Belief Sophistication (Layer 1)** | **Flat Uniform Prior** (does not count opponent discard/gauge or infer hand ranges from movement tells) | **Public Card Counting Only** (tracks discard/gauge conservation, but ignores behavioral soft-tells $\beta = 0$) | **Full Bayesian Fisher DP** (exact card conservation + movement/boost/prepare soft-tells + RNR adaptation) |
-| **3. Action Selection Temperature ($\tau$-Softmax / Quantal Response Equilibrium)** | **Softmax $\tau = 0.35$** over action Q-values (frequently picks 2nd- or 3rd-best plausible moves, **never** 0-probability suicidal blunders like whiffing an Ultra at Range 6) | **Softmax $\tau = 0.12$** over action Q-values (occasionally picks near-tied suboptimal lines) | **Exact Nash Mix (Strikes) / Greedy $\arg\max Q$ (Neutral)** ($\tau \to 0$) |
-
-#### Why Outcomes Improve Immediately
-- **Zero Suicidal Immersion-Breakers:** Because a Range-1 Ultra at Range 6 has $Q \ll -2.0$, under Softmax $\exp(Q / \tau)$ its selection probability is `< 0.01%` even at `Student` ($\tau = 0.35$). Instead, `Student` makes natural human-beginner mistakes: choosing a slightly predictable `Assault` instead of `Cross`, forgetting that both opponent `Focus` copies are already in the discard pile, or failing to spot a 2-turn Cancel setup.
-- **Monotonic, Tunable Win-Rate Separation:** Horizon depth + Softmax temperature $\tau$ produces a smooth, predictable Elo ladder (`Champion > Warrior > Student` across *all* 41 fighters, including multi-prompt kits).
+1. **Bounded Rationality (`Difficulty Tier`):** Replace `rng() < randomness` with QRE Softmax temperature $\tau$ + deterministic rollout budget + Layer 1 belief sophistication:
+   - **`Student`:** `1-ply / 24` rollouts, flat unseen-pool prior, QRE Softmax $\tau = 0.35$.
+   - **`Warrior`:** `100` rollouts, public card counting ($\beta_{\text{tells}} = 0$), QRE Softmax $\tau = 0.12$.
+   - **`Champion`:** `250` rollouts, full Bayesian Fisher Noncentral DP + bounded RNR ($\lambda \le 0.25$), exact Nash Strike mix / $\tau \to 0$ Neutral.
+2. **Where Machine Learning Fits (Without Rust or 10M Games):**
+   - Once Steps 1–3 run on a clean analytic bootstrap potential $\Phi_0(s)$, spin up **Node.js `worker_threads`** across CPU cores to run **25,000–50,000 headless self-play games** across all 41 fighters.
+   - Train **two non-circular, character-agnostic Texel/tiny-MLP heads** (`< 10 KB` checked-in JSON weights, `< 5 µs` inference in JS — preventing the $O(N^2 M^2)$ recursive CFR+ trap of feeding $V^*_{\text{Strike}}$ into Strike matrix cell evaluation):
+     - **Post-Strike Potential $\Phi_{\text{post}}(s')$ (`< 2 µs`, zero Strike matrix calls):** Evaluates post-Strike states inside matrix cells using fast state features (life & lethal proximity, hand/Force count, **Gauge**, deck/reshuffle margin, **Advantage**, Exceeded status, 1D corner/range geometry, active Boost stat sum, token-in-play indicator).
+     - **Neutral Leaf Evaluator $V_{\text{leaf}}(s)$ (`< 5 µs` + cached $V^*_{\text{Strike}}$):** Combines the fast state features **plus** Layer 2 CFR+ Strike equity $V^*_{\text{Strike}}(s)$ at neutral IS-MCTS leaves to predict $P(\text{Win} \mid s)$.
 
 ---
 
 ## Part III: Side-by-Side Architectural Comparison
 
-| Architectural Dimension | Current Core (`game/ai.js` Classic JS) | Proposed Core Choice | Impact on Win Rate, Code Size, & Maintainability |
+| Dimension | Classic JS (`game/ai.js`, 9,339 lines) | Abandoned Rust Effect IR (`ADR-0013`) | Modern Planner in JS/TS (`ADR-0014`) |
 | :--- | :--- | :--- | :--- |
-| **Rules & Combat Evaluation** | **Regex Shadow Simulator** (`evalMatchupDetail` + `planApplyMyAction` scraping English strings `card.text` / `card.boostText`). | **Headless Cloned Engine Forward Model** (`Engine.cloneForSearch` + deterministic breakpoint micro-policy stepping real `cards.js` hooks). | **Eliminates 100% of simulator/regex drift**; deletes ~2,500 lines of duplicate regex logic; fixes custom hook kits (Anji, Noel, Sol, Zato-1, C. Viper). |
-| **Neutral Search State Representation** | **Static Root-Hand Lookup Table** (`buildPlanContext` indexed only by `dist`, `st.hand` as a float, `eddiePos` omitted, corner coords lost). | **In-Browser SO-ISMCTS with Real Zone & 1D Coordinate Transitions** (`(myPos, oppPos, eddiePos, handKeys, deckKeys)`). | **Fixes Quadrant I & III setup kits:** drawn cards actually unbrick Ply-3 strikes; Zato Eddie setups, Vega edge bonuses, and corner pins are seen across turns. |
-| **Neutral Strike Valuation** | **Pessimistic Pure Max-Min** ($\max_i \min_j U_{ij}$ — assumes opponent sees our card face-up). | **Simultaneous Water-Filling CFR+ Game Value** ($\max_\sigma \min_{\tau \in \mathcal{Q}(w)} \sigma^T U \tau$). | **Stops undervaluing mix-up Strikes in neutral**; directly fixes low initiation rates for Chipp (`14.3%`), Millia (`25.0%`), Noel (`12.5%`), and C. Viper (`25.0%`). |
-| **Mid-Strike & Set-Time Choices** | **Disconnected 4-Stage Pipeline** (card chosen first, then `chooseFaceUp`, `shouldPaySetTimeOption`, and `resolveAIStrikeRequest` run greedily in isolation). | **Factored Macro-Action Rows in Strike Matrix + Shared Breakpoint Policy** (`(Card, Crit, SetOption, FaceUp, BeforeMove)`). | **Joint optimization of card + modifiers:** fixes Sagat/Happy Chaos face-up inversion, Noel/Ramlethal set-time options, and optional Force-for-POW / Armor thresholds. |
-| **Payoff & Equilibrium Math** | **General-Sum Regret Matching** ($A + B \neq 0$) over uncalibrated additive damage + heuristic constants. | **Strictly Zero-Sum Win-Probability Equity** ($U_{ij} = \tanh(\Delta \Phi / S) \in [-1, +1]$, $B = -A$). | **Guaranteed Nash convergence**; prevents weight-soup attractors (like infinite boost-stacking or passive deck-outs). |
-| **Opponent Hand Belief Engine** | **Ad-hoc Uniform Sampler + Heuristic Multiplier** (`sampleOpponentHand` + `handLikelihood` in `game/ai.js`); `src/ai/layer1` sits unused. | **Direct Integration of `src/ai/layer1` Fisher Noncentral Hypergeometric DP** into live browser AI (`6 µs`/sample in V8). | **Exact card counting, hard reveal exclusions, and exact EX-pair capacity caps $w_j$** active in every browser match immediately. |
-| **Difficulty Tiers** | **Uniform $\epsilon$-Random Blunders** (`20%` / `40%` chance of random legal click at *every* prompt). | **Bounded Rationality (QRE Softmax $\tau$ + Search Horizon + Belief Flattening)**. | **Human-like intermediate/beginner play** without compound multi-prompt self-destruction or absurd out-of-range Ultra whiffs. |
+| **Rules Execution** | Regex shadow evaluator scraping English prose | Duplicate 41-fighter Rust Effect IR port | **Direct Headless Forward Model** (`Engine.cloneForSearch`) |
+| **Neutral Search State** | Static root-hand table indexed by `dist` (`eddiePos: null`, float `hand`) | SO-ISMCTS in Rust/WASM (blocked on 41-fighter port) | **SO-ISMCTS in TS/JS Blob Worker** (`250 / 100 / 24` rollouts) with real zone & `0..8` space transitions |
+| **Neutral Strike Value** | Pessimistic pure Max-Min ($\max_i \min_j$) | Water-Filling CFR+ | **Depth-Gated Water-Filling CFR+** + combat transposition cache |
+| **Strike Matrix & Yields** | Split-brain 4-stage pipeline + coin-flip yields + general-sum CCE | Factored rows + Rust `PendingChoice` | **Zero-Sum Factored Matrix** (`single\|ex\|wild_swing` × binary commitments) + shared `resolveStrikeYield` |
+| **Belief Engine** | Ad-hoc uniform sampler (`src/ai/layer1` unused) | Rewrite `src/ai/layer1` in Rust, then delete TS | **Promote `src/ai/layer1` directly** (`6.1 µs`/sample in V8) |
+| **Value Calibration** | Unanchored weight soup + `st.quality` patches | 10M-game Set-Transformer | **25K–50K Node `worker_threads` self-play** fitting `< 10 KB` two-head Texel/MLP (`Φ_post` + `V_leaf`) |
+| **Trainer / Study Mode** | 1,800-line sync `adviseCurrentDecision` inside `game/ai.js` | Async Worker `advise()` (`partial` fallback) | **Async Worker `advise()` across all 41 fighters** + `game/coach.js` |
 
 ---
 
-## Part IV: Recommended Execution Roadmap (When Code Changes Are Authorized)
+## Part IV: 5-Phase Execution Plan & Promotion Gate
 
-Rather than continuing to add character-specific patches and regex clauses to the 6,391-line `game/ai.js`—or waiting on a massive 41-fighter Rust rules rewrite—the highest-leverage path forward is a **4-step architectural pivot inside the existing JS/TS runtime**:
+See [modern-planner-js-ts-implementation-plan.md](./modern-planner-js-ts-implementation-plan.md) for full milestone details:
 
-1. **Step 1 — Wire `src/ai/layer1` + Strictly Zero-Sum Availability-Capped Water-Filling CFR+ into Live Strike Selection (`chooseStrikeSelection`):**
-   - Replace `sampleOpponentHand` + general-sum `solveMixedStrategy(A, B)` with `src/ai/layer1`'s exact Fisher DP marginals ($w_j$) and the zero-sum $O(M \log M)$ Water-Filling CFR+ solver (`solve_availability_capped_cfr_plus`).
-   - Expand `Face-Up` and `setTimeOption` as factored row variants inside the payoff matrix so `chooseStrikeSelection` optimizes card + modifier jointly.
-2. **Step 2 — Fix the Neutral Planner's Pessimistic Max-Min & Missing 1D Coordinates (`exchangeDetail`):**
-   - Pass real 1D coordinates `(myPos, oppPos, eddiePositions)` into `exchangeDetail` instead of fabricating `myPos = oppPublic.pos ± dist` with `eddiePositions = null`.
-   - Replace the inner pure Max-Min loop ($\max_i \min_j$) in `exchangeDetail` with a fast 30-iteration Water-Filling CFR+ value (or optimistic/mixed blend) so the neutral planner values simultaneous mix-ups accurately.
-3. **Step 3 — Replace the Regex Combat Shadow Simulator with Headless Engine Rollouts (`Engine.cloneForSearch`):**
-   - Extract `SimulateStrikePreview`'s silent generator runner in `game/preview.js` into a shared, zero-allocation `Engine.simulateStrikeHeadless(state, myChoice, oppChoice, microPolicy)` used by **both** the UI Strike Preview and the CPU AI.
-4. **Step 4 — Replace Uniform `randomness` with Softmax Temperature ($\tau$) & Horizon Scaling:**
-   - Replace `if (rng() < randomness)` across all decision functions with QRE Softmax over scored candidates (`exp(score / tau)`) and belief/depth scaling for `Warrior` and `Student`.
+1. **Phase 0 — Containment, Determinism & Benchmark Harness:** Freeze `ee69b4e` `game/ai.js` (seeded RNG + `Engine.getInformationSet(playerId)` isolation), repair `npm test`, remove dead `"Modern native"` UI split, and build `scripts/benchmark-ai.mjs`.
+2. **Milestone 1 — Headless Forward Model & TypeScript Worker Build Seam:** Add `silent: true`, `Engine.cloneForSearch`, and neutral legality/step methods to `game/engine.js`; add zero-dependency TS bundling + inline `Blob` Web Worker assembly to `scripts/build-game.mjs`.
+3. **Milestone 2 — Layer 1 + Zero-Sum Layer 2 CFR+ & Shared Yield Policy:** Wire `src/ai/layer1`, implement `resolveStrikeYield`, build the factored zero-sum Strike matrix (`single | ex | wild_swing` × binary commitments) with Sampled-Type Harsanyi CFR+ ($K=48$) and Water-Filling CFR+ on analytic bootstrap $\Phi_0$.
+4. **Milestone 3 — SO-ISMCTS, Async Trainer Decoupling & Classic JS Sunset:** Implement SO-ISMCTS (`250 / 100 / 24` rollouts, combat transposition cache, `ForcePruner`, QRE Softmax $\tau$), extract `game/coach.js` onto Worker `advise()`, clear the **Promotion Gate** (zero **Information Set** leaks, zero illegal actions, `>= 55%` overall WR with `95% CI > 50%` vs frozen **Classic JS** Champion, and **Quadrant I/III Recovery**: `>= 55%` aggregate WR over the 10 collapsed fighters with zero fighters at `0%`), then delete `game/ai.js` and `native/`.
+5. **Milestone 4 — Node `worker_threads` Self-Play & Two-Head Texel/MLP Calibration:** Run 25K–50K headless games across all 41 fighters, fit `< 10 KB` JSON weights for `Φ_post(s')` and `V_leaf(s)`, and verify Elo gain over $\Phi_0$.

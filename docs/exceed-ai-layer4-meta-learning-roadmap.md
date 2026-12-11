@@ -1,6 +1,7 @@
 # Exceed Fighting System — Layer 4: Character-Specific Adaptation, Meta-Learning & Production Roadmap
 
 > **Architecture Series:** [Layer 1: Belief Engine](./exceed-ai-layer1-belief-engine.md) $\rightarrow$ [Layer 2: Strike Resolver](./exceed-ai-layer2-strike-resolver.md) $\rightarrow$ [Layer 3: Neutral IS-MCTS](./exceed-ai-layer3-neutral-ismcts.md) $\rightarrow$ **Layer 4: Neural Adaptation & Production Roadmap (this document)**  
+> **Architectural Update ([ADR-0014](./adr/0014-modern-js-ts-planner-on-headless-rules-oracle.md)):** The 41-fighter Rust/C++ rules rewrite and 10M-game Set-Transformer training pipeline below are **superseded by `ADR-0014`**. Instead, offline value calibration runs **25,000–50,000 headless self-play games** in Node.js `worker_threads` over `Engine.cloneForSearch` to fit `< 10 KB` checked-in JSON weights for two non-circular character-agnostic heads: `Φ_post(s')` (fast post-Strike potential) and `V_leaf(s)` (neutral leaf evaluator incorporating `V*_Strike`).  
 > **Status:** Complete Neural Architecture, Training Curriculum, Failure-Mode Matrix & Execution Roadmap  
 > **Target Budgets:** Batched inference ($B = 32$) $< 0.5\text{ ms}$ (GPU/TensorRT) · $< 1.2\text{ ms}$ (INT8 ONNX CPU) · Rules Engine $> 15{,}000$ transitions/sec
 

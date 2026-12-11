@@ -13,32 +13,24 @@ The relative distance (`1` through `8`) between two fighters on the arena, disti
 _Avoid_: Distance, spaces away
 
 **Card Key**:
-The canonical template identifier of a card (e.g., `sweep`, `hadoken`) shared by all physical copies of that card, used across the **Information Set** and **Modern Native** boundary instead of runtime instance UIDs.
+The canonical template identifier of a card (e.g., `sweep`, `hadoken`) shared by all physical copies of that card, used across the **Information Set** and **Modern Planner** Worker boundary instead of runtime instance UIDs.
 _Avoid_: Card ID, UID
 
-**Card DSL**:
-The data-only declarative representation of fighter rosters, card stats, and mechanic primitives derived from the checked-in card catalog.
-_Avoid_: Card schema, roster JSON
-
 **Classic JS**:
-The legacy JavaScript CPU planner kept temporarily for unverified fighters, modal prompts, and strength benchmarking until retired by the Differential Promotion Gate.
+The frozen legacy JavaScript planner retained strictly as a reproducible **Strength Benchmark** baseline until retired by the **Promotion Gate**.
 _Avoid_: Legacy AI, old CPU
 
-**Modern Native**:
-The compiled Rust/WASM CPU planner implementing belief modeling, game-theoretic Strike resolution, and information-set neutral search.
-_Avoid_: New AI, Rust bot
+**Modern Planner**:
+The game-theoretic planner powering the **Enemy CPU** and **Trainer** via exact belief modeling, zero-sum Strike equilibrium, and information-set neutral search directly over the **Rules Oracle**.
+_Avoid_: Modern Native, Rust bot, new AI
 
-**Differential Promotion Gate**:
-The release bar requiring zero rules, legality, or belief-state mismatches against the JS rules oracle across all shipped fighters plus verified play strength before Modern Native replaces Classic JS.
-_Avoid_: Action parity check, parity gate
+**Headless Forward Model**:
+Silent, side-effect-free cloned execution of the **Rules Oracle** used by the **Modern Planner** to simulate candidate Strike exchanges and multi-turn trajectories without mutating live match or UI state.
+_Avoid_: Shadow simulator, fake engine, regex evaluator
 
-**Effect IR**:
-The typed, deterministic set of declarative mechanic opcodes representing card and character abilities without arbitrary script callbacks.
-_Avoid_: Card hooks, effect scripts
-
-**DSL Parity**:
-The per-fighter verification status (`verified` or `partial`) indicating whether a fighter's Effect IR passes the Differential Promotion Gate against the JS rules oracle.
-_Avoid_: Fighter readiness, port status
+**Promotion Gate**:
+The release bar requiring strict **Information Set** isolation, zero illegal actions, overall **Strength Benchmark** superiority, and Quadrant I/III archetype recovery against the frozen **Classic JS** baseline before **Classic JS** is retired.
+_Avoid_: Action parity check, Differential Promotion Gate, DSL parity gate
 
 **Information Set**:
 The complete set of public game state plus a player's own private hand, unordered remaining own-deck card composition, and known deck top or bottom cards, excluding hidden own-deck order and all hidden opponent cards.
@@ -53,7 +45,7 @@ A named strength setting of the **Enemy CPU** (Student, Warrior, Champion), wher
 _Avoid_: AI level, randomness setting
 
 **Rules Oracle**:
-The canonical reference rules engine that defines legal actions and state transitions; any secondary engine used for search or self-play must pass the **Differential Promotion Gate** with zero mismatches against it, prohibiting unverified heuristic rules copies.
+The single canonical rules engine that defines legal actions and state transitions for both live play and the **Modern Planner**'s **Headless Forward Model**, prohibiting duplicate or regex-approximated rules engines.
 _Avoid_: Shadow evaluator, AI simulator, quick eval
 
 **Strength Benchmark**:

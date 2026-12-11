@@ -1,7 +1,7 @@
 # Card-Key Protocol and Canonical Information Set Boundary
 
 ## Status
-accepted
+accepted (amended by [ADR-0014](./0014-modern-js-ts-planner-on-headless-rules-oracle.md): **Card Key** protocol, `0..8` **Arena Space** `targetSpace`, and `Engine.getInformationSet(playerId)` now govern the JS/TS **Modern Planner** Web Worker boundary, including committed Force card keys and Boost choices)
 
 We standardize the **Modern Native** protocol boundary on **Card Key** identifiers (resolved deterministically to concrete runtime `uid`s in `game/native-ai.js`), 0-indexed absolute **Arena Space** (`targetSpace: 0..8`) for `Move` actions, a single canonical `Engine.getInformationSet(playerId)` snapshot builder, and the `NativeDecisionResponse` (`{ action, diagnostics? }`) wrapper.
 

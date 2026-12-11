@@ -1,7 +1,7 @@
 # Enemy CPU Design Targets: Fair, Generic, Benchmark-Gated, and Frozen Classic Baseline
 
 ## Status
-accepted
+accepted (amended by [ADR-0014](./0014-modern-js-ts-planner-on-headless-rules-oracle.md): generic card understanding comes from direct **Headless Forward Model** execution of `game/engine.js` rather than **Effect IR**, and **Promotion Gate** adds `>= 55%` WR + Quadrant I/III recovery)
 
 The **Enemy CPU** is primarily a fun, believable sparring partner across three **Difficulty Tiers** (`Student`, `Warrior`, `Champion`) whose top tier aims at expert play. It must strictly obey its own **Information Set** at every tier, understand cards generically through verified **Effect IR** execution rather than character-specific heuristics, evaluate all choices (including modal prompts and **Wild Swing**) on a single win-probability equity scale without coin flips or post-solve equilibrium hacks, and prove every change on a checked-in **Strength Benchmark** (`>= 52%` win rate, 95% confidence interval strictly above `50%`, and mean game length within `±10%` against frozen `ee69b4e` Classic Champion).
 
