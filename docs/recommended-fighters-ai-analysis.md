@@ -1,6 +1,7 @@
 # Recommended Beginner Fighters CPU AI Audit & Upgrades (`ryu`, `ken`, `giovanna`, `potemkin`, `may`, `ky`)
 
-> **Companion References:** [`docs/ai-mechanics-retrospective.md`](./ai-mechanics-retrospective.md) · [`docs/ggst-ai-findings-and-suggestions.md`](./ggst-ai-findings-and-suggestions.md) · [`docs/exceed-strategy-ai-and-coach.md`](./exceed-strategy-ai-and-coach.md) · [`fighter_rating.md`](../fighter_rating.md)  
+> **Historical Note ([ADR-0014](./adr/0014-modern-js-ts-planner-on-headless-rules-oracle.md)):** Historical **Classic JS** (`game/ai.js`) benchmarks preserved for reference. `game/ai.js` is now frozen as a benchmark baseline; active AI development follows the JS/TS **Modern Planner** in [cpu-ai-core-architectural-analysis.md](./cpu-ai-core-architectural-analysis.md).  
+> **Companion References:** [`docs/ai-mechanics-retrospective.md`](./ai-mechanics-retrospective.md) · [`docs/ggst-ai-findings-and-suggestions.md`](./ggst-ai-findings-and-suggestions.md) · [`fighter_rating.md`](../fighter_rating.md)  
 > **Scope:** End-to-end CPU AI audit, generic data-driven fixes in `game/ai.js` + declarative planning metadata in `game/cards.js`, empirical Champion AI-vs-AI benchmarks, and remaining card-level / future opportunities across all 6 `RECOMMENDED_BEGINNER_KEYS` fighters: **Ryu**, **Ken**, **Giovanna**, **Potemkin**, **May**, and **Ky Kiske**.
 
 ---

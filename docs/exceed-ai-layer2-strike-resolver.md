@@ -1,6 +1,6 @@
 # Exceed Fighting System — Layer 2: The Strike Resolver (Game Theory & Nash Equilibrium)
 
-> **Architecture Series:** [Layer 1: Exact Card Counting & Belief State Engine](./exceed-ai-layer1-belief-engine.md) $\rightarrow$ **Layer 2: The Strike Resolver (this document)** $\rightarrow$ [Layer 3: Neutral IS-MCTS](./exceed-ai-layer3-neutral-ismcts.md) $\rightarrow$ [Layer 4: Neural Adaptation & Roadmap](./exceed-ai-layer4-meta-learning-roadmap.md)  
+> **Architecture Series:** [Layer 1: Exact Card Counting & Belief State Engine](./exceed-ai-layer1-belief-engine.md) $\rightarrow$ **Layer 2: The Strike Resolver (this document)** $\rightarrow$ [Layer 3: Neutral IS-MCTS](./exceed-ai-layer3-neutral-ismcts.md) $\rightarrow$ [Milestone 4: Texel/MLP Calibration](./modern-planner-js-ts-implementation-plan.md)  
 > **Architectural Update ([ADR-0014](./adr/0014-modern-js-ts-planner-on-headless-rules-oracle.md)):** Layer 2 executes in TypeScript/JS directly over `Engine.cloneForSearch` inside the inline `Blob` Web Worker (not Rust **Effect IR**), factoring `(single | ex | wild_swing)` × binary pre-reveal commitments (`spendCrit`, `faceUp`, `spendSetTimeOption`), sharing `resolveStrikeYield` across all 8 `*resolveStrikeSteps` yields, and evaluating cells via non-circular `Φ_post(s')` with a combat-complete per-turn transposition cache.  
 > **Status:** Complete Architectural, Mathematical & Algorithmic Specification  
 > **Target Budgets:** Real-time Strike decision $< 5\text{ ms}$ · Layer 3 IS-MCTS rollout call $< 0.2\text{ ms}$

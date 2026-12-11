@@ -1,5 +1,6 @@
 # Guilty Gear Strive AI — Post-P0 Findings & Prioritized Improvement Suggestions
 
+> **Historical Note ([ADR-0014](./adr/0014-modern-js-ts-planner-on-headless-rules-oracle.md)):** Empirical P0–P2 audit of legacy **Classic JS** (`game/ai.js`) and early `native/` Rust primitives. `game/ai.js` is now frozen as a benchmark baseline and `native/` is deprecated in favor of the JS/TS **Modern Planner** in [cpu-ai-core-architectural-analysis.md](./cpu-ai-core-architectural-analysis.md).  
 > **Companion Reference:** [`docs/guilty-gear-strive-strategy-guides.md`](./guilty-gear-strive-strategy-guides.md) (full 20-fighter guides, Boost-to-Strike tables, and initial strategy audit)  
 > **Scope:** Exact codebase findings observed during P0 implementation + concrete, prioritized suggestions across Classic JS AI (`game/ai.js`, `game/ui.js`), Card Catalog (`game/cards.js`), Layer 1 Belief Engine (`src/ai/layer1/*`), and Native Rust/WASM AI (`native/src/lib.rs`, `game/native-ai.js`).
 

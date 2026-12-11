@@ -1,6 +1,7 @@
 # CPU AI Engineering Retrospective: Astral Heat, Overdrive, Card-Naming Boosts & 1D Spatial/Tactical Parity
 
-> **Companion References:** [`docs/ggst-ai-findings-and-suggestions.md`](./ggst-ai-findings-and-suggestions.md) · [`docs/exceed-strategy-ai-and-coach.md`](./exceed-strategy-ai-and-coach.md) · [`docs/cards-and-rules-external-audit.md`](./cards-and-rules-external-audit.md)  
+> **Historical Note ([ADR-0014](./adr/0014-modern-js-ts-planner-on-headless-rules-oracle.md)):** Empirical post-mortem of legacy **Classic JS** (`game/ai.js`) mechanics disconnects. `game/ai.js` is now frozen as a benchmark baseline; active AI development follows the JS/TS **Modern Planner** in [cpu-ai-core-architectural-analysis.md](./cpu-ai-core-architectural-analysis.md).  
+> **Companion References:** [`docs/ggst-ai-findings-and-suggestions.md`](./ggst-ai-findings-and-suggestions.md) · [`docs/cards-and-rules-external-audit.md`](./cards-and-rules-external-audit.md)  
 > **Scope:** Engineering experience, root-cause diagnostics, mathematical models, and real-world failure modes solved while upgrading the Exceed CPU AI across Season 5 (*BlazBlue*), Season 2 (*Street Fighter*), and Season 7 (*Guilty Gear -Strive-*).
 
 ---

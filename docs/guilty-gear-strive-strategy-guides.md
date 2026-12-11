@@ -1,5 +1,7 @@
 # Guilty Gear Strive (Exceed Season 7) — Complete Strategy Guides, Boost-to-Strike Reference, and Game AI Learning Analysis
 
+> **Reference Scope Note:** Community Exceed strategy & Boost-to-Strike reference compilation. For authoritative card stats/rules see `game/cards.js` and [cards-and-rules-external-audit.md](./cards-and-rules-external-audit.md); for active AI architecture (superseding legacy `game/ai.js` notes below) see [ADR-0014](./adr/0014-modern-js-ts-planner-on-headless-rules-oracle.md).
+
 ## 1. Source Scope, Access Disclosure, and Verification
 
 - **Explicit Source Disclosure:** Direct requests to `https://boardgamegeek.com/thread/2124941/compiled-list-of-strategy-guides` and individual BGG character guide threads return HTTP `403` (Cloudflare challenge), and the BGG XML API2 returns `Unauthorized`. To obtain complete, authentic primary material without guessing, all **20 Guilty Gear Strive character strategy guides** from the community's **Excess Exceed** Google Docs series—indexed alongside Tirankin's BGG thread 2124941 on `https://www.playexceed.com/guides/main.html` and authored/co-authored by the exact same community experts (RegularGearface with D/Tirankin, Petersonian, Chykka, Rose, Banazama, ReggiesWarOnEverything, Bluellama1, Andarel, migohunter, Polterghost)—were fetched in full (~465 KB total) and cross-verified card-by-card against this repository's `game/cards.js`.

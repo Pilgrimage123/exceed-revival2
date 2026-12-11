@@ -1,5 +1,7 @@
 # Exceed Fighting System — Video Strategy Guides, Unread Character Guides, Boost Resolution, Rules Audit & CPU AI Analysis
 
+> **Reference Scope Note:** Community Exceed strategy & Boost-to-Strike reference compilation. For authoritative card stats/rules see `game/cards.js` and [cards-and-rules-external-audit.md](./cards-and-rules-external-audit.md); for active AI architecture (superseding legacy `game/ai.js` notes below) see [ADR-0014](./adr/0014-modern-js-ts-planner-on-headless-rules-oracle.md).
+
 > **Companion Document Notice:** This document covers **only** guides linked from [Tirankin's Compiled List of Strategy Guides (BGG Thread #2124941)](https://boardgamegeek.com/thread/2124941/compiled-list-of-strategy-guides) (via its synced community mirror at `playexceed.com/guides/main.html`) that were **not** already compiled in:
 > - [`docs/guilty-gear-strive-strategy-guides.md`](./guilty-gear-strive-strategy-guides.md) (all 20 Season 7 *Guilty Gear -Strive-* *Excess Exceed* text guides + Boost tables), and
 > - [`docs/exceed-strategy-guides-and-ai-analysis.md`](./exceed-strategy-guides-and-ai-analysis.md) (general text essays + Season 3 & Season 5 text guides).

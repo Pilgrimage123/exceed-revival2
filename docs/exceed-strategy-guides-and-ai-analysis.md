@@ -1,5 +1,7 @@
 # Exceed Strategy Guides Compilation (Non-GGST In-Game Roster), Boost-to-Strike Mappings, Rule Audit & CPU AI Analysis
 
+> **Reference Scope Note:** Community Exceed strategy & Boost-to-Strike reference compilation. For authoritative card stats/rules see `game/cards.js` and [cards-and-rules-external-audit.md](./cards-and-rules-external-audit.md); for active AI architecture (superseding legacy `game/ai.js` notes below) see [ADR-0014](./adr/0014-modern-js-ts-planner-on-headless-rules-oracle.md).
+
 > **Primary Index Source:** BoardGameGeek Thread `2124941` — *Compiled List of Strategy Guides* (maintained by Tirankin) and its synced community mirror at `https://www.playexceed.com/guides/main.html` (*Excess Exceed* / BGG / Reddit guide directory).
 >
 > **Scope & Filtering Applied (Per User Instructions):**

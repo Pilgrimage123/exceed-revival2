@@ -3,7 +3,7 @@
 > **Status:** Approved Architecture & Execution Plan (No-Code Specification)  
 > **Governing ADRs:** [ADR-0001](./adr/0001-differential-promotion-gate.md) · [ADR-0003](./adr/0003-async-worker-and-sunset-lifecycle.md) · [ADR-0004 (Protocol)](./adr/0004-card-key-protocol-and-canonical-information-set.md) · [ADR-0004 (Trainer)](./adr/0004-trainer-information-set-isolation.md) · [ADR-0009](./adr/0009-canonical-card-schema-partition.md) · [ADR-0011](./adr/0011-rules-oracle-is-sole-rules-authority-for-cpu.md) · [ADR-0012](./adr/0012-enemy-cpu-design-targets.md) · [ADR-0014](./adr/0014-modern-js-ts-planner-on-headless-rules-oracle.md) *(supersedes ADR-0002 and ADR-0013)*  
 > **Diagnostic Baseline:** [CPU AI Core Architectural Analysis](./cpu-ai-core-architectural-analysis.md)  
-> **Layer Specs:** [Layer 1: Belief Engine](./exceed-ai-layer1-belief-engine.md) → [Layer 2: Strike Resolver](./exceed-ai-layer2-strike-resolver.md) → [Layer 3: Neutral IS-MCTS](./exceed-ai-layer3-neutral-ismcts.md) → [Layer 4: Texel Calibration](./exceed-ai-layer4-meta-learning-roadmap.md)  
+> **Layer Specs:** [Layer 1: Belief Engine](./exceed-ai-layer1-belief-engine.md) → [Layer 2: Strike Resolver](./exceed-ai-layer2-strike-resolver.md) → [Layer 3: Neutral IS-MCTS](./exceed-ai-layer3-neutral-ismcts.md) → [Milestone 4: Texel/MLP Calibration (§6)](#6-milestone-4--node-worker_threads-self-play--two-head-texel--tiny-mlp-calibration)  
 > **Canonical Vocabulary:** [GLOSSARY.md](../GLOSSARY.md)
 
 ---

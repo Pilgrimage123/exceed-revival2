@@ -1,9 +1,9 @@
 # Exceed Fighting System — Layer 3: The Neutral Game (IS-MCTS with Heuristic Rollouts & Strike Abstraction)
 
-> **Architecture Series:** [Layer 1: Belief Engine](./exceed-ai-layer1-belief-engine.md) $\rightarrow$ [Layer 2: Strike Resolver](./exceed-ai-layer2-strike-resolver.md) $\rightarrow$ **Layer 3: Neutral IS-MCTS (this document)** $\rightarrow$ [Layer 4: Neural Adaptation & Roadmap](./exceed-ai-layer4-meta-learning-roadmap.md)  
+> **Architecture Series:** [Layer 1: Belief Engine](./exceed-ai-layer1-belief-engine.md) $\rightarrow$ [Layer 2: Strike Resolver](./exceed-ai-layer2-strike-resolver.md) $\rightarrow$ **Layer 3: Neutral IS-MCTS (this document)** $\rightarrow$ [Milestone 4: Texel/MLP Calibration](./modern-planner-js-ts-implementation-plan.md)  
 > **Architectural Update ([ADR-0014](./adr/0014-modern-js-ts-planner-on-headless-rules-oracle.md)):** Layer 3 executes in TypeScript/JS inside the inline `Blob` Web Worker directly over `Engine.cloneForSearch` using deterministic per-tier rollout counts (`Champion = 250`, `Warrior = 100`, `Student = 1-ply / 24`), depth-gated Water-Filling CFR+ at `Strike` nodes, canonical committed Force/Boost payloads, and `V_leaf(s)` leaf evaluation.  
 > **Status:** Complete Architectural, Mathematical & Algorithmic Specification  
-> **Target Budgets:** Real-time neutral turn $50\text{–}150\text{ ms}$ ($1{,}000\text{–}5{,}000$ IS-MCTS iterations)
+> **Target Budgets:** Deterministic per-tier rollout counts in inline `Blob` Web Worker (`Champion = 250`, `Warrior = 100`, `Student = 1-ply / 24`, per ADR-0014)
 
 ### Explicit Domain Reconciliations & Rules Alignment
 
@@ -23,9 +23,9 @@
 │  • GameState s_root (public board 1..9, Gauge, Boosts, AI hand/deck)    │
 │  • CompiledBeliefModel (Layer 1: exact Fisher DP hand+deck sampler)     │
 │  • StrikeResolver (Layer 2: Zobrist-cached Nash equilibrium solver)     │
-│  • Optional Layer 4 Neural Hook (policy prior π_θ + leaf value v_θ)     │
+│  • Two-Head Texel/MLP Evaluator (Φ_post(s') + V_leaf(s), < 5 µs)       │
 └───────────────────────────────────┬─────────────────────────────────────┘
-                                    │ For iter k = 1 .. K (1,000 - 5,000)
+                                    │ For iter k = 1 .. K (250 / 100 / 24)
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  Step 1: Determinize Root World d^(k) via Layer 1                       │

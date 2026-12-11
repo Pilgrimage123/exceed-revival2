@@ -1,6 +1,6 @@
 # Exceed Fighting System — Layer 1: Exact Card Counting & Belief State Engine
 
-> **Architecture Series:** **Layer 1: Belief Engine (this document)** $\rightarrow$ [Layer 2: Strike Resolver](./exceed-ai-layer2-strike-resolver.md) $\rightarrow$ [Layer 3: Neutral IS-MCTS](./exceed-ai-layer3-neutral-ismcts.md) $\rightarrow$ [Layer 4: Neural Adaptation & Roadmap](./exceed-ai-layer4-meta-learning-roadmap.md)  
+> **Architecture Series:** **Layer 1: Belief Engine (this document)** $\rightarrow$ [Layer 2: Strike Resolver](./exceed-ai-layer2-strike-resolver.md) $\rightarrow$ [Layer 3: Neutral IS-MCTS](./exceed-ai-layer3-neutral-ismcts.md) $\rightarrow$ [Milestone 4: Texel/MLP Calibration](./modern-planner-js-ts-implementation-plan.md)  
 > **Status:** Implemented & verified against all 41 fighters (`src/ai/layer1/*`, `tests/belief-engine.test.ts`)  
 > **Domain:** Imperfect-Information Fighting Card Game (Level 99 Games — Street Fighter S3, Guilty Gear Strive S4, BlazBlue S5)  
 > **Assumptions Made Explicit:**  
