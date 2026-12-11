@@ -94,7 +94,7 @@ const INTERACTION_MODES = new Set([
   'optional_force_spend_pow_choice', 'optional_gauge_spend_choice',
   'optional_retreat_choice', 'overdrive_choice', 'place_eddie_choice',
   'push_pull_choice', 'range_discard_choice', 'retreat_after_boost_choice',
-  'set_time_option_choice', 'special_move1', 'strike',
+  'set_time_option_choice', 'set_time_option_force_select', 'special_move1', 'strike',
   'strike_result', 'strike_select', 'sustain_choice',
   'sustain_choice_paid',
 ]);
@@ -145,8 +145,12 @@ class GameController {
     // nothing here can produce a state the normal path couldn't.
     this.beginner = !!opts.beginner;
     this.studyMode = !!opts.studyMode;
-    this.hintText = null;   // filled by suggestMove()/suggestStrike(), shown by render.js
-    this.trainerReport = null; // structured Trainer payload for Study Mode
+    this.autoCoach = !!opts.autoCoach;
+    this.coachMathExpanded = false;
+    this.hintText = null;   // filled by askCoach()/suggestMove()/suggestStrike(), shown by render.js
+    this.trainerReport = null; // structured Coach & Study Mode payload
+    this._liveReadCache = null;
+    this._autoCoachSig = null;
     this.beatIndex = 0;     // how many strike-breakdown beats are revealed
     // Criticals are offered on EVERY set attack, which is one prompt too many before
     // a player has seen a hit land. In beginner mode the prompt is auto-declined
@@ -161,6 +165,7 @@ class GameController {
     this.rightRailTab = 'log'; // 'log' | 'normals' | 'coach'
     this.mobilePanelTab = 'inspector'; // 'inspector' | 'log' | 'normals' | 'coach' (portrait mobile dock)
     this.rightRailCollapsed = true;
+    this.inspectorMinimized = false;
     this.inspectorTarget = null; // { kind: 'card' | 'innate' | 'boost', ... } | null
     this.cardModal = null; // { card, rawCard, isEX, uid, sourceLabel, canQuickPlay } | null
     this._lastCardTap = { uid: null, time: 0 };
@@ -212,31 +217,499 @@ class GameController {
     render();
   }
 
-  suggestMove(opts = {}) {
-    const p = this.human(), opp = this.ai();
-    const oppPublic = publicInfoOf(opp);
-    const infoSet = this.engine.getInformationSet(p.id);
-    const nativeAdvice = (typeof NativeCpuAI !== 'undefined' && NativeCpuAI.advise)
-      ? NativeCpuAI.advise('neutral', NativeCpuAI.decisionSnapshot(infoSet))
-      : null;
-    let action = (nativeAdvice && nativeAdvice.available && nativeAdvice.action && NativeCpuAI.resolveNativeActionToEngineAction)
-      ? NativeCpuAI.resolveNativeActionToEngineAction(nativeAdvice.action, p)
-      : null;
-    if (!action) {
-      action = chooseAction({
-        me: p, mePublicFull: p, oppPublic,
-        canExceed: this.engine.canExceed(p), rng: Math.random, randomness: 0,
-        myBoostMods: this.engine.activeBoostMods(p),
-      });
+  toggleAutoCoach() {
+    this.autoCoach = !this.autoCoach;
+    if (this.autoCoach && this.isHumanCoachDecisionMode()) {
+      this._autoCoachSig = null;
+      this.askCoach({ background: true, noRender: true });
     }
-    this.hintText = this.describeSuggestion(action, p, opp);
+    render();
+  }
+
+  toggleCoachMath() {
+    this.coachMathExpanded = !this.coachMathExpanded;
+    render();
+  }
+
+  toggleInspectorMinimized() {
+    this.inspectorMinimized = !this.inspectorMinimized;
+    render();
+  }
+
+  canExecuteCoachAdvice() {
+    if (!this.isHumanCoachDecisionMode()) return false;
+    const rep = this.trainerReport;
+    if (!rep || !rep.coach || !rep.coach.exec) return false;
+    if (rep.decisionSig && rep.decisionSig !== this.getCoachDecisionSig()) return false;
+    return true;
+  }
+
+  _buildNativeActionExec(action, p, opp) {
+    if (!action || !action.type) return null;
+    const dist = this.engine.range(p, opp);
+    const mb = this.engine.activeBoostMods(p);
+    const oppPublic = publicInfoOf(opp, this.engine);
+    const lethalEmergency = p.life <= 8 || oppPublic.life <= 6;
+    if (action.type === 'prepare') return { kind: 'turn_prepare' };
+    if (action.type === 'exceed') return { kind: 'turn_exceed' };
+    if (action.type === 'reshuffle') return { kind: 'turn_reshuffle' };
+    if (action.type === 'burst' && action.boostUid) return { kind: 'turn_burst', boostUid: action.boostUid };
+    if (action.type === 'strike') {
+      const sa = typeof adviseClassicStrike === 'function'
+        ? adviseClassicStrike({ meFull: p, oppPublic, isDefense: false, myBoostMods: mb, buildExCardFn: (a, b) => this.engine.buildExCard(a, b), turnNumber: this.engine.turn })
+        : null;
+      return { kind: 'turn_strike', selection: sa && sa.selection ? sa.selection : null };
+    }
+    if (action.type === 'move' && typeof coachResolveMoveSpec === 'function' && typeof coachExplainForcePayment === 'function') {
+      const target = action.targetRange != null ? action.targetRange : Math.max(1, dist - 1);
+      const spec = coachResolveMoveSpec(p, oppPublic, target, this.engine);
+      if (!spec) return null;
+      const pay = coachExplainForcePayment(p, spec.force, null, { dist, mb, lethalEmergency });
+      if (!pay.affordable) return null;
+      return { kind: 'turn_move', dir: spec.dir, spaces: spec.spaces, force: spec.force, forceUids: [...pay.uids] };
+    }
+    if (action.type === 'boost' && action.uid) {
+      const card = p.hand.find(c => c.uid === action.uid);
+      if (!card || !card.boost) return null;
+      const need = this.engine.cardBoostForce(card);
+      const pay = typeof coachExplainForcePayment === 'function'
+        ? coachExplainForcePayment(p, need, [card.uid], { dist, mb, lethalEmergency })
+        : { affordable: need === 0, uids: [] };
+      if (!pay.affordable) return null;
+      return { kind: 'turn_boost', cardUid: card.uid, need, forceUids: [...pay.uids] };
+    }
+    if (action.type === 'changecards' && typeof coachPickLowestCostCards === 'function') {
+      const n = Math.max(1, Math.min(action.count || 1, p.hand.length + p.gauge.length));
+      const picks = coachPickLowestCostCards(p, n, { pool: 'hand_and_gauge', dist, mb, lethalEmergency });
+      if (!picks.uids.length) return null;
+      return { kind: 'turn_changecards', uids: [...picks.uids] };
+    }
+    if (action.type === 'action') {
+      const need = this.engine.actionForceCostFor(p);
+      const pay = need > 0 && typeof coachExplainForcePayment === 'function'
+        ? coachExplainForcePayment(p, need, null, { dist, mb, lethalEmergency })
+        : { affordable: true, uids: [] };
+      if (!pay.affordable) return null;
+      return { kind: 'turn_action', direction: action.direction || null, need, forceUids: [...pay.uids], gaugeUids: [] };
+    }
+    return null;
+  }
+
+  executeCoachAdvice() {
+    if (!this.isHumanCoachDecisionMode()) return false;
+    const sig = this.getCoachDecisionSig();
+    if (!this.trainerReport || !this.trainerReport.coach || this.trainerReport.decisionSig !== sig) {
+      this.askCoach({ background: true, noRender: true });
+    }
+    const exec = this.trainerReport && this.trainerReport.coach && this.trainerReport.coach.exec;
+    if (!exec || !exec.kind) return false;
+
+    const p = this.human(), opp = this.ai();
+    switch (exec.kind) {
+      case 'cancel_to_action':
+        this.mode = 'awaiting_action';
+        this.sel = {};
+        render();
+        return true;
+
+      case 'turn_prepare':
+        this.actionPrepare();
+        return true;
+
+      case 'turn_exceed':
+        this.actionExceed();
+        return true;
+
+      case 'turn_reshuffle':
+        this.actionReshuffle();
+        return true;
+
+      case 'turn_burst':
+        if (!exec.boostUid) return false;
+        this.actionBurst(exec.boostUid);
+        return true;
+
+      case 'turn_strike':
+        if (exec.selection) {
+          this.doHumanStrike(exec.selection);
+          return true;
+        }
+        this.startStrike();
+        return true;
+
+      case 'turn_move': {
+        const force = exec.force != null ? exec.force : this.forceForMove(p, opp, exec.dir, exec.spaces);
+        const uids = Array.isArray(exec.forceUids) ? exec.forceUids : [];
+        if (force > 0 && this.engine.sumForceValue(p, uids) < force) return false;
+        this.sel = { dir: exec.dir, spaces: exec.spaces, force, chosen: [...uids] };
+        this.executeMove();
+        return true;
+      }
+
+      case 'turn_boost': {
+        const card = p.hand.find(c => c.uid === exec.cardUid);
+        if (!card || !card.boost) return false;
+        const need = this.engine.cardBoostForce(card);
+        const uids = Array.isArray(exec.forceUids) ? exec.forceUids : [];
+        if (need > 0 && this.engine.sumForceValue(p, uids) < need) return false;
+        this.sel = { cardUid: card.uid, need, chosen: [...uids] };
+        this.afterBoostForcePaid();
+        return true;
+      }
+
+      case 'turn_changecards': {
+        const uids = Array.isArray(exec.uids) ? exec.uids : [];
+        if (!uids.length) return false;
+        this.sel = { n: uids.length, chosen: [...uids] };
+        this.confirmChangeCardsSelect();
+        return true;
+      }
+
+      case 'turn_action': {
+        const char = CHARACTERS[p.characterKey];
+        if (!char || !char.action) return false;
+        if (char.action.needsHandToGaugeChoice) {
+          const max = char.action.maxHandToGauge(p);
+          const uids = (Array.isArray(exec.gaugeUids) ? exec.gaugeUids : []).slice(0, max);
+          if (!uids.length) { this.actionSpecial(); return true; }
+          this.sel = { max, chosen: [...uids] };
+          this.confirmActionGaugeSelect();
+          return true;
+        }
+        if (char.action.needsDeckLook) {
+          this.actionSpecial();
+          return true;
+        }
+        const dir = exec.direction || (char.action.needsDirection ? 'advance' : null);
+        const need = this.engine.actionForceCostFor(p);
+        if (need > 0) {
+          const uids = Array.isArray(exec.forceUids) ? exec.forceUids : [];
+          if (this.engine.sumForceValue(p, uids) < need) return false;
+          this.sel = { direction: dir, need, chosen: [...uids] };
+          this.confirmActionForce();
+          return true;
+        }
+        this.executeCharacterAction(dir);
+        return true;
+      }
+
+      case 'strike':
+        if (!exec.selection) return false;
+        this.doHumanStrike(exec.selection);
+        return true;
+
+      case 'defend':
+        if (!exec.selection) return false;
+        this.humanDefend(exec.selection);
+        return true;
+
+      case 'mulligan':
+        this.sel = { ...(this.sel || {}), chosen: [...(exec.uids || [])] };
+        this.confirmMulligan();
+        return true;
+
+      case 'move_force':
+        this.sel = { ...(this.sel || {}), chosen: [...(exec.uids || [])] };
+        this.confirmMoveForce();
+        return true;
+
+      case 'boost_force':
+        this.sel = { ...(this.sel || {}), chosen: [...(exec.uids || [])] };
+        this.confirmBoostForce();
+        return true;
+
+      case 'action_force':
+        this.sel = { ...(this.sel || {}), chosen: [...(exec.uids || [])] };
+        this.confirmActionForce();
+        return true;
+
+      case 'set_time_force':
+        this.sel = { ...(this.sel || {}), chosen: [...(exec.uids || [])] };
+        this.confirmSetTimeOptionForce();
+        return true;
+
+      case 'set_time_force_skip':
+        this.skipSetTimeOptionForce();
+        return true;
+
+      case 'boost_bonus_force':
+        this.sel = { ...(this.sel || {}), bonusChosen: [...(exec.uids || [])] };
+        this.confirmBonusForce();
+        return true;
+
+      case 'discard_to_seven':
+        this.sel = { ...(this.sel || {}), chosen: [...(exec.uids || [])] };
+        this.confirmDiscardToSeven();
+        return true;
+
+      case 'range_discard':
+        if (!exec.uid) return false;
+        this.resolveRangeDiscardChoice(exec.uid);
+        return true;
+
+      case 'action_gauge':
+        if (exec.skip) {
+          this.skipActionGaugeSelect();
+          return true;
+        }
+        this.sel = { ...(this.sel || {}), chosen: [...(exec.uids || [])] };
+        this.confirmActionGaugeSelect();
+        return true;
+
+      case 'critical':
+        this.resolveCriticalChoice(!!exec.pay);
+        return true;
+
+      case 'cancel':
+        this.resolveCancelChoice(!!exec.wantsCancel);
+        return true;
+
+      case 'face_up':
+        this.resolveFaceUpChoice(!!exec.wantsFaceUp);
+        return true;
+
+      case 'set_time_option':
+        this.resolveSetTimeOption(!!exec.accept);
+        if (exec.accept && this.mode === 'set_time_option_force_select' && Array.isArray(exec.forceUids) && exec.forceUids.length) {
+          this.sel = { ...(this.sel || {}), chosen: [...exec.forceUids] };
+          this.confirmSetTimeOptionForce();
+        }
+        return true;
+
+      case 'overdrive':
+        if (!exec.key) return false;
+        this.resolveOverdriveChoice(exec.key);
+        return true;
+
+      case 'may_strike':
+        this.resolveMayStrikeChoice(!!exec.wantsStrike);
+        if (exec.wantsStrike && exec.strikeSelection && this.mode === 'strike_select') {
+          this.doHumanStrike(exec.strikeSelection);
+        }
+        return true;
+
+      case 'char_exceed_strike':
+        if (exec.wantsStrike) {
+          this.startStrike();
+          if (exec.strikeSelection && this.mode === 'strike_select') {
+            this.doHumanStrike(exec.strikeSelection);
+          }
+        } else {
+          this.finishNonStrikeAction();
+        }
+        return true;
+
+      case 'char_exceed_action':
+        if (exec.take) this.actionSpecial();
+        else this.finishNonStrikeAction();
+        return true;
+
+      case 'retreat_after_boost':
+        this.resolveRetreatAfterBoostChoice(!!exec.wantsRetreat);
+        return true;
+
+      case 'name_card':
+        if (!exec.key) return false;
+        this.pickNamedKey(exec.key);
+        return true;
+
+      case 'name_range':
+        if (exec.range == null) return false;
+        this.pickNamedRange(exec.range);
+        return true;
+
+      case 'boost_target':
+        if (!exec.uid) return false;
+        this.pickBoostTarget(exec.uid);
+        return true;
+
+      case 'push_pull':
+        if (!exec.dir) return false;
+        this.pickPushPullDirection(exec.dir);
+        return true;
+
+      case 'move_direction':
+        if (!exec.dir) return false;
+        this.pickMoveDirection(exec.dir);
+        return true;
+
+      case 'special_move1':
+        if (!exec.dir) return false;
+        this.resolveSpecialMove1(exec.dir);
+        return true;
+
+      case 'eddie_space':
+        if (exec.pos == null) return false;
+        this.pickEddieSpace(exec.pos);
+        return true;
+
+      case 'place_eddie':
+        this.resolvePlaceEddie(exec.pos);
+        return true;
+
+      case 'decklook':
+        this.confirmDeckLookChoice(exec.uid != null ? exec.uid : null, exec.mode || null);
+        return true;
+
+      case 'mid_block_force':
+        this.sel = { ...(this.sel || {}), chosen: [...(exec.uids || [])] };
+        this.confirmBlockForce();
+        return true;
+
+      case 'mid_grasp_move':
+        this.resolveGraspChoice(exec.amount || 1, exec.direction || 'retreat');
+        return true;
+
+      case 'mid_force_pow':
+        this.resolveOptionalForceSpendPow(exec.amount || 0);
+        return true;
+
+      case 'mid_hadoken_recycle':
+        this.resolveHadokenRecycle(!!exec.wants);
+        return true;
+
+      case 'mid_sustain':
+        this.resolveSustainChoice(!!exec.wants);
+        return true;
+
+      case 'mid_sustain_paid':
+        this.resolveSustainChoicePaid(!!exec.wants);
+        return true;
+
+      case 'mid_gauge_spend':
+        this.resolveOptionalGaugeSpend(!!exec.wants);
+        return true;
+
+      case 'mid_retreat':
+        this.resolveOptionalRetreat(!!exec.wants);
+        return true;
+
+      case 'mid_may_exceed':
+        this.resolveMayExceedChoice(!!exec.wants);
+        return true;
+
+      case 'mid_named_choice':
+        this.resolveNamedChoiceEffect(exec.key != null ? exec.key : null);
+        return true;
+
+      default:
+        return false;
+    }
+  }
+
+  isHumanCoachDecisionMode() {
+    if (!this.engine || this.engine.gameOver) return false;
+    if (this.mode === 'game_over' || this.mode === 'strike_result') return false;
+    if (this.mode === 'awaiting_action' && this.engine.active !== this.humanId) return false;
+    return true;
+  }
+
+  getCoachDecisionSig() {
+    const p = this.human(), opp = this.ai();
+    const s = this.sel || {};
+    const myB = (p.boostsInPlay || []).map(b => b && b.card ? b.card.key : '').join(',');
+    const oppB = (opp.boostsInPlay || []).map(b => b && b.card ? b.card.key : '').join(',');
+    const handSig = (p.hand || []).map(c => c.uid).join(',');
+    const gaugeSig = (p.gauge || []).map(c => c.uid).join(',');
+    const selSig = [
+      s.dir || '', s.spaces || '', s.force || '', s.need || '', s.n || '', s.cardUid || '',
+      s.request ? s.request.type : '', s.forcedKey || '', s.forcedWildSwingOnly ? 1 : 0,
+      s.card ? s.card.uid : '', s.hideCardName ? 1 : 0, s.modeKind || '',
+    ].join(':');
+    return `${this.engine.turn}|${this.engine.active}|${this.mode}|${p.pos}|${opp.pos}|${p.life}|${opp.life}|${handSig}|${gaugeSig}|${p.discard.length}|${opp.discard.length}|${p.exceeded}|${opp.exceeded}|${myB}|${oppB}|${selSig}`;
+  }
+
+  syncAutoCoachIfNeeded() {
+    if (!this.engine) return;
+    const sig = this.getCoachDecisionSig();
+    if (this.trainerReport && this.trainerReport.decisionSig && this.trainerReport.decisionSig !== sig) {
+      this.trainerReport = null;
+      this.hintText = null;
+    }
+    if (!this.autoCoach) return;
+    if (!this.isHumanCoachDecisionMode()) return;
+    if (this._autoCoachSig === sig && this.trainerReport && this.trainerReport.decisionSig === sig) return;
+    this.askCoach({ background: true, noRender: true });
+  }
+
+  getCoachBoardRead() {
+    if (typeof computeBoardTacticalRead !== 'function') return null;
+    const p = this.human(), opp = this.ai();
+    const myB = (p.boostsInPlay || []).map(b => b.card ? b.card.key : '').join(',');
+    const oppB = (opp.boostsInPlay || []).map(b => b.card ? b.card.key : '').join(',');
+    const sig = `${this.engine.turn}|${this.engine.active}|${this.mode}|${p.pos}|${opp.pos}|${p.life}|${opp.life}|${p.hand.length}|${opp.hand.length}|${p.gauge.length}|${opp.gauge.length}|${p.discard.length}|${opp.discard.length}|${p.exceeded}|${opp.exceeded}|${myB}|${oppB}`;
+    if (this._liveReadCache && this._liveReadCache.sig === sig) {
+      return this._liveReadCache.value;
+    }
+    const oppPublic = publicInfoOf(opp, this.engine);
+    const val = computeBoardTacticalRead({
+      mePublicFull: p,
+      oppPublic,
+      dist: this.engine.range(p, opp),
+      myBoostMods: this.engine.activeBoostMods(p),
+      oppBoostMods: this.engine.activeBoostMods(opp),
+      canExceed: this.engine.canExceed(p),
+    });
+    this._liveReadCache = { sig, value: val };
+    return val;
+  }
+
+  askCoach(opts = {}) {
+    const mode = opts.forceMode || this.mode;
+    if (mode === 'awaiting_action') {
+      return this.suggestMove(opts);
+    }
+    if (mode === 'strike_select') {
+      return this.suggestStrike(false, opts);
+    }
+    if (mode === 'defend_select') {
+      return this.suggestStrike(true, opts);
+    }
+    const p = this.human(), opp = this.ai();
+    const oppPublic = publicInfoOf(opp, this.engine);
+    const sig = this.getCoachDecisionSig();
+    const advice = (typeof adviseCurrentDecision === 'function')
+      ? adviseCurrentDecision({
+          mode,
+          meFull: p,
+          oppPublic,
+          engine: this.engine,
+          sel: this.sel,
+          pendingAiAttack: this.pendingAiAttack,
+          canExceed: this.engine.canExceed(p),
+          myBoostMods: this.engine.activeBoostMods(p),
+          buildExCardFn: (a, b) => this.engine.buildExCard(a, b),
+          turnNumber: this.engine.turn,
+        })
+      : null;
+    const headline = (advice && advice.headline) || 'No Coach Advice Available';
+    const why = (advice && advice.why) || '';
+    this.hintText = why ? `${headline} — ${why}` : headline;
     this.trainerReport = {
-      kind: 'neutral',
+      kind: mode,
       text: this.hintText,
-      source: (nativeAdvice && nativeAdvice.source) || 'classic',
-      diagnostics: (nativeAdvice && nativeAdvice.diagnostics) || null,
-      note: (nativeAdvice && nativeAdvice.note) || null,
+      source: 'classic',
+      diagnostics: null,
+      note: null,
+      turn: this.engine.turn,
+      mode,
+      decisionSig: sig,
+      coach: advice ? {
+        mode: advice.mode || mode,
+        contextLabel: advice.contextLabel || 'Coach Advice',
+        headline: advice.headline,
+        exactPlay: advice.exactPlay || '',
+        why: advice.why || '',
+        reasons: advice.reasons || [],
+        breakpoints: advice.breakpoints || [],
+        soleCopyAlert: advice.soleCopyAlert || null,
+        alternatives: advice.alternatives || [],
+        math: advice.math || null,
+        boardRead: advice.boardRead || this.getCoachBoardRead(),
+        exec: advice.exec || null,
+      } : { boardRead: this.getCoachBoardRead() },
     };
+    this._autoCoachSig = sig;
     if (opts && opts.background) {
       if (this.rightRailTab !== 'coach') this.coachUnreadDot = true;
     } else {
@@ -245,15 +718,101 @@ class GameController {
       this.mobilePanelTab = 'coach';
       this.coachUnreadDot = false;
     }
-    render();
+    if (!opts || !opts.noRender) render();
+  }
+
+  suggestMove(opts = {}) {
+    const p = this.human(), opp = this.ai();
+    const oppPublic = publicInfoOf(opp, this.engine);
+    const sig = this.getCoachDecisionSig();
+    const infoSet = this.engine.getInformationSet(p.id);
+    const nativeAdvice = (typeof NativeCpuAI !== 'undefined' && NativeCpuAI.advise)
+      ? NativeCpuAI.advise('neutral', NativeCpuAI.decisionSnapshot(infoSet))
+      : null;
+    let action = (nativeAdvice && nativeAdvice.available && nativeAdvice.action && NativeCpuAI.resolveNativeActionToEngineAction)
+      ? NativeCpuAI.resolveNativeActionToEngineAction(nativeAdvice.action, p)
+      : null;
+    const activeReadingKey = (this.engine._reading && this.engine._reading.boosterId === p.id)
+      ? this.engine._reading.cardKey
+      : null;
+    const classicAdvice = (typeof adviseClassicTurn === 'function')
+      ? adviseClassicTurn({
+          mePublicFull: p,
+          oppPublic,
+          canExceed: this.engine.canExceed(p),
+          myBoostMods: this.engine.activeBoostMods(p),
+          turnNumber: this.engine.turn,
+          engine: this.engine,
+          buildExCardFn: (a, b) => this.engine.buildExCard(a, b),
+          activeReadingKey,
+        })
+      : null;
+    if (!action) {
+      action = (classicAdvice && classicAdvice.action) || chooseAction({
+        me: p, mePublicFull: p, oppPublic,
+        canExceed: this.engine.canExceed(p), rng: Math.random, randomness: 0,
+        myBoostMods: this.engine.activeBoostMods(p),
+      });
+    }
+    const useNative = !!(nativeAdvice && nativeAdvice.available && action);
+    const nativeHeadline = useNative ? formatPlanActionLabel(action, p, this.engine.range(p, opp)) : null;
+    const nativeWhy = useNative ? this.describeSuggestion(action, p, opp) : null;
+    const headline = useNative ? nativeHeadline : (classicAdvice ? classicAdvice.headline : this.describeSuggestion(action, p, opp));
+    const why = useNative ? nativeWhy : (classicAdvice ? classicAdvice.why : this.describeSuggestion(action, p, opp));
+    this.hintText = why && why !== headline ? `${headline} — ${why}` : headline;
+    this.trainerReport = {
+      kind: 'neutral',
+      text: this.hintText,
+      source: (nativeAdvice && nativeAdvice.source) || 'classic',
+      diagnostics: (nativeAdvice && nativeAdvice.diagnostics) || null,
+      note: (nativeAdvice && nativeAdvice.note) || null,
+      turn: this.engine.turn,
+      mode: this.mode,
+      decisionSig: sig,
+      coach: classicAdvice ? {
+        mode: 'awaiting_action',
+        contextLabel: 'Turn Action',
+        headline,
+        exactPlay: useNative ? '' : (classicAdvice.exactPlay || ''),
+        why,
+        reasons: useNative ? [nativeWhy] : (classicAdvice.reasons || []),
+        breakpoints: classicAdvice.breakpoints || [],
+        soleCopyAlert: classicAdvice.soleCopyAlert || null,
+        alternatives: classicAdvice.alternatives || [],
+        math: classicAdvice.math || null,
+        boardRead: classicAdvice.boardRead || this.getCoachBoardRead(),
+        exec: useNative ? this._buildNativeActionExec(action, p, opp) : (classicAdvice.exec || null),
+      } : { boardRead: this.getCoachBoardRead(), exec: this._buildNativeActionExec(action, p, opp) },
+    };
+    this._autoCoachSig = sig;
+    if (opts && opts.background) {
+      if (this.rightRailTab !== 'coach') this.coachUnreadDot = true;
+    } else {
+      this.rightRailCollapsed = false;
+      this.rightRailTab = 'coach';
+      this.mobilePanelTab = 'coach';
+      this.coachUnreadDot = false;
+    }
+    if (!opts || !opts.noRender) render();
   }
 
   suggestStrike(isDefense, opts = {}) {
     const p = this.human(), opp = this.ai();
-    const oppPublic = publicInfoOf(opp);
+    const oppPublic = publicInfoOf(opp, this.engine);
+    const sig = this.getCoachDecisionSig();
     const kind = isDefense ? 'defense' : 'strike';
+    const forcedWildSwingOnly = !!(isDefense && this.sel && this.sel.forcedWildSwingOnly);
+    const forcedUidCard = (isDefense && this.sel && this.sel.forcedUid) ? p.hand.find(c => c.uid === this.sel.forcedUid) : null;
+    const forcedKey = (isDefense && this.sel && this.sel.forcedKey) || (forcedUidCard && forcedUidCard.key) || null;
+    const oppKnownStrike = (isDefense && this.pendingAiAttack && this.pendingAiAttack.faceUp && this.pendingAiAttack.card)
+      ? this.pendingAiAttack.card
+      : null;
+    const activeReadingKey = (!isDefense && this.engine._reading && this.engine._reading.boosterId === p.id)
+      ? this.engine._reading.cardKey
+      : null;
+
     const infoSet = this.engine.getInformationSet(p.id);
-    const nativeAdvice = (typeof NativeCpuAI !== 'undefined' && NativeCpuAI.advise)
+    const nativeAdvice = (!forcedWildSwingOnly && !forcedKey && typeof NativeCpuAI !== 'undefined' && NativeCpuAI.advise)
       ? NativeCpuAI.advise(kind, NativeCpuAI.decisionSnapshot({
           ...infoSet,
           activePlayer: isDefense ? 'opponent' : 'actor',
@@ -262,9 +821,25 @@ class GameController {
     let selection = (nativeAdvice && nativeAdvice.available && nativeAdvice.action && NativeCpuAI.resolveNativeStrikeToEngineSelection)
       ? NativeCpuAI.resolveNativeStrikeToEngineSelection(nativeAdvice.action, p)
       : null;
+    const classicAdvice = (typeof adviseClassicStrike === 'function')
+      ? adviseClassicStrike({
+          meFull: p,
+          oppPublic,
+          isDefense: !!isDefense,
+          myBoostMods: this.engine.activeBoostMods(p),
+          buildExCardFn: (a, b) => this.engine.buildExCard(a, b),
+          turnNumber: this.engine.turn,
+          oppKnownStrike,
+          activeReadingKey,
+          forcedWildSwingOnly,
+          forcedKey,
+        })
+      : null;
     if (!selection) {
-      if (p.hand.length === 0) {
+      if (p.hand.length === 0 || forcedWildSwingOnly) {
         selection = { type: 'wildswing' };
+      } else if (classicAdvice && classicAdvice.selection) {
+        selection = classicAdvice.selection;
       } else {
         const res = chooseStrikeSelection({
           hand: p.hand, myPos: p.pos, oppPublic, iAmInitiator: !isDefense, rng: Math.random,
@@ -272,19 +847,28 @@ class GameController {
           myBoostMods: this.engine.activeBoostMods(p), randomness: 0,
           myGaugeCount: this.engine.gaugeCount(p), myExceeded: p.exceeded,
           myCharacterKey: p.characterKey, myEddiePos: p.eddiePos,
-          meFull: p, turnNumber: this.engine.turn,
+          meFull: p, turnNumber: this.engine.turn, coachDeterministic: true, forcedKey,
         });
         selection = res && res.selection;
       }
     }
-    let text = 'Wild Swing (top of deck) — your hand has no stronger Strike option right now.';
-    if (selection && selection.type === 'ex') {
-      const c = p.hand.find(x => x.uid === selection.uid1);
-      text = `Set EX ${c ? c.name : 'pair'} — committing two matching copies for +1 to all stats gives the strongest expected exchange.`;
-    } else if (selection && selection.type === 'hand') {
-      const c = p.hand.find(x => x.uid === selection.uid);
-      text = `Set ${c ? c.name : 'your card'} — best expected Strike value against the opponent's public range and Gauge.`;
+    const useNative = !!(nativeAdvice && nativeAdvice.available && selection);
+    let nativeHeadline = 'Wild Swing (Save Hand)';
+    let nativeWhy = 'Your hand has no stronger Strike option right now.';
+    if (useNative) {
+      if (selection.type === 'ex') {
+        const c = p.hand.find(x => x.uid === selection.uid1);
+        nativeHeadline = `Set EX ${c ? c.name : 'pair'}`;
+        nativeWhy = 'Committing two matching copies for +1 to all stats gives the strongest expected exchange.';
+      } else if (selection.type === 'hand') {
+        const c = p.hand.find(x => x.uid === selection.uid);
+        nativeHeadline = `Set ${c ? c.name : 'card'}`;
+        nativeWhy = "Best expected Strike value against the opponent's public range and Gauge.";
+      }
     }
+    const headline = useNative ? nativeHeadline : (classicAdvice ? classicAdvice.headline : nativeHeadline);
+    const why = useNative ? nativeWhy : (classicAdvice ? classicAdvice.why : nativeWhy);
+    const text = `${headline} — ${why}`;
     this.hintText = text;
     this.trainerReport = {
       kind,
@@ -292,7 +876,25 @@ class GameController {
       source: (nativeAdvice && nativeAdvice.source) || 'classic',
       diagnostics: (nativeAdvice && nativeAdvice.diagnostics) || null,
       note: (nativeAdvice && nativeAdvice.note) || null,
+      turn: this.engine.turn,
+      mode: this.mode,
+      decisionSig: sig,
+      coach: classicAdvice ? {
+        mode: isDefense ? 'defend_select' : 'strike_select',
+        contextLabel: isDefense ? 'Defense Strike' : 'Attack Strike',
+        headline,
+        exactPlay: useNative ? '' : (classicAdvice.exactPlay || ''),
+        why,
+        reasons: useNative ? [nativeWhy] : (classicAdvice.reasons || []),
+        breakpoints: classicAdvice.breakpoints || [],
+        soleCopyAlert: classicAdvice.soleCopyAlert || null,
+        alternatives: classicAdvice.alternatives || [],
+        math: classicAdvice.math || null,
+        boardRead: classicAdvice.boardRead || this.getCoachBoardRead(),
+        exec: selection ? { kind: isDefense ? 'defend' : 'strike', selection } : (classicAdvice.exec || null),
+      } : { boardRead: this.getCoachBoardRead(), exec: selection ? { kind: isDefense ? 'defend' : 'strike', selection } : null },
     };
+    this._autoCoachSig = sig;
     if (opts && opts.background) {
       if (this.rightRailTab !== 'coach') this.coachUnreadDot = true;
     } else {
@@ -301,7 +903,7 @@ class GameController {
       this.mobilePanelTab = 'coach';
       this.coachUnreadDot = false;
     }
-    render();
+    if (!opts || !opts.noRender) render();
   }
 
   // Turns chooseAction's `{type, ...}` into a sentence that says WHY, not just what —
@@ -495,7 +1097,7 @@ class GameController {
     const uids = this.sel.chosen || [];
     this.engine.performMulligan(this.human(), uids);
     const aiHand = this.ai();
-    const aiSetAside = chooseMulliganSetAside(aiHand.hand, Math.random, this.randomness, aiHand.characterKey);
+    const aiSetAside = chooseMulliganSetAside(aiHand.hand, Math.random, this.randomness, aiHand.characterKey, this.human().characterKey);
     this.engine.performMulligan(aiHand, aiSetAside);
     this.mode = 'awaiting_action';
     this.sel = {};
@@ -559,14 +1161,20 @@ class GameController {
     if (player.extraActionsRemaining > 0) {
       player.extraActionsRemaining -= 1;
       this.engine.checkStartOfTurnExpiry(player);
+      this.hintText = null;
+      this.trainerReport = null;
       this.mode = 'awaiting_action';
+      if (this.autoCoach) this.suggestMove({ background: true, noRender: true });
       render();
       return;
     }
     if (player.advantage) {
       player.advantage = false;
       this.engine.checkStartOfTurnExpiry(player);
+      this.hintText = null;
+      this.trainerReport = null;
       this.mode = 'awaiting_action';
+      if (this.autoCoach) this.suggestMove({ background: true, noRender: true });
       render();
     } else {
       this.engine.clearAdvantage();
@@ -582,24 +1190,20 @@ class GameController {
 
   afterStrike(result) {
     if (this.engine.gameOver) { this.mode = 'game_over'; render(); return; }
-    const player = this.engine.P(result.nextActive);
-    const maxHand = this.engine.getMaxHandSize(player.characterKey);
-    if (player.hand.length > maxHand) {
-      this.mode = 'discard_to_seven';
-      this.sel = { who: player.id === this.humanId ? 'human' : 'ai' };
-      this.pendingNext = result.nextActive;
-      render();
-      if (player.id === this.aiId) this.aiDiscardToSeven(() => this.continueAfterStrikeDiscard(result.nextActive));
-      return;
-    }
+    // Official Exceed rules: hand-size discard down to 7 (or character max) only
+    // happens at the end of a turn in which you did NOT Strike.
     this.continueAfterStrikeDiscard(result.nextActive);
   }
 
   continueAfterStrikeDiscard(nextActive) {
     const player = this.engine.P(nextActive);
     this.engine.beginTurn(nextActive);
+    this.engine.checkStartOfTurnExpiry(player);
     this.startTurnFor(nextActive, () => {
       this.mode = 'awaiting_action';
+      if (nextActive === this.humanId && this.autoCoach) {
+        this.suggestMove({ background: true, noRender: true });
+      }
       render();
       if (nextActive === this.aiId) this.scheduleAITurn(500);
     });
@@ -642,11 +1246,22 @@ class GameController {
 
   aiDiscardToSeven(cb) {
     const player = this.ai();
+    const opp = this.human();
+    const dist = this.engine.range(player, opp);
     const maxHand = this.engine.getMaxHandSize(player.characterKey);
     const discarded = [];
     while (player.hand.length > maxHand) {
       let worst = player.hand[0];
-      for (const c of player.hand) if ((c.pow || 0) < (worst.pow || 0)) worst = c;
+      let worstCost = Infinity;
+      for (const c of player.hand) {
+        const cost = typeof computeForceDiscardCost === 'function'
+          ? computeForceDiscardCost(c, { player, zone: 'hand', dist, lethalEmergency: player.life <= 8 })
+          : ((c.pow || 0) + (c.spd || 0) * 0.25);
+        if (cost < worstCost) {
+          worstCost = cost;
+          worst = c;
+        }
+      }
       const c = this.engine.discardFromHand(player, worst.uid);
       if (c) discarded.push(c);
     }
@@ -659,6 +1274,11 @@ class GameController {
     const player = this.human();
     this.engine.startRound();
     this.engine.draw(player, 1);
+    this.engine.recordObservation(player, {
+      type: 'prepare',
+      handAfter: player.hand.length,
+      deckAfter: player.deck.length,
+    });
     this.log('You Prepare (draw a card).');
     if (typeof EventBus !== 'undefined') {
       EventBus.emit('OnNeutralAction', { playerId: player.id, kind: 'prepare' });
@@ -677,8 +1297,20 @@ class GameController {
   actionExceed() {
     this.engine.startRound();
     const player = this.human();
-    const res = this.engine.doExceed(player);
+    const res = this.engine.doExceed(player, { deferHandToGauge: true });
     const charName = (CHARACTERS[player.characterKey] && CHARACTERS[player.characterKey].name || '').toUpperCase();
+    if (res.mayHandToGauge && player.hand.length > 0) {
+      this.mode = 'action_gauge_select';
+      this.sel = {
+        max: 1,
+        chosen: [],
+        modeKind: 'exceed_hand_to_gauge',
+        label: `Exceeded ${CHARACTERS[player.characterKey].name} — optionally add 1 card from hand to Gauge`,
+      };
+      render();
+      this.emitActionCallout(this.humanId, 'exceed', 'EXCEED!', charName);
+      return;
+    }
     if (res.mayStrike) {
       this.mode = 'char_exceed_strike_choice';
       render();
@@ -754,6 +1386,24 @@ class GameController {
   confirmActionGaugeSelect() {
     const player = this.human();
     const uids = this.sel.chosen || [];
+    const modeKind = this.sel && this.sel.modeKind;
+    if (modeKind === 'exceed_hand_to_gauge') {
+      if (uids.length > 0) {
+        const idx = player.hand.findIndex(c => c.uid === uids[0]);
+        if (idx !== -1) {
+          const [card] = player.hand.splice(idx, 1);
+          player.gauge.push(card);
+          this.log(`You add ${card.name} to Gauge (Exceeded ${CHARACTERS[player.characterKey].name}).`, 'gauge', player.id);
+        }
+      }
+      this.finishNonStrikeAction();
+      return;
+    }
+    if (modeKind === 'boost_hand_to_gauge') {
+      const chosenUid = uids.length > 0 ? uids[0] : null;
+      this.doBoost(this.sel.cardUid, this.sel.boostForceUids || [], null, null, null, null, null, null, null, chosenUid);
+      return;
+    }
     if (uids.length === 0) { this.mode = 'awaiting_action'; render(); return; }
     this.engine.startRound();
     const moved = [];
@@ -769,6 +1419,20 @@ class GameController {
     this.finishNonStrikeAction();
     this.emitActionCallout(player.id, 'special', 'CHARACTER ACTION!', `+${moved.length} GAUGE · +${moved.length} CARD`);
   }
+  skipActionGaugeSelect() {
+    const modeKind = this.sel && this.sel.modeKind;
+    if (modeKind === 'exceed_hand_to_gauge') {
+      this.log('You skip adding a card to Gauge.');
+      this.finishNonStrikeAction();
+      return;
+    }
+    if (modeKind === 'boost_hand_to_gauge') {
+      this.doBoost(this.sel.cardUid, this.sel.boostForceUids || [], null, null, null, null, null, null, null, null);
+      return;
+    }
+    this.mode = 'awaiting_action';
+    render();
+  }
 
   resolveSpecialMove1(direction) {
     this.runCharacterAction(direction);
@@ -780,8 +1444,7 @@ class GameController {
   // pickBoostCard/confirmMove's force-select pattern.
   runCharacterAction(direction) {
     const player = this.human();
-    const char = CHARACTERS[player.characterKey];
-    const need = char.actionForceCost || 0;
+    const need = this.engine.actionForceCostFor(player);
     if (need > 0) {
       this.sel = { direction, need, chosen: [] };
       this.mode = 'action_force_select';
@@ -797,13 +1460,13 @@ class GameController {
     const card = this.engine.findCardInHandOrGauge(player, uid);
     const val = this.engine.forceValueOfCard(card);
     const current = this.engine.sumForceValue(player, this.sel.chosen);
-    if (current + val <= this.sel.need) this.sel.chosen.push(uid);
+    if (current < this.sel.need) this.sel.chosen.push(uid);
     render();
   }
   confirmActionForce() {
     const player = this.human();
     const chosen = this.sel.chosen || [];
-    if (this.engine.sumForceValue(player, chosen) !== this.sel.need) return;
+    if (this.engine.sumForceValue(player, chosen) < this.sel.need) return;
     this.engine.startRound();
     this.engine.payForceFromHandOrGauge(player, chosen, 'your character action');
     this.executeCharacterAction(this.sel.direction, true);
@@ -868,14 +1531,14 @@ class GameController {
     const card = this.engine.findCardInHandOrGauge(player, uid);
     const val = this.engine.forceValueOfCard(card);
     const current = this.engine.sumForceValue(player, this.sel.chosen);
-    if (current + val <= this.sel.force) this.sel.chosen.push(uid);
+    if (current < this.sel.force) this.sel.chosen.push(uid);
     render();
   }
   confirmMoveForce() { this.executeMove(); }
   executeMove() {
     const player = this.human(), opp = this.ai();
     const chosen = this.sel.chosen || [];
-    if (this.engine.sumForceValue(player, chosen) !== this.sel.force) { this.mode = 'awaiting_action'; render(); return; }
+    if (this.engine.sumForceValue(player, chosen) < this.sel.force) { this.mode = 'awaiting_action'; render(); return; }
     const moveDir = this.sel.dir;
     const moveSpaces = this.sel.spaces;
     const moveForce = this.sel.force;
@@ -949,7 +1612,7 @@ class GameController {
     // Continuous Boost], your attack is Critical", one-shot, set via
     // this.pendingFreeCritical right before the triggering startStrike()
     // call) both bypass the normal pay-1-Gauge prompt entirely.
-    if (this.pendingFreeCritical || this.engine.hasFreeCriticalBoost(player)) {
+    if (this.pendingFreeCritical || this.engine.hasFreeCriticalBoost(player, card)) {
       this.pendingFreeCritical = false;
       onDone(true);
       return;
@@ -996,7 +1659,7 @@ class GameController {
     const card = this.engine.findCardInHandOrGauge(player, uid);
     const val = this.engine.forceValueOfCard(card);
     const current = this.engine.sumForceValue(player, this.sel.chosen);
-    if (current + val <= this.sel.need) this.sel.chosen.push(uid);
+    if (current < this.sel.need) this.sel.chosen.push(uid);
     render();
   }
   confirmBoostForce() { this.afterBoostForcePaid(); }
@@ -1028,15 +1691,14 @@ class GameController {
       return render();
     }
     if (choiceKind === 'boost_target') {
-      // Only actually prompt when there's a real choice — 0 targets means Dive does
-      // nothing (doBoost proceeds, engine.discardOpponentContinuousBoost no-ops on an
-      // empty array), 1 target means there's nothing to choose between, matching the
-      // "up to X auto-resolves" convention used elsewhere for degenerate single-option
-      // cases in this codebase.
-      const targets = this.ai().boostsInPlay;
+      const includeSelf = !!(card.boost.discardsAnyContinuousBoost || (card.boost.choice && card.boost.choice.includeSelf));
+      const targets = [
+        ...this.ai().boostsInPlay.map(b => ({ uid: b.card.uid, name: b.card.name, owner: 'opponent' })),
+        ...(includeSelf ? player.boostsInPlay.map(b => ({ uid: b.card.uid, name: `${b.card.name} (Yours)`, owner: 'self' })) : []),
+      ];
       if (targets.length > 1) {
         this.mode = 'boost_target_choice';
-        this.sel = { ...this.sel, boostTargets: targets.map(b => ({ uid: b.card.uid, name: b.card.name })) };
+        this.sel = { ...this.sel, includeSelf, boostTargets: targets };
         return render();
       }
     }
@@ -1056,11 +1718,36 @@ class GameController {
       this.sel = { ...this.sel, spaces: this.engine.eddiePlacementSpaces(player, card, true), promptText: `Place Eddie (${card.name}).` };
       return render();
     }
-    // Rainwater's boost: "Now: Advance or Retreat 1." — same up-front-choice shape.
+    // Directional boost choice ("Advance or Retreat N" / "Move N") — read exact
+    // distance from `choice.amount` so Anchor Swing (2) and Metsu Shoryuken (2)
+    // display the true distance and allow backing out before committing.
     if (choiceKind === 'direction') {
+      const amt = (card.boost.choice && card.boost.choice.amount) || 1;
       this.mode = 'move_direction_choice';
-      this.sel = { ...this.sel, promptText: `Advance or Retreat 1 (${card.name})?` };
+      this.sel = { ...this.sel, amount: amt, canCancel: true, promptText: `Advance or Retreat ${amt} (${card.name})?` };
       return render();
+    }
+    // Optional hand-to-Gauge choice (Giovanna's Sol Poente boost: "Now: You may
+    // add a card from hand to your Gauge.") — lets the player choose which card
+    // to tuck into Gauge or Skip, instead of silently consuming hand[0].
+    if (choiceKind === 'optional_hand_to_gauge') {
+      const boostForceUids = this.sel.chosen || [];
+      const excludeUids = [this.sel.cardUid, ...boostForceUids];
+      const candidates = player.hand.filter(c => !excludeUids.includes(c.uid));
+      if (candidates.length > 0) {
+        this.mode = 'action_gauge_select';
+        this.sel = {
+          ...this.sel,
+          boostForceUids,
+          excludeUids,
+          max: 1,
+          chosen: [],
+          modeKind: 'boost_hand_to_gauge',
+          label: `${card.name} — optionally add 1 card from hand to Gauge`,
+        };
+        return render();
+      }
+      return this.doBoost(this.sel.cardUid, boostForceUids, null, null, null, null, null, null, null, null);
     }
     // Winter Mantis's boost: "Spend up to 2 Force. For each spent, Push 1 and
     // draw 2." — a SEPARATE, optional force picker from the normal boost-cost
@@ -1071,11 +1758,12 @@ class GameController {
     // degenerate choice" precedent as boost_target above.
     if (card.boost.optionalForceSpend) {
       const maxAllowed = card.boost.optionalForceSpend.max;
-      const pool = [...player.hand, ...player.gauge];
+      const minRequired = card.boost.optionalForceSpend.min || 1;
+      const pool = [...player.hand, ...player.gauge].filter(c => c.uid !== this.sel.cardUid);
       const capacity = pool.reduce((s, c) => s + this.engine.forceValueOfCard(c), 0);
-      if (capacity > 0) {
+      if (capacity >= minRequired) {
         this.mode = 'boost_bonus_force_select';
-        this.sel = { ...this.sel, bonusMax: Math.min(maxAllowed, capacity), bonusChosen: [] };
+        this.sel = { ...this.sel, bonusMax: Math.min(maxAllowed, capacity), bonusMin: minRequired, bonusChosen: [] };
         return render();
       }
     }
@@ -1096,11 +1784,15 @@ class GameController {
   pickMoveDirection(dir) {
     // Check if this is a Cancel-triggered movement (from Ky) or a boost movement
     if (this.sel.pendingCancelDone !== undefined) {
-      // Cancel-from-Ky case: just apply the movement and return to awaiting_action
       const player = this.human(), opp = this.ai();
-      if (dir === 'advance') this.engine.advanceSelf(player, opp, 1, true);
-      else this.engine.retreatSelf(player, opp, 1);
-      this.log(`You ${dir} 1.`, 'move', this.humanId, { amount: 1 });
+      const amt = this.sel.amount || 1;
+      if (dir === 'stay' || !dir) {
+        this.log('You stay put (Ky\'s Cancel).');
+      } else {
+        if (dir === 'advance') this.engine.advanceSelf(player, opp, amt, true);
+        else this.engine.retreatSelf(player, opp, amt);
+        this.log(`You ${dir} ${amt}.`, 'move', this.humanId, { amount: amt });
+      }
       this.mode = 'awaiting_action';
       delete this.sel.pendingCancelDone;
       render();
@@ -1122,10 +1814,10 @@ class GameController {
   confirmBonusForce() { this.doBoost(this.sel.cardUid, this.sel.chosen, null, null, null, null, null, this.sel.bonusChosen); }
   pickEddieSpace(pos) { this.doBoost(this.sel.cardUid, this.sel.chosen, null, null, null, null, null, null, Number(pos)); }
 
-  doBoost(uid, forceUids, namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace) {
+  doBoost(uid, forceUids, namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid = undefined) {
     const player = this.human(), opp = this.ai();
     this.engine.startRound();
-    const extra = { namedCardKey: namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace };
+    const extra = { namedCardKey: namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid };
     const res = this.engine.playBoost(player, opp, uid, forceUids, extra);
     if (!res.ok) {
       // nothing actually happened — drop the empty round header we just logged.
@@ -1240,10 +1932,18 @@ class GameController {
       player.turnState.canceledThisTurn = true; // Sol Badguy's Innate/Exceed cares about this
       const hookResult = this.engine.triggerOnCancelHooks(player, opponent); // Chipp, Ky: respond to Cancel
       this.log('You spend 1 Gauge to Cancel \u2014 take another action.');
-      // Ky's Cancel may offer a movement choice
+      // Ky's Cancel offers an optional movement choice ("you may Advance or Retreat 1")
       if (hookResult && hookResult.needsMovementChoice) {
+        const amt = hookResult.moveAmount || 1;
+        const drewNote = player.exceeded ? 'Drew 1 — ' : '';
         this.mode = 'move_direction_choice';
-        this.sel = { ...this.sel, promptText: `Advance or Retreat ${hookResult.moveAmount}?`, pendingCancelDone: done };
+        this.sel = {
+          ...this.sel,
+          amount: amt,
+          optional: true,
+          promptText: `${drewNote}You may Advance or Retreat ${amt} (Ky's Cancel):`,
+          pendingCancelDone: done,
+        };
         render();
         this.emitActionCallout(player.id, 'cancel', 'CANCEL!', '1 GAUGE · EXTRA ACTION');
         return;
@@ -1341,7 +2041,13 @@ class GameController {
   }
 
   // ----- Strike action (with EX support + Reading constraint) -----
-  startStrike() { this.selectedActionCardUid = null; this.mode = 'strike_select'; this.sel = {}; render(); }
+  startStrike() {
+    this.selectedActionCardUid = null;
+    this.mode = 'strike_select';
+    this.sel = {};
+    if (this.autoCoach) this.suggestStrike(false, { background: true, noRender: true });
+    render();
+  }
   pickStrikeCard(uid) { this.doHumanStrike({ type: 'hand', uid }); }
   pickExStrike(uid1, uid2) { this.doHumanStrike({ type: 'ex', uid1, uid2 }); }
   pickWildSwing() { this.doHumanStrike({ type: 'wildswing' }); }
@@ -1415,7 +2121,7 @@ class GameController {
       return;
     }
     this.mode = 'set_time_option_choice';
-    this.sel = { card, text: offer.text };
+    this.sel = { card, text: offer.text, cost: offer.cost };
     this.pendingSetTimeDone = () => onDone();
     render();
   }
@@ -1424,11 +2130,47 @@ class GameController {
     const done = this.pendingSetTimeDone;
     this.pendingSetTimeDone = null;
     if (accept) {
+      const player = this.human();
       const card = this.sel && this.sel.card;
-      if (this.engine.applySetTimeOption(this.human(), this.ai(), card)) {
+      const forceNeed = (this.sel && this.sel.cost && this.sel.cost.force) || 0;
+      const pool = [...player.hand, ...player.gauge];
+      if (forceNeed > 0 && pool.length > 1) {
+        this.mode = 'set_time_option_force_select';
+        this.sel = { ...this.sel, need: forceNeed, chosen: [] };
+        this.pendingSetTimeDone = done;
+        render();
+        return;
+      }
+      if (this.engine.applySetTimeOption(player, this.ai(), card)) {
         this.log(`You use your Innate: ${this.sel.text}.`);
       }
     }
+    if (done) done();
+  }
+  toggleSetTimeOptionForceCard(uid) {
+    const player = this.human();
+    const chosen = this.sel.chosen || [];
+    const idx = chosen.indexOf(uid);
+    if (idx !== -1) { chosen.splice(idx, 1); render(); return; }
+    const current = this.engine.sumForceValue(player, chosen);
+    if (current < this.sel.need) chosen.push(uid);
+    render();
+  }
+  confirmSetTimeOptionForce() {
+    const player = this.human();
+    const chosen = (this.sel && this.sel.chosen) || [];
+    if (this.engine.sumForceValue(player, chosen) < this.sel.need) return;
+    const done = this.pendingSetTimeDone;
+    this.pendingSetTimeDone = null;
+    const card = this.sel && this.sel.card;
+    if (this.engine.applySetTimeOption(player, this.ai(), card, chosen)) {
+      this.log(`You use your Innate: ${this.sel.text}.`);
+    }
+    if (done) done();
+  }
+  skipSetTimeOptionForce() {
+    const done = this.pendingSetTimeDone;
+    this.pendingSetTimeDone = null;
     if (done) done();
   }
   resolveFaceUpChoice(wantsFaceUp) {
@@ -1447,10 +2189,28 @@ class GameController {
       this.log(`Your Focus forces ${aiPlayer.name} to respond with a Wild Swing.`);
       dSel = this.engine.resolveStrikeCardSelection(aiPlayer, { type: 'wildswing' });
     } else if (reading && reading.boosterId === this.humanId) {
-      const forced = aiPlayer.hand.find(c => c.key === reading.cardKey);
-      if (forced) {
+      const forcedCopies = aiPlayer.hand.filter(c => c.key === reading.cardKey);
+      if (forcedCopies.length > 0) {
+        const forced = forcedCopies[0];
         this.log(`${aiPlayer.name} is forced by Reading to defend with ${forced.name}.`);
-        dSel = this.engine.resolveStrikeCardSelection(aiPlayer, { type: 'hand', uid: forced.uid });
+        if (forcedCopies.length >= 2 && aiPlayer.hand.length >= 3) {
+          const oppPublic = publicInfoOf(humanPlayer);
+          const oppKnownStrike = (oppStrikeSel && oppStrikeSel.faceUp && !oppStrikeSel.fromWildSwing) ? oppStrikeSel : null;
+          const { selection } = chooseStrikeSelection({
+            hand: forcedCopies, myPos: aiPlayer.pos, oppPublic, iAmInitiator: false, rng: Math.random,
+            samples: 64, buildExCardFn: (a, b) => this.engine.buildExCard(a, b),
+            myBoostMods: this.engine.activeBoostMods(aiPlayer), randomness: this.randomness,
+            myGaugeCount: this.engine.gaugeCount(aiPlayer), myExceeded: aiPlayer.exceeded,
+            myCharacterKey: aiPlayer.characterKey, myEddiePos: aiPlayer.eddiePos,
+            meFull: aiPlayer, turnNumber: this.engine.turn, oppKnownStrike,
+          });
+          if (selection && selection.type === 'ex') {
+            dSel = this.engine.resolveStrikeCardSelection(aiPlayer, selection);
+          }
+        }
+        if (!dSel) {
+          dSel = this.engine.resolveStrikeCardSelection(aiPlayer, { type: 'hand', uid: forced.uid });
+        }
       } else {
         this.log(`${aiPlayer.name} reveals their hand (no copy of the named card): ${aiPlayer.hand.map(c => c.name).join(', ') || '(empty)'}`);
         this.engine.recordHandReveal(aiPlayer);
@@ -1488,7 +2248,7 @@ class GameController {
   }
 
   aiDecideCritical(aiPlayer, opponent, card, fromWildSwing, iInitiated = true) {
-    if (this.pendingFreeCritical || this.engine.hasFreeCriticalBoost(aiPlayer)) {
+    if (this.pendingFreeCritical || this.engine.hasFreeCriticalBoost(aiPlayer, card)) {
       this.pendingFreeCritical = false;
       return true;
     }
@@ -1511,6 +2271,7 @@ class GameController {
       myLife: aiPlayer.life,
       oppLife: opponent.life,
       iInitiated,
+      player: aiPlayer,
     });
     if (pay) {
       const spent = this.engine.spendGauge(aiPlayer, 1);
@@ -1577,6 +2338,11 @@ class GameController {
         oppPublic: oppPublicForReq,
         oppBoostMods: boostModsFromKeys(oppPublicForReq.boostKeys),
         oppHandSample: sampleOpponentHand(oppPublicForReq, Math.random),
+        boostsInPlay: aiP.boostsInPlay,
+        deckCount: aiP.deck.length,
+        reshuffleUsed: !!aiP.reshuffleUsed,
+        handCount: aiP.hand.length,
+        maxHandSize: this.engine.getMaxHandSize(aiP.characterKey),
       });
       res = gen.next(answer);
     }
@@ -1724,7 +2490,8 @@ class GameController {
     if (typeof bestMoveTarget === 'function') {
       const res = bestMoveTarget(player.hand, dist, boostMods, player.characterKey, player.pos, opp.pos);
       const target = res && res.target;
-      if (target != null && target !== dist) {
+      if (target != null) {
+        if (target === dist) return 'stay';
         return target < dist ? 'advance' : 'retreat';
       }
     }
@@ -1824,8 +2591,22 @@ class GameController {
     if (action.type === 'strike') { this.aiInitiateStrike(); return; }
     if (action.type === 'exceed') {
       this.engine.startRound();
-      const res = this.engine.doExceed(player);
+      const res = this.engine.doExceed(player, { deferHandToGauge: true });
       const charName = (CHARACTERS[player.characterKey] && CHARACTERS[player.characterKey].name || '').toUpperCase();
+      if (res.mayHandToGauge && (player.hand.length >= 4 || (player.hand.length >= 3 && (player.gauge || []).length === 0))) {
+        const dist = this.engine.range(player, opp);
+        let pickUid = null;
+        if (typeof pickForceCardsMRV === 'function') {
+          const picked = pickForceCardsMRV({ ...player, gauge: [] }, 1, [], { dist, lethalEmergency: player.life <= 6 });
+          if (Array.isArray(picked) && picked.length > 0) pickUid = picked[0];
+        }
+        const idx = pickUid ? player.hand.findIndex(c => c.uid === pickUid) : 0;
+        if (idx !== -1) {
+          const [card] = player.hand.splice(idx, 1);
+          player.gauge.push(card);
+          this.log(`CPU adds ${card.name} to Gauge (Exceeded ${CHARACTERS[player.characterKey].name}).`, 'gauge', player.id);
+        }
+      }
       // Follow through on a real "you may Strike/act immediately upon Exceeding"
       // bonus (Anji/May's onExceed mayStrike, M. Bison's onExceed mayAction) — a
       // pre-existing gap: this branch used to ignore doExceed's return value
@@ -1868,14 +2649,9 @@ class GameController {
         this.engine.startRound();
         const peeked = this.engine.peekTopN(player, char.action.needsDeckLook);
         if (peeked.length) {
-          const dist = this.engine.range(player, opp);
           const mods = this.engine.activeBoostMods(player);
-          const scorePeek = (c) => {
-            const reach = isEffectivelyInRange(c, dist, mods, player.characterKey, player.exceeded) ? 3.0 : 0;
-            const bScore = (c.boost && (c.boost.force || 0) === 0) ? scoreBoostCard(c) * 0.65 : 0;
-            return reach + (c.pow || 0) * 0.7 + (c.spd || 0) * 0.3 + bScore;
-          };
-          const best = peeked.reduce((a, b) => (scorePeek(b) > scorePeek(a) ? b : a), peeked[0]);
+          const oppPublic = publicInfoOf(opp);
+          const best = chooseDeckLookDraw({ player, oppPublic, peeked, boostMods: mods }) || peeked[0];
           this.engine.resolveDeckLookChoice(player, opp, peeked, best.uid, 'draw');
           this.log(`CPU uses its Innate action: looks at the top ${peeked.length} cards and draws one.`);
         }
@@ -1883,7 +2659,7 @@ class GameController {
         this.emitActionCallout(player.id, 'special', (typeof charActionLabel === 'function' ? charActionLabel(player) : 'CHARACTER ACTION').replace(/\.$/, '').toUpperCase(), 'INNATE ACTION');
         return;
       }
-      const actionCost = char.actionForceCost || 0;
+      const actionCost = this.engine.actionForceCostFor(player);
       if (actionCost > 0) {
         const uids = this.pickForceUidsForTarget(player, actionCost);
         if (!uids) { this.aiFinishNonStrike(); return; } // can't pay exactly — skip the action this turn
@@ -1925,15 +2701,33 @@ class GameController {
     }
     if (action.type === 'changecards') {
       this.engine.startRound();
-      const n = Math.min(action.n || 1, player.hand.length);
       const distForCC = this.engine.range(player, opp);
-      const sorted = [...player.hand].sort((a, b) => (
-        computeForceDiscardCost(a, { player, zone: 'hand', dist: distForCC, lethalEmergency: player.life <= 8 }) -
-        computeForceDiscardCost(b, { player, zone: 'hand', dist: distForCC, lethalEmergency: player.life <= 8 })
-      ));
-      const uids = sorted.slice(0, n).map(c => c.uid);
+      const modsForCC = this.engine.activeBoostMods(player);
       const char = CHARACTERS[player.characterKey];
-      if (char && char.changeCardsForceBonus && player.gauge.length > 0) uids.push(player.gauge[0].uid);
+      let uids = [];
+      if (Array.isArray(action.uids) && action.uids.length > 0) {
+        const seen = new Set();
+        for (const u of action.uids) {
+          if (seen.has(u)) continue;
+          if (this.engine.findCardInHandOrGauge(player, u)) {
+            seen.add(u);
+            uids.push(u);
+          }
+        }
+      }
+      if (uids.length === 0) {
+        const targetN = Math.max(1, Math.min(action.n || 1, player.hand.length + player.gauge.length));
+        if (typeof chooseChangeCardsUids === 'function') {
+          uids = chooseChangeCardsUids(player, targetN, distForCC, modsForCC, oppPublic);
+        } else {
+          const sorted = [...player.hand].sort((a, b) => (
+            computeForceDiscardCost(a, { player, zone: 'hand', dist: distForCC, lethalEmergency: player.life <= 8, afterEndTurnDraw: true }) -
+            computeForceDiscardCost(b, { player, zone: 'hand', dist: distForCC, lethalEmergency: player.life <= 8, afterEndTurnDraw: true })
+          ));
+          uids = sorted.slice(0, Math.min(targetN, player.hand.length)).map(c => c.uid);
+          if (char && char.changeCardsForceBonus && player.gauge.length > 0) uids.push(player.gauge[0].uid);
+        }
+      }
       const res = this.engine.performChangeCards(player, uids);
       this.log(`CPU changes cards: spends ${res.forceValue} Force (${res.spent.map(c => c.name).join(', ')}), draws ${res.drawn}.`);
       if (res.spentFromGauge > 0 && char && char.mayStrikeAfterChangeCards && char.mayStrikeAfterChangeCards(player)) {
@@ -1963,7 +2757,7 @@ class GameController {
           const crossed = (player.pos < opp.pos && targetSpace > opp.pos) || (player.pos > opp.pos && targetSpace < opp.pos);
           const steps = Math.abs(targetSpace - player.pos) - (crossed ? 1 : 0);
           const force = dir === 'advance' ? this.engine.simulateAdvance(player.pos, opp.pos, steps).force : steps;
-          const uids = this.pickForceUidsForTarget(player, force);
+          const uids = this.pickForceUidsForTarget(player, force, null, { afterEndTurnDraw: true });
           if (uids && steps > 0) {
             this.engine.startRound();
             this.engine.payForceFromHandOrGauge(player, uids, "CPU's Move");
@@ -1990,7 +2784,7 @@ class GameController {
         for (let d = desired; d > 0; d--) {
           const force = dir === 'advance' ? this.engine.simulateAdvance(player.pos, opp.pos, d).force : d;
           if (force > payCapacity) continue;
-          const uids = this.pickForceUidsForTarget(player, force);
+          const uids = this.pickForceUidsForTarget(player, force, null, { afterEndTurnDraw: true });
           if (uids) {
             this.engine.startRound();
             this.engine.payForceFromHandOrGauge(player, uids, "CPU's Move");
@@ -2015,17 +2809,41 @@ class GameController {
       const excludeBoostUids = action.cancelPlan && action.cancelPlan.secondBoostUid
         ? [card.uid, action.cancelPlan.secondBoostUid]
         : card.uid;
-      const uids = need > 0 ? this.pickForceUidsForTarget(player, need, excludeBoostUids) : [];
+      const endsTurnWithDraw = !(card.boost && (card.boost.bonusAction || card.boost.triggersStrike)) && !action.cancelPlan;
+      const uids = need > 0 ? this.pickForceUidsForTarget(player, need, excludeBoostUids, { afterEndTurnDraw: endsTurnWithDraw }) : [];
       if (uids) {
-        let namedKey = null, namedRange = null, targetBoostUid = null, pushPullDirection = null, moveDirection = null, bonusForceUids = null, eddieSpace = null;
+        let namedKey = null, namedRange = null, targetBoostUid = null, pushPullDirection = null, moveDirection = null, bonusForceUids = null, eddieSpace = null, handToGaugeUid = undefined;
         const choiceKind = card.boost.choice && card.boost.choice.kind;
-        if (choiceKind === 'card_name') namedKey = chooseNamedCardKey({ oppPublic, pool: this.opponentUniqueKeys(opp.characterKey), rng: Math.random, randomness: this.randomness });
-        else if (choiceKind === 'normal_name') namedKey = chooseNamedCardKey({ oppPublic, pool: (CHARACTERS[opp.characterKey].normals || NORMALS).map(c => c.key), rng: Math.random, randomness: this.randomness });
-        else if (choiceKind === 'range_name') namedRange = chooseRangeToName({ rng: Math.random, randomness: this.randomness, oppPublic: publicInfoOf(opp) });
+        if (choiceKind === 'card_name') {
+          namedKey = chooseNamedCardKey({
+            oppPublic, pool: this.opponentUniqueKeys(opp.characterKey), rng: Math.random,
+            randomness: this.randomness, mode: 'discard', me: player,
+            myBoostMods: this.engine.activeBoostMods(player), excludeUid: card.uid,
+          });
+        } else if (choiceKind === 'normal_name') {
+          namedKey = chooseNamedCardKey({
+            oppPublic, pool: (CHARACTERS[opp.characterKey].normals || NORMALS).map(c => c.key), rng: Math.random,
+            randomness: this.randomness, mode: 'force_normal', me: player,
+            myBoostMods: this.engine.activeBoostMods(player), excludeUid: card.uid,
+          });
+        } else if (choiceKind === 'range_name') {
+          namedRange = chooseRangeToName({ rng: Math.random, randomness: this.randomness, oppPublic: publicInfoOf(opp) });
+        }
         else if (choiceKind === 'boost_target') {
-          const bestKey = chooseBoostTargetToDiscard({ oppBoostsInPlayKeys: oppPublic.boostKeys, rng: Math.random, randomness: this.randomness });
+          const boostCtx = {
+            hand: player.hand,
+            dist: this.engine.range(player, opp),
+            boostMods: this.engine.activeBoostMods(player),
+            myCharacterKey: player.characterKey,
+            myExceeded: !!player.exceeded,
+            oppPublic,
+          };
+          const bestKey = chooseBoostTargetToDiscard({ oppBoostsInPlayKeys: oppPublic.boostKeys, rng: Math.random, randomness: this.randomness, context: boostCtx });
           const entry = bestKey ? opp.boostsInPlay.find(b => b.card.key === bestKey) : null;
           if (entry) targetBoostUid = entry.card.uid;
+          else if ((card.boost.discardsAnyContinuousBoost || (card.boost.choice && card.boost.choice.includeSelf)) && player.boostsInPlay.length > 0) {
+            targetBoostUid = chooseSelfBoostToDiscard({ player, dist: boostCtx.dist, oppPublic, boostMods: boostCtx.boostMods });
+          }
         } else if (choiceKind === 'push_pull') {
           pushPullDirection = chooseBoostPushPullDirection({
             player,
@@ -2040,6 +2858,20 @@ class GameController {
             card,
             boostMods: this.engine.activeBoostMods(player),
           });
+        } else if (choiceKind === 'optional_hand_to_gauge') {
+          const excludeSet = new Set([card.uid, ...uids]);
+          const remaining = player.hand.filter(c => !excludeSet.has(c.uid));
+          const needForExceed = !player.exceeded && player.gauge.length < this.engine.exceedCostFor(player);
+          if (remaining.length >= 4 || (needForExceed && remaining.length >= 1) || (player.gauge.length === 0 && remaining.length >= 2)) {
+            let pickUid = null;
+            if (typeof pickForceCardsMRV === 'function') {
+              const picked = pickForceCardsMRV({ ...player, gauge: [] }, 1, [...excludeSet], { dist: this.engine.range(player, opp) });
+              if (Array.isArray(picked) && picked.length > 0) pickUid = picked[0];
+            }
+            handToGaugeUid = pickUid || remaining[0].uid;
+          } else {
+            handToGaugeUid = null;
+          }
         } else if (choiceKind === 'eddie_space') {
           eddieSpace = chooseEddieSpace({
             spaces: this.engine.eddiePlacementSpaces(player, card, true),
@@ -2060,7 +2892,7 @@ class GameController {
           });
         }
         this.engine.startRound();
-        const extra = { namedCardKey: namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace };
+        const extra = { namedCardKey: namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid };
         const res = this.engine.playBoost(player, opp, card.uid, uids, extra);
         if (!res.ok) { this.engine.cancelRound(); this.aiFinishNonStrike(); return; }
         if (namedKey) this.log(`CPU's ${card.name} names ${cardNameForKey(namedKey)}.`);
@@ -2070,8 +2902,11 @@ class GameController {
         // yes/no defaults), so the AI always takes it, before any follow-up Strike
         // per her own printed clarification.
         if (CHARACTERS[player.characterKey].mayRetreatAfterBoost) {
-          this.engine.retreatSelf(player, opp, 1);
-          this.log(`CPU retreats 1 (Innate).`, 'move', this.aiId, { amount: 1 });
+          const willStrike = !!(res.triggersStrike || (res.mayTriggerStrike && this.aiWantsFollowupStrike(player, opp)));
+          if (shouldRetreatAfterBoost({ player, oppPublic, willStrike, myBoostMods: this.engine.activeBoostMods(player) })) {
+            this.engine.retreatSelf(player, opp, 1);
+            this.log(`CPU retreats 1 (Innate).`, 'move', this.aiId, { amount: 1 });
+          }
         }
         const continuation = () => {
           if (res.triggersStrike) {
@@ -2099,9 +2934,13 @@ class GameController {
             this.log(`CPU spends 1 Gauge to Cancel (${card.name}) \u2014 takes another action.`);
             if (hookResult && hookResult.needsMovementChoice) {
               const dir = this.aiChooseCancelMoveDirection(player, opp, hookResult.moveAmount);
-              if (dir === 'advance') this.engine.advanceSelf(player, opp, hookResult.moveAmount, true);
-              else this.engine.retreatSelf(player, opp, hookResult.moveAmount);
-              this.log(`CPU ${dir}s ${hookResult.moveAmount}.`, 'move', this.aiId, { amount: hookResult.moveAmount });
+              if (dir === 'stay') {
+                this.log('CPU stays put (Ky\'s Cancel).');
+              } else {
+                if (dir === 'advance') this.engine.advanceSelf(player, opp, hookResult.moveAmount, true);
+                else this.engine.retreatSelf(player, opp, hookResult.moveAmount);
+                this.log(`CPU ${dir}s ${hookResult.moveAmount}.`, 'move', this.aiId, { amount: hookResult.moveAmount });
+              }
             }
             this.pendingAICancelPlan = action.cancelPlan || null;
             render();
@@ -2128,6 +2967,11 @@ class GameController {
     }
     this.engine.startRound();
     this.engine.draw(player, 1);
+    this.engine.recordObservation(player, {
+      type: 'prepare',
+      handAfter: player.hand.length,
+      deckAfter: player.deck.length,
+    });
     this.log('CPU prepares (draws a card).');
     if (typeof EventBus !== 'undefined') {
       EventBus.emit('OnNeutralAction', { playerId: player.id, kind: 'prepare' });
@@ -2166,7 +3010,19 @@ class GameController {
       aSel.criticalPaid = this.aiDecideCritical(player, opp, aSel.card, false, true);
       const aiChar = CHARACTERS[player.characterKey];
       if (canGoFaceUpWith(aiChar, aSel.card)) {
-        aSel.faceUp = chooseFaceUp({ card: aSel.card, rng: Math.random, randomness: this.randomness });
+        aSel.faceUp = chooseFaceUp({
+          card: aSel.card,
+          rng: Math.random,
+          randomness: this.randomness,
+          myPos: player.pos,
+          oppPublic,
+          myBoostMods: this.engine.activeBoostMods(player),
+          myExceeded: !!player.exceeded,
+          myCharacterKey: player.characterKey,
+          myGaugeCount: this.engine.gaugeCount(player),
+          myLife: player.life,
+          iInitiated: true,
+        });
         if (aSel.faceUp) this.engine.setFaceUpThisStrike(player, true);
       }
       this.pendingAiAttack = aSel;
@@ -2178,8 +3034,11 @@ class GameController {
     const bRes = result.boostResult;
     if (bRes && bRes.ok) {
       if (CHARACTERS[player.characterKey].mayRetreatAfterBoost) {
-        this.engine.retreatSelf(player, opp, 1);
-        this.log('CPU retreats 1 (Innate).', 'move', this.aiId, { amount: 1 });
+        const willStrike = !!(bRes.triggersStrike || (bRes.mayTriggerStrike && this.aiWantsFollowupStrike(player, opp)));
+        if (shouldRetreatAfterBoost({ player, oppPublic, willStrike, myBoostMods: this.engine.activeBoostMods(player) })) {
+          this.engine.retreatSelf(player, opp, 1);
+          this.log('CPU retreats 1 (Innate).', 'move', this.aiId, { amount: 1 });
+        }
       }
       const continuation = () => {
         if (bRes.triggersStrike) { this.aiInitiateStrike(); return; }
@@ -2197,9 +3056,13 @@ class GameController {
           this.log(`CPU spends 1 Gauge to Cancel (${bRes.card.name}) \u2014 takes another action.`);
           if (hookResult && hookResult.needsMovementChoice) {
             const dir = this.aiChooseCancelMoveDirection(player, opp, hookResult.moveAmount);
-            if (dir === 'advance') this.engine.advanceSelf(player, opp, hookResult.moveAmount, true);
-            else this.engine.retreatSelf(player, opp, hookResult.moveAmount);
-            this.log(`CPU ${dir}s ${hookResult.moveAmount}.`, 'move', this.aiId, { amount: hookResult.moveAmount });
+            if (dir === 'stay') {
+              this.log("CPU stays put (Ky's Cancel).");
+            } else {
+              if (dir === 'advance') this.engine.advanceSelf(player, opp, hookResult.moveAmount, true);
+              else this.engine.retreatSelf(player, opp, hookResult.moveAmount);
+              this.log(`CPU ${dir}s ${hookResult.moveAmount}.`, 'move', this.aiId, { amount: hookResult.moveAmount });
+            }
           }
           render();
           this.scheduleAITurn(400);
@@ -2244,24 +3107,32 @@ class GameController {
       // dropped at the start of each of the player's turns rather than lingering as
       // advice about a board state that no longer exists.
       this.hintText = null;
-      this.startTurnFor(this.humanId, () => { this.mode = 'awaiting_action'; render(); });
+      this.trainerReport = null;
+      this.startTurnFor(this.humanId, () => {
+        this.mode = 'awaiting_action';
+        if (this.autoCoach) this.suggestMove({ background: true, noRender: true });
+        render();
+      });
     }
   }
 
   aiInitiateStrike() {
     const player = this.ai(), human = this.human();
+    const oppPublic = publicInfoOf(human);
     let aSel;
     if (player.hand.length === 0) {
       aSel = this.engine.resolveStrikeCardSelection(player, { type: 'wildswing' });
     } else {
-      const oppPublic = publicInfoOf(human);
+      const activeReadingKey = (this.engine._reading && this.engine._reading.boosterId === player.id)
+        ? this.engine._reading.cardKey
+        : null;
       const { selection } = chooseStrikeSelection({
         hand: player.hand, myPos: player.pos, oppPublic, iAmInitiator: true, rng: Math.random,
         samples: 100, buildExCardFn: (a, b) => this.engine.buildExCard(a, b),
         myBoostMods: this.engine.activeBoostMods(player), randomness: this.randomness,
         myGaugeCount: this.engine.gaugeCount(player), myExceeded: player.exceeded,
         myCharacterKey: player.characterKey, myEddiePos: player.eddiePos,
-        meFull: player, turnNumber: this.engine.turn,
+        meFull: player, turnNumber: this.engine.turn, activeReadingKey,
       });
       aSel = this.engine.resolveStrikeCardSelection(player, selection);
     }
@@ -2279,13 +3150,26 @@ class GameController {
     // maybeAskCritical's hideCardName precedent for the same reasoning).
     const char = CHARACTERS[player.characterKey];
     if (canGoFaceUpWith(char, aSel.card) && !aSel.fromWildSwing) {
-      aSel.faceUp = chooseFaceUp({ card: aSel.card, rng: Math.random, randomness: this.randomness });
+      aSel.faceUp = chooseFaceUp({
+        card: aSel.card,
+        rng: Math.random,
+        randomness: this.randomness,
+        myPos: player.pos,
+        oppPublic,
+        myBoostMods: this.engine.activeBoostMods(player),
+        myExceeded: !!player.exceeded,
+        myCharacterKey: player.characterKey,
+        myGaugeCount: this.engine.gaugeCount(player),
+        myLife: player.life,
+        iInitiated: true,
+      });
       if (aSel.faceUp) this.engine.setFaceUpThisStrike(player, true);
     }
     this.pendingAiAttack = aSel;
 
     this.setupDefendConstraints(player, human);
     this.mode = 'defend_select';
+    if (this.autoCoach) this.suggestStrike(true, { background: true, noRender: true });
     render();
   }
 
@@ -2461,15 +3345,21 @@ class GameController {
     if (!baseCard) return false;
     const isEX = !!(opts.isEX || baseCard.isEX);
     const displayCard = isEX && !baseCard.isEX
-      ? { ...baseCard, isEX: true, pow: (baseCard.pow || 0) + 1, spd: (baseCard.spd || 0) + 1, arm: (baseCard.arm || 0) + 1, grd: (baseCard.grd || 0) + 1 }
+      ? (this.engine ? this.engine.buildExCard(baseCard, baseCard) : { ...baseCard, isEX: true, pow: (baseCard.pow || 0) + 1 + (baseCard.exBonusPow || 0), spd: (baseCard.spd || 0) + 1, arm: (baseCard.arm || 0) + 1, grd: (baseCard.grd || 0) + 1 })
       : baseCard;
     const human = this.human();
     const inHand = !!(human && human.hand && human.hand.some(c => c && baseCard.uid && c.uid === baseCard.uid));
     const isHumanTurn = !!(this.engine && this.engine.active === this.humanId && !this.engine.gameOver);
     const canQuickPlay = !!(inHand && isHumanTurn && this.mode === 'awaiting_action');
-    const canPayUltra = !!(baseCard.type !== 'ultra' || (this.engine && human && this.engine.canPayUltra(human, baseCard)));
     const isValidStrike = !!(this.engine && human && (typeof this.engine.isValidStrikeCard !== 'function' || this.engine.isValidStrikeCard(human, baseCard)));
-    const hasExPair = !!(inHand && human && human.hand.filter(c => c.key === baseCard.key).length >= 2 && canPayUltra && isValidStrike);
+    const canPayStrike = !!(this.engine && human && typeof this.engine.canPayStrikeCard === 'function'
+      ? this.engine.canPayStrikeCard(human, baseCard)
+      : (baseCard.type !== 'ultra' || (this.engine && human && this.engine.canPayUltra(human, baseCard))));
+    const otherExCopy = inHand && human ? human.hand.find(c => c.key === baseCard.key && c.uid !== baseCard.uid) : null;
+    const canPayEx = !!(otherExCopy && this.engine && human && (typeof this.engine.canPayStrikeCard === 'function'
+      ? this.engine.canPayStrikeCard(human, baseCard, { isEX: true, secondCard: otherExCopy })
+      : canPayStrike));
+    const hasExPair = !!(otherExCopy && isValidStrike && canPayEx);
     const boostForce = (baseCard.boost && baseCard.boost.force) || 0;
     const canPayBoost = !!(baseCard.boost && (boostForce === 0 || (this.engine && human && this.engine.canPayForce(human, boostForce, baseCard.uid))));
     this.cardModal = {
@@ -2479,7 +3369,7 @@ class GameController {
       uid: baseCard.uid || uidOrKey,
       sourceLabel: opts.sourceLabel || (inHand ? 'In Hand' : 'Card Reference'),
       canQuickPlay,
-      canPayUltra,
+      canPayUltra: canPayStrike,
       isValidStrike,
       hasExPair,
       canPayBoost,
@@ -2602,7 +3492,7 @@ class GameController {
     const baseCard = this.findInspectableCard(uid);
     if (!baseCard) return;
     const card = isEX
-      ? { ...baseCard, isEX: true, pow: (baseCard.pow || 0) + 1, spd: (baseCard.spd || 0) + 1, arm: (baseCard.arm || 0) + 1, grd: (baseCard.grd || 0) + 1 }
+      ? (this.engine ? this.engine.buildExCard(baseCard, baseCard) : { ...baseCard, isEX: true, pow: (baseCard.pow || 0) + 1 + (baseCard.exBonusPow || 0), spd: (baseCard.spd || 0) + 1, arm: (baseCard.arm || 0) + 1, grd: (baseCard.grd || 0) + 1 })
       : baseCard;
     this.inspectorTarget = { kind: 'card', card, rawCard: baseCard, uid, isEX: !!isEX };
     if (typeof updateUniversalInspectorSlot === 'function') updateUniversalInspectorSlot();
@@ -2707,9 +3597,14 @@ class GameController {
       this.pickBoostCard(uid);
     } else if (actionType === 'ex') {
       if (typeof this.engine.isValidStrikeCard === 'function' && !this.engine.isValidStrikeCard(p, card)) { render(); return; }
-      if (card.type === 'ultra' && typeof this.engine.canPayUltra === 'function' && !this.engine.canPayUltra(p, card)) { render(); return; }
       const other = p.hand.find(c => c.key === card.key && c.uid !== uid);
       if (other) {
+        if (typeof this.engine.canPayStrikeCard === 'function'
+          ? !this.engine.canPayStrikeCard(p, card, { isEX: true, secondCard: other })
+          : (card.type === 'ultra' && typeof this.engine.canPayUltra === 'function' && !this.engine.canPayUltra(p, card))) {
+          render();
+          return;
+        }
         this.mode = 'strike_select';
         this.pickExStrike(uid, other.uid);
       }
@@ -2738,7 +3633,9 @@ class GameController {
     const c2 = uid2 ? p.hand.find(c => c.uid === uid2 && c.uid !== uid1) : p.hand.find(c => c.key === (c1 && c.key) && c.uid !== uid1);
     if (!c1 || !c2 || c1.key !== c2.key) return;
     if (typeof this.engine.isValidStrikeCard === 'function' && !this.engine.isValidStrikeCard(p, c1)) return;
-    if (c1.type === 'ultra' && typeof this.engine.canPayUltra === 'function' && !this.engine.canPayUltra(p, c1)) return;
+    if (typeof this.engine.canPayStrikeCard === 'function'
+      ? !this.engine.canPayStrikeCard(p, c1, { isEX: true, secondCard: c2 })
+      : (c1.type === 'ultra' && typeof this.engine.canPayUltra === 'function' && !this.engine.canPayUltra(p, c1))) return;
     this.selectedActionCardUid = null;
     this.mode = 'strike_select';
     this.pickExStrike(c1.uid, c2.uid);

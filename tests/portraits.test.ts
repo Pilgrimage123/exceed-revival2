@@ -24,6 +24,31 @@ function sha256(str: string): string {
   return crypto.createHash('sha256').update(str, 'utf8').digest('hex');
 }
 
+function resolvePortraitAsset(ref: string, expectedMime: 'image/jpeg' | 'image/webp'): { buf: Buffer; canonicalHash: string } {
+  assert.equal(typeof ref, 'string', 'Portrait reference must be a string');
+  assert.equal(ref.includes('NaN'), false, `Portrait reference contains "NaN": ${ref.slice(0, 64)}`);
+  assert.equal(ref.includes('undefined'), false, `Portrait reference contains "undefined": ${ref.slice(0, 64)}`);
+  const dataPrefix = `data:${expectedMime};base64,`;
+  if (ref.startsWith(dataPrefix)) {
+    return {
+      buf: Buffer.from(ref.slice(dataPrefix.length), 'base64'),
+      canonicalHash: sha256(ref),
+    };
+  }
+  const expectedExt = expectedMime === 'image/webp' ? '.webp' : '.jpg';
+  assert.ok(
+    ref.startsWith('/assets/portraits/') && ref.endsWith(expectedExt),
+    `Portrait must be ${dataPrefix}... or /assets/portraits/*${expectedExt} (got ${ref.slice(0, 64)})`
+  );
+  const abs = path.join(ROOT, 'public', ref.slice(1));
+  assert.ok(fs.existsSync(abs), `Missing externalized portrait file at ${abs}`);
+  const buf = fs.readFileSync(abs);
+  return {
+    buf,
+    canonicalHash: sha256(`${dataPrefix}${buf.toString('base64')}`),
+  };
+}
+
 function parseJpegDimensions(buf: Buffer): { width: number; height: number } {
   assert.ok(buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8, 'Invalid JPEG SOI magic bytes');
   let i = 2;
@@ -134,11 +159,7 @@ test('All Fighter Portraits are valid JPEGs with expected dimensions, no NaN/und
       ['Full Portrait', fullUri],
       ['Headshot', hsUri],
     ] as const) {
-      assert.ok(uri.startsWith('data:image/jpeg;base64,'), `${key} ${kind} must be data:image/jpeg;base64`);
-      assert.equal(uri.includes('NaN'), false, `${key} ${kind} base64 contains "NaN"`);
-      assert.equal(uri.includes('undefined'), false, `${key} ${kind} base64 contains "undefined"`);
-
-      const buf = Buffer.from(uri.slice('data:image/jpeg;base64,'.length), 'base64');
+      const { buf } = resolvePortraitAsset(uri, 'image/jpeg');
       assert.ok(buf.length > 5000, `${key} ${kind} JPEG buffer unexpectedly small (${buf.length} bytes)`);
       assert.equal(buf[buf.length - 2], 0xff, `${key} ${kind} missing JPEG EOI 0xFF`);
       assert.equal(buf[buf.length - 1], 0xd9, `${key} ${kind} missing JPEG EOI 0xD9`);
@@ -159,8 +180,8 @@ test('All Fighter Portraits are valid JPEGs with expected dimensions, no NaN/und
 
     const entry = manifest.fighters[key];
     if (entry.locked && entry.status === 'approved') {
-      assert.equal(sha256(fullUri), entry.fullHash, `Locked Full Portrait hash drift detected for ${key}`);
-      assert.equal(sha256(hsUri), entry.headshotHash, `Locked Headshot hash drift detected for ${key}`);
+      assert.equal(resolvePortraitAsset(fullUri, 'image/jpeg').canonicalHash, entry.fullHash, `Locked Full Portrait hash drift detected for ${key}`);
+      assert.equal(resolvePortraitAsset(hsUri, 'image/jpeg').canonicalHash, entry.headshotHash, `Locked Headshot hash drift detected for ${key}`);
     }
   }
 });
@@ -225,10 +246,7 @@ test('Pop-out fighters have valid 720x720 alpha WebP base+overhang layers, locke
       ['base', po.base],
       ['overhang', po.overhang],
     ] as const) {
-      assert.ok(uri.startsWith('data:image/webp;base64,'), `${key} popout.${layer} must be data:image/webp;base64`);
-      assert.equal(uri.includes('NaN'), false, `${key} popout.${layer} contains "NaN"`);
-      assert.equal(uri.includes('undefined'), false, `${key} popout.${layer} contains "undefined"`);
-      const buf = Buffer.from(uri.slice('data:image/webp;base64,'.length), 'base64');
+      const { buf } = resolvePortraitAsset(uri, 'image/webp');
       assert.ok(buf.length > 5000, `${key} popout.${layer} WebP unexpectedly small (${buf.length} bytes)`);
       const dim = parseWebpDimensions(buf);
       assert.equal(dim.width, 720, `${key} popout.${layer} width must be 720 (got ${dim.width})`);
@@ -238,8 +256,8 @@ test('Pop-out fighters have valid 720x720 alpha WebP base+overhang layers, locke
     }
 
     if (entry.locked && entry.status === 'approved') {
-      assert.equal(sha256(po.base), entry.popout.baseHash, `Locked popout.baseHash drift detected for ${key}`);
-      assert.equal(sha256(po.overhang), entry.popout.overhangHash, `Locked popout.overhangHash drift detected for ${key}`);
+      assert.equal(resolvePortraitAsset(po.base, 'image/webp').canonicalHash, entry.popout.baseHash, `Locked popout.baseHash drift detected for ${key}`);
+      assert.equal(resolvePortraitAsset(po.overhang, 'image/webp').canonicalHash, entry.popout.overhangHash, `Locked popout.overhangHash drift detected for ${key}`);
     }
   }
 
@@ -463,7 +481,7 @@ test('PortraitTester preserves Original Cammy as Universal Reference alongside L
   const { characters, photos, headshots } = loadPortraitsAndRoster();
   // All 41 live roster portraits are now unified at 1:1 square scale (720x720)
   for (const key of Object.keys(characters)) {
-    const buf = Buffer.from(photos[key].slice('data:image/jpeg;base64,'.length), 'base64');
+    const { buf } = resolvePortraitAsset(photos[key], 'image/jpeg');
     const dim = parseJpegDimensions(buf);
     assert.equal(dim.height, 720, `Expected 1:1 720px height for live fighter ${key} (got ${dim.width}x${dim.height})`);
   }
@@ -477,9 +495,11 @@ test('PortraitTester preserves Original Cammy as Universal Reference alongside L
   vm.runInNewContext(testerCode + '\nthis.TESTER_ALT_PORTRAITS=TESTER_ALT_PORTRAITS;this.PortraitTester=PortraitTester;', ctx);
 
   const orig = ctx.TESTER_ALT_PORTRAITS?.cammy_original;
-  assert.ok(orig?.full?.startsWith('data:image/jpeg;base64,'), 'PortraitTester must embed Original Cammy full reference');
-  assert.ok(orig?.headshot?.startsWith('data:image/jpeg;base64,'), 'PortraitTester must embed Original Cammy headshot reference');
-  const origDim = parseJpegDimensions(Buffer.from(orig.full.slice('data:image/jpeg;base64,'.length), 'base64'));
+  const origFull = resolvePortraitAsset(orig?.full, 'image/jpeg');
+  const origHs = resolvePortraitAsset(orig?.headshot, 'image/jpeg');
+  assert.ok(origFull.buf.length > 5000, 'PortraitTester must provide Original Cammy full reference');
+  assert.ok(origHs.buf.length > 5000, 'PortraitTester must provide Original Cammy headshot reference');
+  const origDim = parseJpegDimensions(origFull.buf);
   assert.equal(origDim.width, 480, `Expected preserved Original Cammy width 480 (got ${origDim.width})`);
   assert.ok(origDim.height >= 700, `Expected preserved Original Cammy 2:3 height >= 700 (got ${origDim.height})`);
   assert.notEqual(orig.full, photos.cammy, 'Original Cammy reference must remain distinct from Live 1:1 Cammy redraw');

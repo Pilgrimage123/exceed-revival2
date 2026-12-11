@@ -385,9 +385,26 @@ pub struct MixedStrategy { pub probabilities: Vec<f64>, pub value: f64, pub expl
 
 /// Regret-matching+ for a zero-sum matrix whose rows are the AI's actions.
 pub fn solve_zero_sum_cfr(payoffs: &[Vec<f64>], iterations: usize) -> Result<MixedStrategy, String> {
+    solve_zero_sum_cfr_rnr(payoffs, iterations, None, 0.0)
+}
+
+/// Restricted Nash Response RNR(lambda) zero-sum CFR+ solver.
+/// When `exploit_lambda > 0.0` and `opp_prior` is provided, blends the opponent's
+/// strategy at each iteration with `(1 - lambda) * regret_mix + lambda * opp_prior`
+/// so the AI exploits observed opponent tendencies while bounding worst-case exploitability.
+pub fn solve_zero_sum_cfr_rnr(
+    payoffs: &[Vec<f64>],
+    iterations: usize,
+    opp_prior: Option<&[f64]>,
+    exploit_lambda: f64,
+) -> Result<MixedStrategy, String> {
     let rows = payoffs.len();
     let cols = payoffs.first().map_or(0, Vec::len);
     if rows == 0 || cols == 0 || payoffs.iter().any(|row| row.len() != cols) { return Err("payoff matrix must be rectangular and non-empty".into()); }
+    let lambda = exploit_lambda.clamp(0.0, 0.35);
+    let normalized_prior = opp_prior
+        .filter(|p| p.len() == cols)
+        .map(normalize);
     let mut row_regret = vec![0.0; rows];
     let mut col_regret = vec![0.0; cols];
     let mut average = vec![0.0; rows];
@@ -396,9 +413,31 @@ pub fn solve_zero_sum_cfr(payoffs: &[Vec<f64>], iterations: usize) -> Result<Mix
     let mut col = vec![0.0; cols];
     let mut row_values = vec![0.0; rows];
     let mut col_values = vec![0.0; cols];
-    for _ in 0..iterations.max(1) {
+    let tau = lambda * 8.0;
+    for t in 0..iterations.max(1) {
         fill_regret_strategy(&row_regret, &mut row);
-        fill_regret_strategy(&col_regret, &mut col);
+        if lambda > 0.0 {
+            if let Some(ref p) = normalized_prior {
+                let inv_step = 1.0 / (t + 1) as f64;
+                let mut tot = 0.0;
+                for c in 0..cols {
+                    let v = col_regret[c].max(0.0) * inv_step + tau * p[c];
+                    col[c] = v;
+                    tot += v;
+                }
+                if tot > f64::EPSILON {
+                    for c in 0..cols {
+                        col[c] = (1.0 - lambda) * (col[c] / tot) + lambda * p[c];
+                    }
+                } else {
+                    col.copy_from_slice(p);
+                }
+            } else {
+                fill_regret_strategy(&col_regret, &mut col);
+            }
+        } else {
+            fill_regret_strategy(&col_regret, &mut col);
+        }
         row_values.fill(0.0);
         col_values.fill(0.0);
         let mut value = 0.0;
@@ -604,5 +643,12 @@ mod tests {
         assert!(allow_cancel_chain_depth2(false, true, 0.75));
         assert!(!allow_cancel_chain_depth2(false, true, 0.74));
         assert!(!allow_cancel_chain_depth2(false, false, 2.0));
+    }
+    #[test] fn cfr_rnr_exploits_biased_opponent_prior() {
+        let payoffs = vec![vec![6.0, -4.0], vec![-4.0, 6.0]];
+        let nash = solve_zero_sum_cfr_rnr(&payoffs, 400, Some(&[0.85, 0.15]), 0.0).unwrap();
+        let rnr = solve_zero_sum_cfr_rnr(&payoffs, 400, Some(&[0.85, 0.15]), 0.30).unwrap();
+        assert!((nash.probabilities[0] - 0.5).abs() < 0.05);
+        assert!(rnr.probabilities[0] > nash.probabilities[0] + 0.15);
     }
 }

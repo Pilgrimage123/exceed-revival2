@@ -300,10 +300,11 @@
         "force": 0,
         "continuous": false,
         "choice": {
-          "kind": "boost_target"
+          "kind": "boost_target",
+          "includeSelf": true
         },
         "cancelable": true,
-        "discardsOppBoost": true
+        "discardsAnyContinuousBoost": true
       },
       "beforeMove": {
         "kind": "advance",
@@ -581,6 +582,7 @@
           "name": "Inferno Divider",
           "type": "special",
           "owner": "ragna",
+          "forceCost": 1,
           "range": [
             1,
             2
@@ -684,7 +686,8 @@
           "boost": {
             "force": 0,
             "continuous": false,
-            "bonusAction": true
+            "bonusAction": true,
+            "sealAfterUse": true
           },
           "beforeMove": null
         }
@@ -900,7 +903,8 @@
           "boost": {
             "force": 0,
             "continuous": false,
-            "bonusAction": true
+            "bonusAction": true,
+            "sealAfterUse": true
           },
           "beforeMove": null
         }
@@ -1137,7 +1141,8 @@
           "boost": {
             "force": 0,
             "continuous": false,
-            "bonusAction": true
+            "bonusAction": true,
+            "sealAfterUse": true
           },
           "beforeMove": null
         }
@@ -1168,6 +1173,7 @@
           "name": "Cat Spirit One!",
           "type": "special",
           "owner": "taokaka",
+          "forceCost": 1,
           "range": [
             1,
             2
@@ -1233,7 +1239,8 @@
             "continuous": false,
             "triggersStrike": true,
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 1
             }
           },
           "beforeMove": null
@@ -1364,7 +1371,8 @@
           "boost": {
             "force": 0,
             "continuous": false,
-            "bonusAction": true
+            "bonusAction": true,
+            "sealAfterUse": true
           },
           "beforeMove": {
             "kind": "advance",
@@ -1444,6 +1452,7 @@
           "name": "Gigantic Tager Driver",
           "type": "special",
           "owner": "tager",
+          "forceCost": 1,
           "range": [
             1,
             1
@@ -1495,6 +1504,7 @@
           "name": "Spark Bolt",
           "type": "special",
           "owner": "tager",
+          "forceCost": 1,
           "range": [
             3,
             8
@@ -1590,13 +1600,14 @@
           "boost": {
             "force": 0,
             "continuous": false,
-            "bonusAction": true
+            "bonusAction": true,
+            "sealAfterUse": true
           },
           "beforeMove": null
         }
       ],
       "innateText": "Innate — When you would Advance or Retreat 3 or more, instead move only 2.\nWhen you initiate a Strike, you may spend [1] to Pull 2.",
-      "exceedText": "Exceeded — When you would Advance or Retreat 3 or more, instead move only 2.\nYour attacks have +1 POW and +4 GRD.",
+      "exceedText": "Exceeded — When you would Advance or Retreat 3 or more, you may instead move only 2.\nYour attacks have +1 POW and +4 GRD.",
       "blurb": "Immovable magnet. Slow on his own feet, but drags the opponent into Range 1 and keeps them there.",
       "silhouettePose": "grounded_guard",
       "overdrive": {
@@ -1686,7 +1697,8 @@
             "force": 0,
             "continuous": false,
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 3
             }
           },
           "beforeMove": null
@@ -1817,7 +1829,8 @@
           "boost": {
             "force": 0,
             "continuous": false,
-            "bonusAction": true
+            "bonusAction": true,
+            "sealAfterUse": true
           },
           "beforeMove": null
         }
@@ -1848,6 +1861,7 @@
           "name": "Bang-Style Shuriken",
           "type": "special",
           "owner": "bang",
+          "forceCost": 1,
           "range": [
             1,
             4
@@ -2043,7 +2057,8 @@
           "boost": {
             "force": 0,
             "continuous": false,
-            "bonusAction": true
+            "bonusAction": true,
+            "sealAfterUse": true
           },
           "beforeMove": null
         }
@@ -2254,6 +2269,7 @@
           "gaugeCost": 8,
           "isAstral": true,
           "copies": 1,
+          "sealAfterUse": true,
           "range": [
             1,
             1
@@ -2272,7 +2288,8 @@
           "boost": {
             "force": 0,
             "continuous": false,
-            "bonusAction": true
+            "bonusAction": true,
+            "sealAfterUse": true
           },
           "beforeMove": null
         }
@@ -2501,7 +2518,8 @@
           "boost": {
             "force": 0,
             "continuous": false,
-            "bonusAction": true
+            "bonusAction": true,
+            "sealAfterUse": true
           },
           "beforeMove": null
         }
@@ -2585,12 +2603,15 @@
           "grd": 0,
           "text": "After: If you hit, you may play this as its Boost and sustain it (performing its Now effect).",
           "boostText": "[+] Now: Advance or Retreat 1.\nHit: +1 POW. Advantage.",
-          "hooks": {},
+          "hooks": {
+            "selfBoostAndSustainAfterHit": true
+          },
           "boost": {
             "force": 0,
             "continuous": true,
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 1
             }
           },
           "beforeMove": null
@@ -2642,7 +2663,8 @@
           "boost": {
             "cancelable": true,
             "force": 0,
-            "continuous": false
+            "continuous": false,
+            "toGaugeInstead": true
           },
           "beforeMove": null
         },
@@ -2862,8 +2884,11 @@
           "boost": {
             "force": 0,
             "continuous": true,
-            "statMods": {
+            "initiatorStatMods": {
               "spd": 1
+            },
+            "defenderStatMods": {
+              "grd": 4
             }
           },
           "beforeMove": null
@@ -2922,8 +2947,11 @@
           "boost": {
             "force": 0,
             "continuous": true,
-            "statMods": {
+            "initiatorStatMods": {
               "pow": 2
+            },
+            "defenderStatMods": {
+              "arm": 3
             }
           },
           "beforeMove": {
@@ -2941,7 +2969,8 @@
     "leo": {
       "key": "leo",
       "name": "Leo Whitefang",
-      "exceedCost": 2,
+      "exceedCost": 0,
+      "canExceedAction": false,
       "isStreetFighter": false,
       "specials": [
         {
@@ -2965,7 +2994,8 @@
             "force": 0,
             "continuous": false,
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 2
             }
           },
           "beforeMove": null
@@ -3012,7 +3042,8 @@
           "boost": {
             "force": 0,
             "continuous": false,
-            "bonusAction": true
+            "bonusAction": true,
+            "toGaugeInstead": true
           },
           "beforeMove": null
         },
@@ -3188,7 +3219,8 @@
             "force": 0,
             "continuous": true,
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 1
             }
           },
           "beforeMove": {
@@ -3271,7 +3303,8 @@
             "force": 0,
             "continuous": false,
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 2
             }
           },
           "beforeMove": null
@@ -3431,7 +3464,11 @@
           "boost": {
             "force": 0,
             "continuous": false,
-            "bonusAction": true
+            "bonusAction": true,
+            "choice": {
+              "kind": "direction",
+              "amount": 1
+            }
           },
           "beforeMove": null
         },
@@ -3449,7 +3486,7 @@
           "arm": 0,
           "grd": 0,
           "text": "If opponent initiated the Strike, +2 Speed.",
-          "boostText": "Ignore Armor. Now: Strike. Hit: this card goes to Gauge.",
+          "boostText": "[+] Ignore Armor. Now: Strike. Hit: this card goes to Gauge.",
           "criticalText": "Critical, Before: Close 1.",
           "hooks": {
             "spdBonusIfDefending": 2
@@ -3544,7 +3581,11 @@
           "boost": {
             "force": 1,
             "continuous": false,
-            "triggersStrike": true
+            "triggersStrike": true,
+            "choice": {
+              "kind": "direction",
+              "amount": 2
+            }
           },
           "beforeMove": null
         }
@@ -3554,7 +3595,9 @@
         "planning": {
           "base": 0.3,
           "wantsOutOfRange": true,
-          "exceededBonus": 0.15
+          "exceededBonus": 0.15,
+          "moveAmount": 1,
+          "exceededDraws": 1
         }
       },
       "normalsPool": "standard"
@@ -3919,7 +3962,11 @@
           },
           "boost": {
             "force": 0,
-            "continuous": false
+            "continuous": false,
+            "choice": {
+              "kind": "direction",
+              "amount": 3
+            }
           },
           "beforeMove": {
             "kind": "advance",
@@ -4326,7 +4373,8 @@
               "spd": 1
             },
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 1
             }
           },
           "beforeMove": null
@@ -4451,10 +4499,15 @@
           "grd": 3,
           "text": "Before: Close 1. Lose all Armor.\nAfter: If the opponent is stunned, Push 2.",
           "boostText": "Look at the top 3 cards of your deck. You may Boost or Strike with one of them (you cannot Cancel it). Discard the rest.",
-          "hooks": {},
+          "hooks": {
+            "selfArmorZero": true
+          },
           "boost": {
             "force": 0,
-            "continuous": false
+            "continuous": false,
+            "choice": {
+              "kind": "deck_look"
+            }
           },
           "beforeMove": {
             "kind": "close",
@@ -4471,7 +4524,7 @@
       "exceedCost": 3,
       "isStreetFighter": false,
       "innateText": "Innate — When you Strike, if you Canceled this turn, +1 POW.",
-      "exceedText": "Exceeded — When you Strike, if you Canceled this turn, +2 POW.",
+      "exceedText": "Exceeded — When you Exceed, Strike.\nWhen you Strike, if you Canceled this turn, +2 POW.",
       "blurb": "GGST rushdown with Cancel chains. Gun Flame and other Cancelable Boosts loop into each other.",
       "specials": [
         {
@@ -4488,14 +4541,18 @@
           "arm": 0,
           "grd": 4,
           "text": "Ignore Guard.\nBefore: Advance 2.",
-          "boostText": "[+] Advance or Retreat up to 2.",
+          "boostText": "Advance or Retreat up to 2.",
           "hooks": {
             "ignoreGuard": true
           },
           "boost": {
             "force": 0,
             "continuous": false,
-            "cancelable": true
+            "cancelable": true,
+            "choice": {
+              "kind": "direction",
+              "amount": 2
+            }
           },
           "beforeMove": {
             "kind": "advance",
@@ -4523,7 +4580,10 @@
             "force": 0,
             "continuous": false,
             "cancelable": false,
-            "bonusAction": true
+            "bonusAction": true,
+            "choice": {
+              "kind": "optional_hand_to_gauge"
+            }
           },
           "beforeMove": {
             "kind": "close",
@@ -4735,7 +4795,7 @@
           "spd": 5,
           "arm": 0,
           "grd": 0,
-          "text": "Critical, Hit: Opponent has -2 POW.\nAdvantage.\nAfter: Close 1.",
+          "text": "Critical, Hit: Opponent has -2 POW, Advantage.\nAfter: Close 1.",
           "boostText": "[+] +1 POW, Ignore Armor.",
           "hooks": {},
           "critical": {},
@@ -4912,7 +4972,7 @@
           "arm": 0,
           "grd": 0,
           "text": "Stun Immunity.\nIf you do not have any Continuous Boosts in play,\nyour attack does not hit.",
-          "boostText": "[+] +3 ARM, +1 GRD.\nCleanup: If you weren't stunned,\nspend {1} to sustain.",
+          "boostText": "[+] +3 ARM, +1 GRD.",
           "noHitWithoutContinuousBoost": true,
           "hooks": {
             "stunImmune": true
@@ -4920,7 +4980,10 @@
           "boost": {
             "force": 0,
             "continuous": true,
-            "sustainIfNotStunnedCost": 1
+            "statMods": {
+              "arm": 3,
+              "grd": 1
+            }
           },
           "beforeMove": null
         }
@@ -4992,9 +5055,6 @@
           "boost": {
             "force": 1,
             "continuous": false,
-            "choice": {
-              "kind": "direction"
-            },
             "triggersStrike": true
           },
           "beforeMove": {
@@ -5025,7 +5085,8 @@
             "force": 0,
             "continuous": false,
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 3
             }
           },
           "beforeMove": {
@@ -5094,7 +5155,8 @@
             "force": 1,
             "continuous": false,
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 3
             }
           },
           "beforeMove": {
@@ -6154,7 +6216,10 @@
           "hooks": {},
           "boost": {
             "force": 0,
-            "continuous": false
+            "continuous": false,
+            "choice": {
+              "kind": "card_name"
+            }
           },
           "beforeMove": {
             "kind": "advance",
@@ -6222,6 +6287,8 @@
           "base": 0.15,
           "gauges": 1,
           "draws": 1,
+          "exceededGauges": 3,
+          "exceededDraws": 2,
           "wantsFullHand": true,
           "exceededBonus": 0.25
         }
@@ -6258,7 +6325,16 @@
           "hooks": {},
           "boost": {
             "force": 0,
-            "continuous": true
+            "continuous": true,
+            "conditionalAttackBuff": {
+              "targetKey": "tiger_uppercut",
+              "statMods": {
+                "pow": 2,
+                "spd": 2,
+                "grd": 2
+              },
+              "grantsFreeCritical": true
+            }
           },
           "beforeMove": {
             "kind": "close",
@@ -6282,7 +6358,9 @@
           "text": "Critical, Hit: +1 POW, draw 1.\nHit: Push 1.\nAfter: If you hit, you may return this card to the top of your deck. If you do, add top of discard to Gauge.",
           "boostText": "Retreat 2. If you are at range 3, take another action.",
           "critical": {},
-          "hooks": {},
+          "hooks": {
+            "interactiveAfter": "hadoken_recycle"
+          },
           "boost": {
             "force": 0,
             "continuous": false
@@ -6360,7 +6438,9 @@
           "text": "Before: Close 1.\nCritical, Hit: Push 2.\nAfter: Lose all Armor.",
           "boostText": "If the opponent is at range 1, they must discard 2 cards at random. Then, Strike.",
           "critical": {},
-          "hooks": {},
+          "hooks": {
+            "afterLoseAllArmor": true
+          },
           "boost": {
             "force": 1,
             "continuous": false,
@@ -6777,7 +6857,7 @@
           "arm": 0,
           "grd": 0,
           "text": "Range 2: +2 SPD.\nAfter: Advance 3.",
-          "boostText": "[+] +1 SPD.\nAfter: Advantage.",
+          "boostText": "[+] +1 SPD.\nHit: Advantage.",
           "hooks": {},
           "boost": {
             "cancelable": true,
@@ -6785,8 +6865,7 @@
             "continuous": true,
             "statMods": {
               "spd": 1
-            },
-            "advantageIfOpponentStunnedThisStrike": false
+            }
           },
           "beforeMove": null
         },
@@ -6972,7 +7051,8 @@
               "grd": 1
             },
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 1
             }
           },
           "beforeMove": null
@@ -7049,7 +7129,7 @@
             "force": 0,
             "continuous": false,
             "choice": {
-              "kind": "card_name"
+              "kind": "normal_name"
             },
             "triggersStrike": true
           },
@@ -7057,7 +7137,6 @@
         }
       ],
       "setTimeOption": {
-        "text": "Spend 1 Force for -1 SPD and +2 GRD/ARM",
         "cost": {
           "force": 1
         }
@@ -7097,7 +7176,8 @@
               "pow": 1
             },
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 2
             }
           },
           "beforeMove": {
@@ -7237,9 +7317,9 @@
           "boost": {
             "force": 0,
             "continuous": false,
-            "triggersStrike": true,
             "optionalForceSpend": {
-              "max": 1
+              "max": 1,
+              "triggersStrike": true
             }
           },
           "beforeMove": null
@@ -7276,7 +7356,6 @@
         }
       ],
       "setTimeOption": {
-        "text": "Spend 1 Force for +POW",
         "cost": {
           "force": 1
         },
@@ -7474,7 +7553,6 @@
         }
       ],
       "setTimeOption": {
-        "text": "Spend 2 Force for +0~1 RNG",
         "cost": {
           "force": 2
         }
@@ -7588,7 +7666,8 @@
             "force": 0,
             "continuous": false,
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 2
             }
           },
           "beforeMove": null
@@ -7681,8 +7760,8 @@
       "name": "Baiken",
       "exceedCost": 3,
       "isStreetFighter": false,
-      "innateText": "Innate — [1] Action: Pull 2 without Pulling past yourself. Strike.",
-      "exceedText": "Exceeded — [1] Action: Pull 2. Strike. +1 POW.",
+      "innateText": "Innate — {1} Action: Pull 2 without Pulling past yourself. Strike.",
+      "exceedText": "Exceeded — {1} Action: Pull 2. Strike. +1 POW.",
       "blurb": "Counter-attacking swordmaster. Drags the opponent into range, and thrives on an empty hand.",
       "specials": [
         {
@@ -7730,6 +7809,9 @@
             "continuous": true,
             "statMods": {
               "spd": 1
+            },
+            "choice": {
+              "kind": "optional_hand_to_gauge"
             }
           },
           "beforeMove": null
@@ -7858,6 +7940,9 @@
             "continuous": true,
             "statMods": {
               "arm": 2
+            },
+            "choice": {
+              "kind": "optional_hand_to_gauge"
             }
           },
           "beforeMove": null
@@ -7875,7 +7960,8 @@
           "closes": 2,
           "alwaysStrikes": true,
           "wantsOutOfRange": true,
-          "exceededBonus": 0.1
+          "exceededBonus": 0.1,
+          "exceededPowBonus": 1
         }
       },
       "normalsPool": "gg"
@@ -7933,11 +8019,11 @@
           "arm": 0,
           "grd": 5,
           "text": "Before: Advance or Retreat 2.\nAfter: Advance or Retreat 2.",
-          "boostText": "Now: Draw 2.\nBoth players have \"After: Take 3 non-lethal damage and discard this (the other player loses the effect)\".",
+          "boostText": "[+] Now: Draw 2.\nBoth players have \"After: Take 3 non-lethal damage and discard this (the other player loses the effect)\".",
           "hooks": {},
           "boost": {
             "force": 0,
-            "continuous": false
+            "continuous": true
           },
           "beforeMove": null
         },
@@ -7954,7 +8040,7 @@
           "spd": 4,
           "arm": 0,
           "grd": 0,
-          "text": "If you have a Boost in play, +2 POW and -2 SPD.\nBefore: Close 8.",
+          "text": "If you have a Boost in play, -2 SPD and \"Hit: +2 POW.\"\nBefore: Close 8.",
           "boostText": "[+] Now: Push 1. Retreat 1. Draw 1.\nHit: Add this to your Gauge.",
           "hooks": {},
           "boost": {
@@ -8075,7 +8161,8 @@
             "force": 0,
             "continuous": false,
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 2
             }
           },
           "beforeMove": null
@@ -8098,7 +8185,7 @@
       "isStreetFighter": false,
       "optionalExceedLifeThreshold": 10,
       "innateText": "Innate — Action: Strike with \"Hit: Draw 1.\"",
-      "exceedText": "Exceeded — When you Exceed, you may add a card from your hand to your Gauge.\n[1] Action: Strike with +1 POW and \"Hit: Draw 2.\"",
+      "exceedText": "Exceeded — When you Exceed, you may add a card from your hand to your Gauge.\n{1} Action: Strike with +1 POW and \"Hit: Draw 2.\"",
       "blurb": "Wind-spirit rushdown. Her action is a free Strike that always pays out on a hit.",
       "specials": [
         {
@@ -8122,7 +8209,8 @@
             "force": 0,
             "continuous": false,
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 1
             }
           },
           "beforeMove": null
@@ -8174,6 +8262,9 @@
             "statMods": {
               "pow": 1,
               "arm": 1
+            },
+            "choice": {
+              "kind": "optional_hand_to_gauge"
             }
           },
           "beforeMove": {
@@ -8303,7 +8394,10 @@
           "base": 0.15,
           "alwaysStrikes": true,
           "wantsInRange": true,
-          "exceededBonus": 0.15
+          "exceededBonus": 0.15,
+          "hitDraws": 1,
+          "exceededHitDraws": 2,
+          "exceededPowBonus": 1
         }
       },
       "normalsPool": "gg"
@@ -8315,8 +8409,8 @@
       "isStreetFighter": false,
       "wildSwingDeckPurge": true,
       "optionalExceedLifeThreshold": 10,
-      "innateText": "Innate — [1] Action: Advance 2. Strike.",
-      "exceedText": "Exceeded — [1] Action: Advance 2. Strike with +1 POW.",
+      "innateText": "Innate — {1} Action: Advance 2. Strike.",
+      "exceedText": "Exceeded — {1} Action: Advance 2. Strike with +1 POW.",
       "blurb": "Guitar-wielding momentum striker. Closes two spaces and swings in one action.",
       "specials": [
         {
@@ -8366,7 +8460,8 @@
             "force": 0,
             "continuous": false,
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 2
             }
           },
           "beforeMove": null
@@ -8498,7 +8593,9 @@
           "grd": 0,
           "text": "After: Lose all Armor.",
           "boostText": "[+] +1 POW, +1 SPD.\nHit: You may spend [2]. If you do, sustain this.",
-          "hooks": {},
+          "hooks": {
+            "afterLoseAllArmor": true
+          },
           "boost": {
             "cancelable": true,
             "force": 0,
@@ -8507,7 +8604,7 @@
               "pow": 1,
               "spd": 1
             },
-            "sustainIfNotStunnedCost": 2
+            "sustainOnHitGaugeCost": 2
           },
           "beforeMove": null
         }
@@ -8523,7 +8620,8 @@
           "closes": 2,
           "alwaysStrikes": true,
           "wantsOutOfRange": true,
-          "exceededBonus": 0.1
+          "exceededBonus": 0.1,
+          "exceededPowBonus": 1
         }
       },
       "normalsPool": "gg"
@@ -8560,7 +8658,8 @@
               "pow": 1,
               "arm": 2
             },
-            "expireToGaugeAtStartOfNextTurn": true
+            "expireToGaugeAtStartOfNextTurn": true,
+            "afterLoseAllArmor": true
           },
           "beforeMove": null
         },
@@ -8735,7 +8834,7 @@
         {
           "key": "hc_deus_ex_machina",
           "name": "Deus Ex Machina",
-          "type": "special",
+          "type": "unique",
           "owner": "happychaos",
           "copies": 0,
           "neverLeavesPlay": true,
@@ -8863,9 +8962,9 @@
             "continuous": true,
             "toGaugeIfHitThisStrike": true,
             "optionalForceSpend": {
-              "max": 1
-            },
-            "triggersStrike": true
+              "max": 1,
+              "triggersStrike": true
+            }
           },
           "beforeMove": null
         },
@@ -8957,7 +9056,10 @@
           "boost": {
             "force": 0,
             "continuous": true,
-            "triggersStrike": true
+            "optionalForceSpend": {
+              "max": 1,
+              "triggersStrike": true
+            }
           },
           "beforeMove": null
         },
@@ -8984,7 +9086,8 @@
               "spd": 1
             },
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 2
             }
           },
           "beforeMove": null
@@ -9011,7 +9114,8 @@
             "force": 0,
             "continuous": false,
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 1
             }
           },
           "beforeMove": null
@@ -9227,9 +9331,10 @@
               "spd": 1
             },
             "optionalForceSpend": {
-              "max": 2
-            },
-            "triggersStrike": true
+              "max": 2,
+              "min": 2,
+              "triggersStrike": true
+            }
           },
           "beforeMove": {
             "kind": "close",
@@ -9284,7 +9389,8 @@
           "hooks": {
             "interactiveHit": "grasp_move",
             "moveMin": 1,
-            "moveMax": 1
+            "moveMax": 1,
+            "afterLoseAllArmor": true
           },
           "boost": {
             "force": 0,
@@ -9404,7 +9510,8 @@
             "force": 0,
             "continuous": false,
             "choice": {
-              "kind": "direction"
+              "kind": "direction",
+              "amount": 1
             }
           },
           "beforeMove": null
@@ -9415,6 +9522,8 @@
           "type": "ultra",
           "owner": "goldlewis",
           "gaugeCost": 2,
+          "exBonusPow": 4,
+          "exExtraGaugeCost": 2,
           "range": [
             1,
             2
@@ -9423,7 +9532,7 @@
           "spd": 7,
           "arm": 0,
           "grd": 0,
-          "text": "EX: +4 POW and this attack costs [2] more.",
+          "text": "When validating this, if it is EX, it gains +4 POW and costs [2] more.",
           "boostText": "[+] +1 POW, +1 ARM.\nNow: You may return a Special from your discard pile to your hand.",
           "hooks": {},
           "boost": {

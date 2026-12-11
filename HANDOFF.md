@@ -122,7 +122,7 @@ comments, never in the string shown to the player.
 ```
 game/cards.js       — card data + effect hooks (NORMALS + GG_NORMALS pools, all characters' cards, CHARACTERS)
 game/engine.js      — rules engine: Player/state, movement, strike resolution (generator-based)
-game/ai.js          — AI: Monte Carlo strike selection, three-turn planner, non-strike action heuristic
+game/ai.js          — AI & Strategic Coach: Monte Carlo strike selection, three-turn planner, strategy-guide heuristics, fair In-Game Coach advisor
 game/preview.js     — fog-of-war-safe Information Set Strike Preview simulation
 game/playback.js    — snapshot-driven Strike trigger timeline playback
 game/portraits.js   — generated Fighter Portraits (`FIGHTER_PHOTOS`, `FIGHTER_HEADSHOTS`, `FIGHTER_POPOUTS`)
@@ -137,6 +137,8 @@ scripts/build-game.mjs         — deterministic Node bundler: validates JS synt
 exceed_poc.html                — GENERATED deliverable built from game/*. Regenerate via `npm run build:game`, never hand-edit.
 server.ts                      — Express/Vite server; auto-rebuilds exceed_poc.html on start if game/* is newer
 tests/exceed.test.ts           — Automated unit & headless simulation test suite (`npm test`)
+tests/ai-part1.test.ts         — Strategy-Guide CPU AI (Part 1) fair-play, profiling, EX & sequencing tests (`npm test`)
+tests/coach-part2.test.ts      — Fair In-Game Strategic Coach (Part 2) tactical read & UI tests (`npm test`)
 tests/portraits.test.ts        — Portrait QA Gate & SHA-256 manifest lock enforcement (`npm test`)
 ```
 
@@ -242,10 +244,7 @@ core identity. The recurring ones, worth knowing before adding more cards:
 - **Scaling Gauge spends** ("Spend up to [N]. For each spent, +1POW") — the
   optional-spend yields are Force-based or fixed-amount Gauge; nothing scales a
   Gauge payment. Chipp's Zansei Rouga, Hakumen's Guren, Iron Tager's Ultras.
-- **Mid-Strike Armor changes** ("After: Lose all Armor") — `liveStats` computes
-  Armor once, up front, on purpose (see `selfArmorZero`'s comment for the
-  ordering bug that proved a hook is the wrong place). I-No's Ultimate
-  Fortissimo, Jack-O's Chain of Chiron, Goldlewis's Slam.
+- **Mid-Strike Armor changes** ("After: Lose all Armor") — **IMPLEMENTED 2026-12-09** via `afterLoseAllArmor: true` (on Sagat's *Tiger Uppercut*, I-No's *Ultimate Fortissimo*, Jack-O's *Chain of Chiron* boost, and Goldlewis's *B.T. - Slam*): `resolveStrikeSteps` drops `attStats.arm = 0` at the end of that card's `After:` step, and `evalMatchupDetail`'s 2-phase kinematic simulation strips Armor only when that card activates first (preserving Armor when hit by a faster attack).
 - **Boosts that affect both players' Before/After steps** (Faust's item boosts)
   — the only cross-player boost field is `opponentPowMod`.
 - **"You may spend {N}. If you do, Strike."** — `triggersStrike` is
@@ -964,6 +963,7 @@ fields:
     only** (`chooseStrikeSelection`'s `myGaugeCount`) — never approximate the
     opponent's affordability from their public Gauge count as a substitute
     for filtering the wrong side's candidates.
+14. **All 41 fighters, 16 Normals, and core rules have been audited against multiple reliable external sources (`docs/cards-and-rules-external-audit.md`) — ALWAYS get explicit user vetting before making any further card or rule revisions.** Never blindly trust any single strategy guide, Wiki page, community spreadsheet (`EXdata`), or `game/cards.js`'s own `text`/`boostText` strings — all external sources (Fandom Wiki, `EXdata`, and local strategy summaries) were shown during audit to contain real transcription or errata errors. Always cross-verify every stat, boost name, cost, timing trigger, and rule clause across **at least two independent authoritative sources** (e.g., *D/Tirankin's Exceed FAQ & Errata*, `EXdata`, official `r/eXceed` previews/card scans, and the [Exceed Fighting System Wiki](https://exceed-fighting-system.fandom.com)), flag conflicts explicitly, and obtain user sign-off before editing `game/cards.js`, `game/engine.js`, `game/ui.js`, or `HOW_TO_PLAY.md`.
 
 ## 9. Pitfalls (read before debugging anything weird)
 

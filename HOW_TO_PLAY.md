@@ -36,7 +36,7 @@ On your turn, choose **one** action:
 | --- | --- | --- | --- |
 | **Strike** | `S` | 1 Card (or Blind Wild Swing) | Set a card face-down as your attack. Opponent picks a defense, then both reveal simultaneously. |
 | **Boost** | `B` | `0–2 Force` | Play a card face-up for its bottom Boost effect instead of attacking. Draw 1 at end of turn. |
-| **Move** | `M` | `1 Force / space` | Discard cards from Hand or Gauge to Advance, Retreat, or pass through your opponent. |
+| **Move** | `M` | `1 Force / space (+1 extra Force to pass opponent)` | Discard cards from Hand or Gauge to Advance, Retreat, or pass through your opponent. |
 | **Change Cards** | — | Any `Force` | Spend cards from Hand or Gauge, draw cards equal to Force spent, plus end-of-turn draw. |
 | **Prepare** | — | Free | Draw 1 card (plus end-of-turn draw) to refill your hand and build Force. |
 | **Exceed** | `E` | `2–4 Gauge` | Once per game, spend Gauge to permanently flip your fighter into their stronger Exceeded mode. |

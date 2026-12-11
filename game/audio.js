@@ -167,7 +167,61 @@ const AudioManager = (() => {
         tone(120, 0.35, 'sawtooth', 0.28, 38);
       }
     },
-    strikeHit(dmg) {
+    hadokenLaunch(cardKey, boosted = false) {
+      const norm = String(cardKey || '').replace(/^gg_/, '');
+      if (norm === 'metsu_hadoken') {
+        if (!playOverride('metsuHadoken')) {
+          // Deep resonant charge hum -> thunderous plasma wave roar -> electric Denjin crackle
+          tone(92, 0.24, 'sawtooth', 0.22, 165, 0);
+          tone(184, 0.22, 'triangle', 0.16, 360, 0.04);
+          noiseBurst(0.18, 0.22, 2600, 0.08);
+          noiseBurst(0.42, 0.36, 920, 0.22);
+          tone(140, 0.48, 'sawtooth', 0.30, 44, 0.22);
+          tone(680, 0.28, 'sine', 0.16, 220, 0.24);
+          noiseBurst(0.24, 0.26, 3400, 0.30);
+          duckBgm(0.55);
+        }
+        return true;
+      }
+      if (norm === 'hadoken_ken') {
+        if (!playOverride('kenHadoken')) {
+          // Explosive fire ignition snap + crackling fiery roar
+          noiseBurst(0.14, 0.28, 1500, 0.06);
+          noiseBurst(0.26, 0.24, 720, 0.11);
+          tone(210, 0.22, 'sawtooth', 0.22, 72, 0.08);
+          tone(380, 0.16, 'triangle', boosted ? 0.18 : 0.12, 160, 0.10);
+        }
+        return true;
+      }
+      if (norm === 'hadoken_ryu') {
+        if (!playOverride('ryuHadoken')) {
+          // Focused harmonic Ansatsuken ki surge + laminar wind whoosh (+ Denjin zap if boosted)
+          tone(240, 0.20, 'sine', 0.20, 520, 0.05);
+          tone(480, 0.24, 'triangle', 0.16, 220, 0.10);
+          noiseBurst(0.22, 0.20, 1850, 0.10);
+          if (boosted) {
+            noiseBurst(0.16, 0.22, 3600, 0.14);
+            tone(1180, 0.12, 'square', 0.09, 640, 0.14);
+          }
+        }
+        return true;
+      }
+      return false;
+    },
+    strikeHit(dmg, payload = null) {
+      const ck = payload && payload.cardKey ? String(payload.cardKey).replace(/^gg_/, '') : '';
+      const isHadoken = ck === 'hadoken_ryu' || ck === 'hadoken_ken' || ck === 'metsu_hadoken';
+      if (isHadoken) {
+        cues.hadokenLaunch(ck, !!(payload && (payload.criticalPaid || payload.isEX)));
+        const impactDelay = ck === 'metsu_hadoken' ? 0.62 : 0.38;
+        if (dmg > 0) {
+          noiseBurst(ck === 'metsu_hadoken' ? 0.30 : 0.18, ck === 'metsu_hadoken' ? 0.38 : 0.28, ck === 'hadoken_ken' ? 800 : 1050, impactDelay);
+          tone(ck === 'metsu_hadoken' ? 88 : 135, ck === 'metsu_hadoken' ? 0.42 : 0.20, 'sine', ck === 'metsu_hadoken' ? 0.36 : 0.24, 34, impactDelay);
+        } else {
+          setTimeout(() => cues.guardHeld(), Math.round(impactDelay * 1000));
+        }
+        return;
+      }
       if (dmg <= 0) { cues.guardHeld(); return; }
       if (!playOverride('strikeHit')) {
         if (dmg <= 3) {
@@ -201,7 +255,7 @@ const AudioManager = (() => {
     EventBus.on('OnStrikeReveal', () => cues.strikeReveal());
     EventBus.on('OnSpeedResolved', (p) => cues.speedResolved(!!(p && p.tie)));
     EventBus.on('OnGuardBreak', () => cues.guardBreak());
-    EventBus.on('OnStrikeHit', (p) => cues.strikeHit(p ? p.damage : 1));
+    EventBus.on('OnStrikeHit', (p) => cues.strikeHit(p ? p.damage : 1, p));
     EventBus.on('OnLethalDetected', () => cues.koFinish());
   }
 

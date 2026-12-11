@@ -716,8 +716,8 @@ test('Universal procedural_exceed_only VFX policy and Multi-Frame Paradigm 2 Ryu
   ]);
 
   // Multi-frame registry for Ryu and Ken
-  assert.deepEqual(Array.from(res.ryuFrames), ['idle', 'sweep_windup', 'sweep_active', 'cross_windup', 'cross_strike', 'cross_retreat']);
-  assert.deepEqual(Array.from(res.kenFrames), ['idle', 'sweep_windup', 'sweep_active', 'sweep_flare', 'cross_windup', 'cross_strike', 'cross_retreat']);
+  assert.deepEqual(Array.from(res.ryuFrames), ['idle', 'sweep_windup', 'sweep_active', 'cross_windup', 'cross_strike', 'cross_retreat', 'hadoken_windup', 'hadoken_cast', 'metsu_charge']);
+  assert.deepEqual(Array.from(res.kenFrames), ['idle', 'sweep_windup', 'sweep_active', 'sweep_flare', 'cross_windup', 'cross_strike', 'cross_retreat', 'hadoken_windup', 'hadoken_cast']);
   assert.equal(res.ryuSweepActiveSpec.src, '/assets/aistudio/ryu_sweep.jpg');
   assert.ok(res.ryuSweepActiveSpec.uvSockets.leadFoot.normX > 0.80, 'Ryu sweep_active leadFoot UV tracks extended sweeping foot');
   assert.equal(res.kenCrossStrikeSpec.src, '/assets/aistudio/ken_cross.jpg');
@@ -995,6 +995,105 @@ test('Ryu & Ken Sweep 3-space low-slide kinematics reach ankle contact across 47
   // Non-Ryu/Ken standees stay under the standard 210px reach bridge cap
   assert.ok(res.cammyPeakR3 < 260, 'Other standees keep legacy dynamic lunge cap');
 });
+
+test('Ryu & Ken Hadoken and Metsu Hadoken use lore-differentiated poses, palm sockets, VFX, and Critical/Exceeded upgrades', () => {
+  const ctx = loadGameSandbox();
+  const res = vm.runInContext(`(() => {
+    const ryuWindupSpec = getStandeeFrameSpec('ryu', 'hadoken_windup');
+    const ryuCastSpec = getStandeeFrameSpec('ryu', 'hadoken_cast');
+    const ryuMetsuSpec = getStandeeFrameSpec('ryu', 'metsu_charge');
+    const kenWindupSpec = getStandeeFrameSpec('ken', 'hadoken_windup');
+    const kenCastSpec = getStandeeFrameSpec('ken', 'hadoken_cast');
+
+    const ryuReveal = resolveStandeeChoreography('ryu', 'hadoken_ryu', 'reveal', { exceeded: false });
+    const kenReveal = resolveStandeeChoreography('ken', 'hadoken_ken', 'reveal', { exceeded: false });
+    const metsuReveal = resolveStandeeChoreography('ryu', 'metsu_hadoken', 'reveal', { exceeded: false });
+
+    const ryuHitNorm = resolveStandeeChoreography('ryu', 'hadoken_ryu', 'hit_attack', { rangeSpaces: 4, damageDealt: 4, exceeded: false, criticalPaid: false });
+    const ryuHitCrit = resolveStandeeChoreography('ryu', 'hadoken_ryu', 'hit_attack', { rangeSpaces: 4, damageDealt: 4, exceeded: false, criticalPaid: true });
+    const kenHitNorm = resolveStandeeChoreography('ken', 'hadoken_ken', 'hit_attack', { rangeSpaces: 4, damageDealt: 4, exceeded: false, criticalPaid: false });
+    const kenHitCrit = resolveStandeeChoreography('ken', 'hadoken_ken', 'hit_attack', { rangeSpaces: 4, damageDealt: 6, exceeded: false, criticalPaid: true });
+    const metsuHit = resolveStandeeChoreography('ryu', 'metsu_hadoken', 'hit_attack', { rangeSpaces: 4, damageDealt: 7, exceeded: false });
+
+    const ryuWhiff = resolveStandeeChoreography('ryu', 'hadoken_ryu', 'range', { hitLanded: false, rangeSpaces: 2 });
+    const kenWhiff = resolveStandeeChoreography('ken', 'hadoken_ken', 'range', { hitLanded: false, rangeSpaces: 2 });
+    const metsuWhiff = resolveStandeeChoreography('ryu', 'metsu_hadoken', 'range', { hitLanded: false, rangeSpaces: 2 });
+
+    const metsuSeq = [0.04, 0.18, 0.35, 0.92].map(u => StandeeRigMath.resolveActiveFrameKey(metsuHit, u));
+    const kenSeq = [0.04, 0.25, 0.90].map(u => StandeeRigMath.resolveActiveFrameKey(kenHitNorm, u));
+    const ryuSeq = [0.04, 0.25, 0.90].map(u => StandeeRigMath.resolveActiveFrameKey(ryuHitNorm, u));
+
+    const ryuPalette = HitParticleEngine.classifyHitTier({ kind: 'hit', cardKey: 'hadoken_ryu', cardName: 'Hadoken', damage: 4 });
+    const kenPalette = HitParticleEngine.classifyHitTier({ kind: 'hit', cardKey: 'hadoken_ken', cardName: 'Hadoken', damage: 4 });
+    const metsuPalette = HitParticleEngine.classifyHitTier({ kind: 'hit', cardKey: 'metsu_hadoken', cardName: 'Metsu Hadoken', cardType: 'ultra', damage: 7 });
+
+    return {
+      ryuWindupSpec, ryuCastSpec, ryuMetsuSpec, kenWindupSpec, kenCastSpec,
+      ryuReveal, kenReveal, metsuReveal,
+      ryuHitNorm, ryuHitCrit, kenHitNorm, kenHitCrit, metsuHit,
+      ryuWhiff, kenWhiff, metsuWhiff,
+      metsuSeq, kenSeq, ryuSeq,
+      ryuPalette, kenPalette, metsuPalette,
+    };
+  })()`, ctx);
+
+  // Dedicated art assets & calibrated palm sockets (Ken hip coil normX < 0.35 vs cast > 0.80)
+  assert.equal(res.ryuWindupSpec.src, '/assets/aistudio/ryu_hadoken_windup.jpg');
+  assert.equal(res.ryuCastSpec.src, '/assets/aistudio/ryu_hadoken_cast.jpg');
+  assert.equal(res.ryuMetsuSpec.src, '/assets/aistudio/ryu_metsu_charge.jpg');
+  assert.equal(res.kenWindupSpec.src, '/assets/aistudio/ken_hadoken_windup.jpg');
+  assert.equal(res.kenCastSpec.src, '/assets/aistudio/ken_hadoken_cast.jpg');
+  assert.ok(res.kenWindupSpec.uvSockets.leadHand.normX < 0.38, 'Ken hip-coiled windup anchors flame orb back at his hip');
+  assert.ok(res.kenCastSpec.uvSockets.leadHand.normX > 0.80, 'Ken cast snaps both palms forward');
+  assert.ok(res.ryuCastSpec.uvSockets.leadHand.normX > 0.80, 'Ryu cast thrusts both palms forward');
+
+  // Reveal charge poses & distinct lore VFX
+  assert.equal(res.ryuReveal.frameKey, 'hadoken_windup');
+  assert.equal(res.ryuReveal.vfx.type, 'ryu_hadoken_charge');
+  assert.equal(res.kenReveal.frameKey, 'hadoken_windup');
+  assert.equal(res.kenReveal.vfx.type, 'ken_hadoken_charge');
+  assert.equal(res.metsuReveal.frameKey, 'metsu_charge');
+  assert.equal(res.metsuReveal.vfx.type, 'ryu_metsu_charge');
+
+  // Frame sequences progress cleanly from windup/charge -> cast -> idle
+  assert.deepEqual(Array.from(res.ryuSeq), ['hadoken_windup', 'hadoken_cast', 'idle']);
+  assert.deepEqual(Array.from(res.kenSeq), ['hadoken_windup', 'hadoken_cast', 'idle']);
+  assert.deepEqual(Array.from(res.metsuSeq), ['metsu_charge', 'hadoken_windup', 'hadoken_cast', 'idle']);
+
+  // Lore differentiation: styles, Denjin on Ryu Critical (+2 Speed -> faster travel), Blaze on Ken Critical (+2 Power -> bigger inferno), Metsu beam
+  assert.equal(res.ryuHitNorm.projectile.style, 'cyan_hadoken');
+  assert.equal(res.ryuHitNorm.projectile.denjinCharged, false);
+  assert.equal(res.ryuHitCrit.projectile.denjinCharged, true);
+  assert.ok(res.ryuHitCrit.projectile.travelDuration < res.ryuHitNorm.projectile.travelDuration, 'Ryu Critical Hadoken (+2 Speed) travels faster with Denjin charge');
+
+  assert.equal(res.kenHitNorm.projectile.style, 'fire_hadoken');
+  assert.equal(res.kenHitNorm.projectile.blazeCharged, false);
+  assert.equal(res.kenHitCrit.projectile.blazeCharged, true);
+  assert.ok(res.kenHitCrit.projectile.radius > res.kenHitNorm.projectile.radius, 'Ken Critical Hadoken (+2 Power) flares larger into Inferno Hadoken');
+
+  assert.equal(res.metsuHit.projectile.style, 'metsu_denjin');
+  assert.ok(res.metsuHit.projectile.beamWidth >= 48, 'Metsu Hadoken fires a thick sustained plasma beam');
+  assert.ok(res.metsuHit.projectile.radius > res.ryuHitNorm.projectile.radius + 10, 'Metsu Hadoken mega-wave dwarfs standard Hadoken');
+  assert.equal(res.metsuHit.vfx.type, 'ryu_metsu_muzzle');
+  assert.equal(res.ryuHitNorm.vfx.type, 'ryu_hadoken_muzzle');
+  assert.equal(res.kenHitNorm.vfx.type, 'ken_hadoken_muzzle');
+
+  // Whiff sequences preserve dedicated poses & whiff flag
+  assert.equal(res.ryuWhiff.frameKey, 'hadoken_cast');
+  assert.equal(res.ryuWhiff.projectile.whiff, true);
+  assert.equal(res.kenWhiff.frameKey, 'hadoken_cast');
+  assert.equal(res.kenWhiff.projectile.whiff, true);
+  assert.equal(res.metsuWhiff.frameKey, 'hadoken_cast');
+  assert.equal(res.metsuWhiff.projectile.whiff, true);
+
+  // HitParticleEngine lore palettes & Metsu headline
+  assert.equal(res.ryuPalette.palette.primary, '#38bdf8');
+  assert.equal(res.kenPalette.palette.primary, '#ff5a1f');
+  assert.equal(res.metsuPalette.palette.primary, '#6366f1');
+  assert.equal(res.metsuPalette.headline, 'METSU HADOKEN!!');
+  assert.equal(res.metsuPalette.isProjectile, true);
+});
+
 
 
 

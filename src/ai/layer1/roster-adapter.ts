@@ -13,7 +13,7 @@ import { CardDescriptor, CardPool, CardType, parseBeforeMoveSpec } from './types
 export interface RawExceedCardDef {
   readonly key: string;
   readonly name: string;
-  readonly type: 'normal' | 'special' | 'ultra';
+  readonly type: 'normal' | 'special' | 'ultra' | 'unique';
   readonly range: readonly [number, number] | null;
   readonly pow?: number;
   readonly spd?: number;
@@ -90,6 +90,7 @@ export interface EnginePublicSnapshot {
   } | null;
   readonly knownDeckTop?: readonly string[];
   readonly knownDeckBottom?: readonly string[];
+  readonly excludedHandKeys?: readonly string[];
 }
 
 function toCardDescriptorWithoutIndex(
@@ -267,6 +268,16 @@ export function createBeliefStateFromPublicSnapshot(
   ) {
     state.observeFullHandReveal(rev.keys);
   } else {
+    if (Array.isArray(snapshot.excludedHandKeys) && snapshot.excludedHandKeys.length > 0) {
+      for (const k of snapshot.excludedHandKeys) {
+        if (!pool.hasKey(k)) continue;
+        const idx = pool.indexOf(k);
+        if (state.knownHand[idx] === 0) {
+          state.excludedFromHand[idx] = 1;
+          state.logWeights[idx] = 0;
+        }
+      }
+    }
     state.assertInvariants();
   }
 

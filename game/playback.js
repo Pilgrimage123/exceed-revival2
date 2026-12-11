@@ -166,6 +166,7 @@ const StrikePlaybackController = (() => {
           EventBus.emit('OnStrikeReveal', { strikeInfo: activeStrikeInfo });
           EventBus.emit('OnSpeedResolved', { playerId: step.speedWinner, winnerId: step.speedWinner, tie: !!step.speedTie });
         } else if (step.phase === 'hit') {
+          const actorSide = activeStrikeInfo && activeStrikeInfo.sides && step.actor ? activeStrikeInfo.sides[step.actor] : null;
           EventBus.emit('OnStrikeHit', {
             playerId: step.actor,
             actor: step.actor,
@@ -176,6 +177,7 @@ const StrikePlaybackController = (() => {
             effectiveGuard: step.effectiveGuard || 0,
             guardBroken: !!step.guardBroken,
             confirmedLethal: !!step.confirmedLethal,
+            cardKey: step.cardKey || (actorSide && actorSide.cardKey) || '',
             cardName: step.cardName || '',
             cardType: step.cardType || 'normal',
             isEX: !!step.isEX,
@@ -205,12 +207,29 @@ const StrikePlaybackController = (() => {
           const prevStep = activeStepIdx >= 2 ? tl[activeStepIdx - 2] : null;
           const moved = prevStep && (prevStep.p1Pos !== step.p1Pos || prevStep.p2Pos !== step.p2Pos);
           const stepDist = (step.p1Pos != null && step.p2Pos != null) ? Math.abs(step.p1Pos - step.p2Pos) : 1;
-          if (step.phase === 'reveal') delay = 420;
-          else if (step.phase === 'before') delay = moved ? 480 : 140;
-          else if (step.phase === 'after') delay = moved ? 740 : 180;
-          else if (step.phase === 'range') delay = step.hitLanded === false ? 720 : 120;
-          else if (step.phase === 'hit') delay = (step.damageDealt || 0) >= 5 ? (stepDist >= 3 ? 960 : 840) : 660;
-          else if (step.phase === 'stunned') delay = 480;
+          const actorSide = activeStrikeInfo && activeStrikeInfo.sides && step.actor ? activeStrikeInfo.sides[step.actor] : null;
+          const stepCardKey = String(step.cardKey || (actorSide && actorSide.cardKey) || '').replace(/^gg_/, '');
+          const p1CardKey = String((activeStrikeInfo && activeStrikeInfo.sides && activeStrikeInfo.sides.p1 && activeStrikeInfo.sides.p1.cardKey) || '').replace(/^gg_/, '');
+          const p2CardKey = String((activeStrikeInfo && activeStrikeInfo.sides && activeStrikeInfo.sides.p2 && activeStrikeInfo.sides.p2.cardKey) || '').replace(/^gg_/, '');
+          const isMetsuStep = stepCardKey === 'metsu_hadoken';
+          const isHadokenStep = stepCardKey === 'hadoken_ryu' || stepCardKey === 'hadoken_ken';
+          if (step.phase === 'reveal') {
+            delay = (p1CardKey === 'metsu_hadoken' || p2CardKey === 'metsu_hadoken') ? 580 : 440;
+          } else if (step.phase === 'before') {
+            delay = moved ? 480 : 140;
+          } else if (step.phase === 'after') {
+            delay = moved ? 740 : 180;
+          } else if (step.phase === 'range') {
+            delay = step.hitLanded === false
+              ? ((isMetsuStep || isHadokenStep) ? 840 : 720)
+              : 120;
+          } else if (step.phase === 'hit') {
+            if (isMetsuStep) delay = 1360;
+            else if (isHadokenStep) delay = 980;
+            else delay = (step.damageDealt || 0) >= 5 ? (stepDist >= 3 ? 960 : 840) : 660;
+          } else if (step.phase === 'stunned') {
+            delay = 480;
+          }
         }
         timer = setTimeout(advance, delay);
       } else {
@@ -330,6 +349,27 @@ const HitParticleEngine = (() => {
       accent: '#ff6f8f',
       glow: 'rgba(171, 143, 242, 0.92)',
     },
+    ryu_hadoken: {
+      core: '#ffffff',
+      primary: '#38bdf8',
+      secondary: '#0ea5e9',
+      accent: '#e0f2fe',
+      glow: 'rgba(56, 189, 248, 0.92)',
+    },
+    ken_hadoken: {
+      core: '#fffbeb',
+      primary: '#ff5a1f',
+      secondary: '#dc2626',
+      accent: '#fde047',
+      glow: 'rgba(255, 90, 31, 0.94)',
+    },
+    metsu_hadoken: {
+      core: '#ffffff',
+      primary: '#6366f1',
+      secondary: '#38bdf8',
+      accent: '#e0e7ff',
+      glow: 'rgba(99, 102, 241, 0.96)',
+    },
   };
 
   let canvas = null;
@@ -434,10 +474,18 @@ const HitParticleEngine = (() => {
       };
     }
 
+    const normCardKey = String(opts.cardKey || '').replace(/^gg_/, '');
+    const lorePalette = normCardKey === 'metsu_hadoken'
+      ? PALETTES.metsu_hadoken
+      : (normCardKey === 'hadoken_ken'
+        ? PALETTES.ken_hadoken
+        : (normCardKey === 'hadoken_ryu' ? PALETTES.ryu_hadoken : null));
+    const isProjectileHit = !!lorePalette;
+
     if (confirmedLethal || cardType === 'ultra' || dmg >= 7) {
       const headline = confirmedLethal
         ? 'DESTRUCTIVE FINISH!!'
-        : (cardType === 'ultra' ? 'ULTRA FINISH!!' : 'MAXIMUM IMPACT!!');
+        : (normCardKey === 'metsu_hadoken' ? 'METSU HADOKEN!!' : (cardType === 'ultra' ? 'ULTRA FINISH!!' : 'MAXIMUM IMPACT!!'));
       const subParts = [];
       if (cardName) subParts.push(cardName.toUpperCase());
       if (criticalPaid) subParts.push('CRITICAL');
@@ -445,7 +493,8 @@ const HitParticleEngine = (() => {
       if (guardBroken) subParts.push('GUARD BREAK');
       return {
         tier: 'ultra',
-        palette: PALETTES.ultra,
+        palette: lorePalette || PALETTES.ultra,
+        isProjectile: isProjectileHit,
         headline,
         subline: subParts.join(' · ') || 'SUPERNOVA SLASH',
         dmgLabel: `-${dmg}!!`,
@@ -463,9 +512,9 @@ const HitParticleEngine = (() => {
     }
 
     if (dmg >= 5 || isEX || criticalPaid || guardBroken) {
-      const palette = (criticalPaid && !isEX)
+      const palette = lorePalette || ((criticalPaid && !isEX)
         ? PALETTES.critical
-        : (isEX ? PALETTES.ex : PALETTES.heavy);
+        : (isEX ? PALETTES.ex : PALETTES.heavy));
       const headline = guardBroken
         ? 'GUARD BREAK!!'
         : (criticalPaid && isEX
@@ -477,6 +526,7 @@ const HitParticleEngine = (() => {
       return {
         tier: 'heavy',
         palette,
+        isProjectile: isProjectileHit,
         headline,
         subline: subParts.join(' · ') || 'HIGH-VOLTAGE IMPACT',
         dmgLabel: `-${dmg}!`,
@@ -500,7 +550,8 @@ const HitParticleEngine = (() => {
     if (dmg >= 3) {
       return {
         tier: 'medium',
-        palette: PALETTES.medium,
+        palette: lorePalette || PALETTES.medium,
+        isProjectile: isProjectileHit,
         headline: effArm > 0 ? 'ARMOR CRUSH!' : (attackerExceeded && cardType === 'normal' ? 'EXCEED STRIKE!' : 'SOLID HIT!'),
         subline: (cardName ? cardName.toUpperCase() : 'CLEAN CONNECT') + excTag,
         dmgLabel: `-${dmg}`,
@@ -751,9 +802,10 @@ const HitParticleEngine = (() => {
       });
     }
 
-    // Attack-vector kinetic beam connecting attacker to defender on Heavy / Ultra hits
+    // Attack-vector kinetic beam connecting attacker to defender on Heavy / Ultra melee hits
+    // (skip on projectiles since StandeeStage renders the dedicated Hadoken / Metsu Hadoken wave)
     const distBetween = Math.hypot(x - attX, y - attY);
-    if ((spec.tier === 'heavy' || spec.tier === 'ultra') && distBetween > 45 && distBetween < 950) {
+    if (!spec.isProjectile && (spec.tier === 'heavy' || spec.tier === 'ultra') && distBetween > 45 && distBetween < 950) {
       slashes.push({
         x: (x + attX) / 2,
         y: (y + attY) / 2,
@@ -1550,6 +1602,7 @@ const HitParticleEngine = (() => {
     }
     if (info && info.sides && attackerId && info.sides[attackerId]) {
       const side = info.sides[attackerId];
+      if (!out.cardKey && side.cardKey) out.cardKey = side.cardKey;
       if (!out.cardName && side.cardName) out.cardName = side.cardName;
       if (out.isEX == null) out.isEX = !!side.isEX;
       if (out.criticalPaid == null) out.criticalPaid = !!side.criticalPaid;
@@ -1742,7 +1795,7 @@ const HitParticleEngine = (() => {
     EventBus.on('OnStrikeHit', (payload) => {
       if (!payload) return;
       const attId = payload.playerId || payload.actor;
-      triggerHit({
+      const hitOpts = {
         kind: 'hit',
         actor: attId,
         attackerId: attId,
@@ -1753,11 +1806,21 @@ const HitParticleEngine = (() => {
         effectiveGuard: payload.effectiveGuard,
         guardBroken: payload.guardBroken,
         confirmedLethal: payload.confirmedLethal,
+        cardKey: payload.cardKey,
         cardName: payload.cardName,
         cardType: payload.cardType,
         isEX: payload.isEX,
         criticalPaid: payload.criticalPaid,
-      });
+      };
+      const normKey = String(payload.cardKey || '').replace(/^gg_/, '');
+      const isHadokenProj = normKey === 'hadoken_ryu' || normKey === 'hadoken_ken' || normKey === 'metsu_hadoken';
+      const stageActive = typeof StandeeStage !== 'undefined' && StandeeStage.isFighterActive && StandeeStage.isFighterActive(attId);
+      if (isHadokenProj && stageActive && !isReducedMotion() && typeof setTimeout === 'function') {
+        const arrivalMs = normKey === 'metsu_hadoken' ? 680 : 420;
+        setTimeout(() => triggerHit(hitOpts), arrivalMs);
+      } else {
+        triggerHit(hitOpts);
+      }
     });
     EventBus.on('OnGuardBreak', (payload) => {
       if (!payload) return;

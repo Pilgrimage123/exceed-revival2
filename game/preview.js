@@ -118,7 +118,7 @@ const SimulateStrikePreview = (() => {
     if (!isEX) return card;
     return {
       ...card,
-      pow: (card.pow || 0) + 1,
+      pow: (card.pow || 0) + 1 + (card.exBonusPow || 0),
       spd: (card.spd || 0) + 1,
       arm: (card.arm || 0) + 1,
       grd: (card.grd || 0) + 1,
@@ -247,7 +247,8 @@ const SimulateStrikePreview = (() => {
       statTotal.arm += m.arm || 0;
       statTotal.grd += m.grd || 0;
     };
-    for (const m of [cdm, mods, cm, nsm, esm, wsm, rcb, asm]) addMods(m);
+    const roleBoostMods = initiator ? mods.initiatorStatMods : mods.defenderStatMods;
+    for (const m of [cdm, mods, roleBoostMods, cm, nsm, esm, wsm, rcb, asm]) addMods(m);
     statTotal.pow += cancelBonus + actionStrikeBonus + oppPowDebuff;
     statTotal.spd += rangeSpdBonus + gaugeSpdBonus;
 
@@ -460,11 +461,16 @@ const SimulateStrikePreview = (() => {
     const char = (typeof CHARACTERS !== 'undefined' && CHARACTERS[simMe.characterKey]) || {};
     const initialDist = Math.abs(simMe.pos - simOpp.pos);
 
-    const ultraCost = (card.type === 'ultra' && !gaugeCostsAreFree(simMe)) ? (card.gaugeCost || 0) : 0;
+    const ultraCost = (card.type === 'ultra' && !gaugeCostsAreFree(simMe))
+      ? ((card.gaugeCost || 0) + (isEX && card.exExtraGaugeCost ? card.exExtraGaugeCost : 0))
+      : 0;
+    const exUltraCost = (card.type === 'ultra' && !gaugeCostsAreFree(simMe))
+      ? ((card.gaugeCost || 0) + (card.exExtraGaugeCost || 0))
+      : 0;
     const availableGaugeForCrit = Math.max(0, simMe.gauge.length - ultraCost);
     const rawHandCount = Array.isArray(mePub.handKeys) ? mePub.handKeys.filter(k => k === rawCard.key).length : 0;
     const invalidStrikeCard = !!(char && char.invalidStrikeCard && char.invalidStrikeCard(simMe, rawCard));
-    const canPreviewEX = !invalidStrikeCard && rawHandCount >= 2 && (rawCard.type !== 'ultra' || simMe.gauge.length >= ultraCost);
+    const canPreviewEX = !invalidStrikeCard && rawHandCount >= 2 && (rawCard.type !== 'ultra' || simMe.gauge.length >= exUltraCost);
     const criticalFree = hasFreeCriticalBoost(simMe);
     const hasCritEffect = !!(
       card.critical ||
@@ -1077,10 +1083,16 @@ const PreviewMemo = (() => {
 
     for (const c of (handCards || [])) {
       const validStrike = !engine || !player || typeof engine.isValidStrikeCard !== 'function' || engine.isValidStrikeCard(player, c);
-      const canPayUltra = !engine || !player || (typeof engine.canPayUltra !== 'function' || c.type !== 'ultra' || engine.canPayUltra(player, c));
-      const canPlay = validStrike && canPayUltra;
+      const canPayBase = !engine || !player || (typeof engine.canPayStrikeCard === 'function'
+        ? engine.canPayStrikeCard(player, c)
+        : (typeof engine.canPayUltra !== 'function' || c.type !== 'ultra' || engine.canPayUltra(player, c)));
+      const canPlay = validStrike && canPayBase;
       const base = canPlay ? SimulateStrikePreview.run(infoSet, c, { isEX: false, isInitiator }) : null;
-      const exPlayable = validStrike && counts[c.key] >= 2 && canPayUltra;
+      const secondCopy = counts[c.key] >= 2 ? (handCards || []).find(o => o && o.key === c.key && o !== c) : null;
+      const canPayEx = !!(secondCopy && (!engine || !player || (typeof engine.canPayStrikeCard === 'function'
+        ? engine.canPayStrikeCard(player, c, { isEX: true, secondCard: secondCopy })
+        : canPayBase)));
+      const exPlayable = validStrike && counts[c.key] >= 2 && canPayEx;
       const ex = exPlayable ? SimulateStrikePreview.run(infoSet, c, { isEX: true, isInitiator }) : null;
       next.set(c.uid || c.key, { base, ex, canPlay, exPlayable });
     }
@@ -1155,10 +1167,12 @@ const StrikePreviewController = (() => {
         const human = G.human();
         const card = activeHover.card;
         if (human && card) {
-          const hasDup = human.hand.filter(c => c.key === card.key).length >= 2;
+          const other = human.hand.find(c => c.key === card.key && c.uid !== card.uid);
           const valid = typeof G.engine.isValidStrikeCard !== 'function' || G.engine.isValidStrikeCard(human, card);
-          const canPayUltra = card.type !== 'ultra' || typeof G.engine.canPayUltra !== 'function' || G.engine.canPayUltra(human, card);
-          if (!hasDup || !valid || !canPayUltra) return;
+          const canPayEx = !!(other && (typeof G.engine.canPayStrikeCard === 'function'
+            ? G.engine.canPayStrikeCard(human, card, { isEX: true, secondCard: other })
+            : (card.type !== 'ultra' || typeof G.engine.canPayUltra !== 'function' || G.engine.canPayUltra(human, card))));
+          if (!other || !valid || !canPayEx) return;
         }
       }
       activeHover.isEX = desired;

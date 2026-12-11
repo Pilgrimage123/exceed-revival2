@@ -3,7 +3,7 @@
  * Core immutable catalog types, public/hidden zone schemas, and reachability math.
  */
 
-export type CardType = 'normal' | 'special' | 'ultra';
+export type CardType = 'normal' | 'special' | 'ultra' | 'unique';
 
 export type PublicZoneName =
   | 'discard'

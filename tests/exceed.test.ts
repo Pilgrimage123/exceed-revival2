@@ -1600,5 +1600,397 @@ test('Official Exceed rule & card fixes: toGaugeIfHitThisStrike vs toGaugeIfWasH
   assert.equal(res.boostOnHitAppliesBeforeDamage, 7);
 });
 
+test('Confirmed multi-source rule, character, and card fixes (2026-12-09)', () => {
+  const { evalExpr } = loadGameSandbox();
+  const res = evalExpr<{
+    slowerHitStunsFasterPlayer: boolean;
+    fasterCardStillMovesToGauge: boolean;
+    fasterAfterStunCheckClearedOnSelfStun: boolean;
+    leoInnateTriggeredOnSlowerGuardBreak: boolean;
+    postStrikeHandOver7DoesNotForceDiscard: boolean;
+    emptyDeckPeekDoesNotReshuffle: boolean;
+    ggDiveDiscardsOwnContinuousBoost: boolean;
+    solExceedReturnsMayStrike: boolean;
+    banditBringerInstantNoPlus: boolean;
+    shoryukenBoostHasPlus: boolean;
+    leoCannotExceedAction: boolean;
+    leoButtonSubtitle: string;
+    leoPreviewLabel: string;
+    tagerInnateCapsTo2: boolean;
+    tagerExceededDoesNotForceCap2: boolean;
+    viperBurstTimeArm: number;
+    viperBurstTimeGrd: number;
+    viperBurstTimeNoSustain: boolean;
+    viperBurningKickNoAdvWhenNotCritical: boolean;
+    viperBurningKickAdvWhenCritical: boolean;
+    viperTempleMassageDraws0WhenNotCritical: number;
+    viperTempleMassageDraws3WhenCritical: number;
+    kyVaporThrustBoostGrantsHitAdvantage: boolean;
+    faustMixMixMixContinuousDraws2: boolean;
+    faustScarecrowMinus2Spd: number;
+    faustScarecrowHitPlus2PowEvenIfBoostLeaves: number;
+    inoReqPromptsGaugeOnHit: boolean;
+    inoReqSpends2GaugeToDiscard: boolean;
+    giovannaInnateActionCost: number;
+    giovannaExceededActionCost: number;
+    bbSpecialsForceCost1: boolean;
+    bbSpecialValidatedPaysForceOrWildSwings: boolean;
+    bbDeckRefShowsForceBadge: boolean;
+    hcDeusExMachinaIsUnique: boolean;
+    hcFighterPreviewShowsUnique: boolean;
+    goldDwtsExPow: number;
+    goldDwtsExTotalGauge: number;
+    goldDwtsExRequires4Gauge: boolean;
+  }>(`
+    (() => {
+      const card = (k) => {
+        for (const arr of [NORMALS, GG_NORMALS, ...Object.values(CHARACTERS).map(c => c.specials || [])]) {
+          const found = arr.find(x => x && x.key === k);
+          if (found) return { ...found };
+        }
+        throw new Error('Missing card key: ' + k);
+      };
+      const runGen = (engine, p1Card, p2Card, opts = {}) => {
+        const gen = engine.resolveStrikeSteps({
+          initiator: opts.initiator || 'p1',
+          attackerSel: { type: 'decklook', card: p1Card },
+          defenderSel: { type: 'decklook', card: p2Card },
+          gaugePay: opts.gaugePay || { p1: false, p2: false },
+        });
+        let s = gen.next();
+        let safety = 0;
+        while (!s.done) {
+          if (++safety > 30) throw new Error('Infinite yield');
+          const r = s.value;
+          if (typeof opts.onRequest === 'function') {
+            const custom = opts.onRequest(r);
+            if (custom !== undefined) { s = gen.next(custom); continue; }
+          }
+          if (r && r.type === 'grasp_move') s = gen.next({ amount: r.min || 1, direction: r.forceDirection === 'retreat' ? 'retreat' : 'advance' });
+          else if (r && (r.type === 'optional_force_spend_pow' || r.type === 'block_force')) s = gen.next(0);
+          else s = gen.next(false);
+        }
+        return s.value;
+      };
+
+      // 1. Slower responder breaking faster player's Guard records Stun + fires afterStunCheck/onAfterStrike, while faster hit stays in Gauge
+      const eStun3 = new Engine('ken', 'leo', () => 0.5);
+      eStun3.P('p1').pos = 3; eStun3.P('p2').pos = 4; // dist 1
+      const kenGrasp = { ...card('grasp'), uid: 'kg1' }; // Range 1, POW 3, SPD 7, ARM 0, GRD 0
+      const leoFocus = { ...card('gg_focus'), uid: 'lf1' }; // Range 1-2, POW 4, SPD 1, ARM 2, GRD 4
+      let sawLeoPrompt = false;
+      runGen(eStun3, kenGrasp, leoFocus, {
+        onRequest(r) {
+          if (r && r.type === 'grasp_move') return { amount: 1, direction: 'retreat' };
+          if (r && r.type === 'may_exceed_choice' && r.playerId === 'p2') {
+            sawLeoPrompt = true;
+            return true;
+          }
+        }
+      });
+      // Ken (faster, GRD 0) dealt 1 dmg to Leo (GRD 4 -> not stunned), then took 4 dmg from slower Leo -> Ken Stunned, Leo Exceeds! Faster Ken hit still moves to Gauge!
+      const slowerHitStunsFasterPlayer = sawLeoPrompt && eStun3.P('p2').exceeded === true;
+      const fasterCardStillMovesToGauge = eStun3.P('p1').gauge.some(c => c.uid === 'kg1');
+      const leoInnateTriggeredOnSlowerGuardBreak = eStun3.P('p2').exceeded === true;
+
+      // Test faster onAfterStrike does NOT fire when faster player itself gets stunned by slower hit (slower wasn't stunned)
+      const eStun5 = new Engine('millia', 'ryu', () => 0.5);
+      eStun5.P('p1').pos = 3; eStun5.P('p2').pos = 4;
+      const mGrasp = { ...card('gg_grasp'), uid: 'mg1' }; // SPD 7 POW 3 GRD 0
+      const rFocus = { ...card('focus'), uid: 'rf1' }; // SPD 1 POW 4 ARM 2 GRD 4
+      let sawMilliaOppStunChoice = false;
+      runGen(eStun5, mGrasp, rFocus, {
+        onRequest(r) {
+          if (r && r.type === 'named_choice' && r.playerId === 'p1') sawMilliaOppStunChoice = true;
+        }
+      });
+      const fasterAfterStunCheckClearedOnSelfStun = !sawMilliaOppStunChoice;
+
+      // 2. Post-Strike >7 cards does NOT trigger discard_to_seven
+      const gPostStrike = new GameController('ryu', 'ken', 'champion');
+      G = gPostStrike;
+      gPostStrike.confirmMulligan();
+      while (gPostStrike.human().hand.length < 9) gPostStrike.engine.draw(gPostStrike.human(), 1);
+      gPostStrike.afterStrike({ advantage: false, nextActive: gPostStrike.aiId });
+      const postStrikeHandOver7DoesNotForceDiscard = gPostStrike.mode !== 'discard_to_seven' && gPostStrike.human().hand.length >= 9;
+
+      // 3. peekTopN on empty deck does NOT trigger reshuffle
+      const ePeek = new Engine('bang', 'ryu', () => 0.5);
+      ePeek.P('p1').deck = [];
+      ePeek.P('p1').discard = [{ ...card('grasp'), uid: 'd1' }, { ...card('sweep'), uid: 'd2' }];
+      const peeked = ePeek.peekTopN(ePeek.P('p1'), 3);
+      const emptyDeckPeekDoesNotReshuffle = peeked.length === 0 && ePeek.P('p1').reshuffleUsed === false && ePeek.P('p1').deck.length === 0;
+
+      // 4. GG Dive (Ukemi) can discard own Continuous Boost
+      const gDive = new GameController('faust', 'ryu', 'champion');
+      G = gDive;
+      gDive.confirmMulligan();
+      const ownCont = { ...card('faust_mix_mix_mix'), uid: 'own_c1' };
+      const oppCont = { ...card('shoryuken_ryu'), uid: 'opp_c1' };
+      const diveCard = { ...card('gg_dive'), uid: 'gg_d1' };
+      gDive.human().boostsInPlay = [{ card: ownCont, owner: 'p1' }];
+      gDive.ai().boostsInPlay = [{ card: oppCont, owner: 'p2' }];
+      gDive.human().hand = [diveCard, { ...card('gg_grasp'), uid: 'pay1' }];
+      gDive.pickBoostCard(diveCard.uid);
+      let ggDiveDiscardsOwnContinuousBoost = false;
+      if (gDive.mode === 'boost_target_choice' && gDive.sel.includeSelf) {
+        gDive.pickBoostTarget(ownCont.uid);
+        ggDiveDiscardsOwnContinuousBoost = gDive.human().boostsInPlay.length === 0 && gDive.human().discard.some(c => c.uid === 'own_c1');
+      }
+
+      // 5. Sol onExceed mayStrike & Boost texts
+      const eSol = new Engine('sol', 'ryu', () => 0.5);
+      eSol.P('p1').gauge = [{ ...card('gg_grasp'), uid: 'sg1' }, { ...card('gg_cross'), uid: 'sg2' }, { ...card('gg_sweep'), uid: 'sg3' }];
+      const solExRes = eSol.doExceed(eSol.P('p1'));
+      const solExceedReturnsMayStrike = !!(solExRes && solExRes.mayStrike && eSol.P('p1').exceeded);
+      const banditBringerInstantNoPlus = !card('bandit_bringer').boost.continuous && !String(card('bandit_bringer').boostText || '').startsWith('[+]');
+      const shoryukenBoostHasPlus = !!card('shoryuken_ryu').boost.continuous && String(card('shoryuken_ryu').boostText || '').startsWith('[+]');
+
+      // 6. Leo cannot take normal Exceed action
+      const eLeo = new Engine('leo', 'ryu', () => 0.5);
+      eLeo.P('p1').gauge = Array.from({ length: 8 }, (_, i) => ({ ...card('gg_grasp'), uid: 'lg' + i }));
+      const leoCannotExceedAction = eLeo.canExceed(eLeo.P('p1')) === false && eLeo.doExceed(eLeo.P('p1')).mayStrike === false;
+      const gLeo = new GameController('leo', 'ryu', 'champion');
+      G = gLeo;
+      const leoButtonSubtitle = actionButtons(gLeo);
+      const leoPreviewLabel = FighterPreview.computeFighterStats('leo').exceedCostLabel;
+
+      // 7. Iron Tager selfMoveCap is Innate-only (optional when Exceeded)
+      const tagerChar = CHARACTERS.tager;
+      const eTager = new Engine('tager', 'ryu', () => 0.5);
+      eTager.P('p1').pos = 0; eTager.P('p2').pos = 8;
+      eTager.advanceSelf(eTager.P('p1'), eTager.P('p2'), 3, true);
+      const tagerInnateCapsTo2 = (tagerChar.selfMoveCap({ exceeded: false }) || {}).instead === 2 && eTager.P('p1').pos === 2;
+      eTager.forceExceed(eTager.P('p1'));
+      eTager.advanceSelf(eTager.P('p1'), eTager.P('p2'), 3, true);
+      const tagerExceededDoesNotForceCap2 = tagerChar.selfMoveCap({ exceeded: true }) == null && eTager.P('p1').pos === 5;
+
+      // 8. C. Viper Burst Time, Burning Kick, Temple Massage
+      const btMods = card('burst_time').boost.statMods;
+      const viperBurstTimeArm = btMods ? btMods.arm : 0;
+      const viperBurstTimeGrd = btMods ? btMods.grd : 0;
+      const viperBurstTimeNoSustain = !card('burst_time').boost.sustainIfNotStunnedCost;
+
+      const eBkNoCrit = new Engine('cviper', 'ryu', () => 0.5);
+      eBkNoCrit.P('p1').pos = 3; eBkNoCrit.P('p2').pos = 5; // dist 2 (Burning Kick range [2, 3])
+      const bk1 = { ...card('burning_kick'), uid: 'bk1' };
+      const bkNoCritRes = runGen(eBkNoCrit, bk1, { ...card('focus'), uid: 'f1' }, { gaugePay: { p1: false, p2: false } });
+      const viperBurningKickNoAdvWhenNotCritical = !!(bkNoCritRes && bkNoCritRes.nextActive === 'p2');
+
+      const eBkCrit = new Engine('cviper', 'ryu', () => 0.5);
+      eBkCrit.P('p1').pos = 3; eBkCrit.P('p2').pos = 5;
+      const bk2 = { ...card('burning_kick'), uid: 'bk2' };
+      const bkCritRes = runGen(eBkCrit, bk2, { ...card('focus'), uid: 'f2' }, { gaugePay: { p1: true, p2: false } });
+      const viperBurningKickAdvWhenCritical = !!(bkCritRes && bkCritRes.nextActive === 'p1');
+
+      const eTmNoCrit = new Engine('cviper', 'ryu', () => 0.5);
+      eTmNoCrit.P('p1').pos = 3; eTmNoCrit.P('p2').pos = 4;
+      eTmNoCrit.P('p1').hand = [];
+      const tm1 = { ...card('temple_massage'), uid: 'tm1' };
+      runGen(eTmNoCrit, tm1, { ...card('block'), uid: 'blk1' }, { gaugePay: { p1: false, p2: false } });
+      const viperTempleMassageDraws0WhenNotCritical = eTmNoCrit.P('p1').hand.length;
+
+      const eTmCrit = new Engine('cviper', 'ryu', () => 0.5);
+      eTmCrit.P('p1').pos = 3; eTmCrit.P('p2').pos = 4;
+      eTmCrit.P('p1').hand = [];
+      const tm2 = { ...card('temple_massage'), uid: 'tm2' };
+      runGen(eTmCrit, tm2, { ...card('block'), uid: 'blk2' }, { gaugePay: { p1: true, p2: false } });
+      const viperTempleMassageDraws3WhenCritical = eTmCrit.P('p1').hand.length;
+
+      // 9. Ky Vapor Thrust Boost Hit: Advantage
+      const eKy = new Engine('ky', 'ryu', () => 0.5);
+      eKy.P('p1').pos = 3; eKy.P('p2').pos = 4;
+      eKy.P('p1').boostsInPlay = [{ card: { ...card('ky_vapor_thrust'), uid: 'kvt1' }, owner: 'p1' }];
+      const kyRes = runGen(eKy, { ...card('gg_grasp'), uid: 'kgr1' }, { ...card('sweep'), uid: 'ksw1' });
+      const kyVaporThrustBoostGrantsHitAdvantage = !!(kyRes && kyRes.nextActive === 'p1');
+
+      // 10. Faust Mix Mix Mix Continuous + Scarecrow errata (-2 SPD + Hit: +2 POW)
+      const eMix = new Engine('faust', 'ryu', () => 0.5);
+      const mmm = { ...card('faust_mix_mix_mix'), uid: 'mmm1' };
+      eMix.P('p1').hand = [mmm];
+      eMix.playBoost(eMix.P('p1'), eMix.P('p2'), mmm.uid, [], null);
+      const faustMixMixMixContinuousDraws2 = eMix.P('p1').boostsInPlay.some(b => b.card.uid === 'mmm1') && eMix.P('p1').hand.length === 2;
+
+      const eScare = new Engine('faust', 'ryu', () => 0.5);
+      eScare.P('p1').pos = 3; eScare.P('p2').pos = 4;
+      eScare.P('p1').boostsInPlay = [{
+        card: {
+          uid: 'scare_b', key: 'faust_mix_mix_mix', name: 'Mix', type: 'special',
+          boost: { continuous: true, statMods: {} }
+        },
+        owner: 'p1'
+      }];
+      const scareCard = { ...card('faust_scarecrow'), uid: 'sc1' };
+      const scareMods = scareCard.hooks.liveStatMods(eScare.P('p1'));
+      const faustScarecrowMinus2Spd = scareMods.spd || 0;
+      const oppLifeBeforeScare = eScare.P('p2').life;
+      const scareWrapped = {
+        ...scareCard,
+        hooks: {
+          ...scareCard.hooks,
+          hit(ctx) {
+            ctx.attacker.boostsInPlay = [];
+            if (scareCard.hooks && scareCard.hooks.hit) scareCard.hooks.hit(ctx);
+          }
+        }
+      };
+      // Opponent defends with Grasp (GRD 0, POW 3, SPD 7) vs Scarecrow (Before: Close 8 puts p1 past p2 at pos 5 or dist 1, Hit: +2 POW -> 4+2 = 6 dmg!)
+      runGen(eScare, scareWrapped, { ...card('sweep'), uid: 'r_sw_s' });
+      const faustScarecrowHitPlus2PowEvenIfBoostLeaves = oppLifeBeforeScare - eScare.P('p2').life;
+
+      // 11. I-No Ultimate Fortissimo sustainOnHitGaugeCost: 2
+      const eIno = new Engine('ino', 'ryu', () => 0.5);
+      eIno.P('p1').pos = 3; eIno.P('p2').pos = 4;
+      eIno.P('p1').boostsInPlay = [{ card: { ...card('ino_ultimate_fortissimo'), uid: 'uf_b' }, owner: 'p1' }];
+      eIno.P('p1').gauge = [{ ...card('gg_grasp'), uid: 'ig1' }, { ...card('gg_cross'), uid: 'ig2' }];
+      let sawGaugeSustain = false;
+      runGen(eIno, { ...card('gg_grasp'), uid: 'igr1' }, { ...card('sweep'), uid: 'rsw_i' }, {
+        onRequest(r) {
+          if (r && r.type === 'sustain_choice_paid' && r.currency === 'gauge' && r.cost === 2) {
+            sawGaugeSustain = true;
+            return true;
+          }
+        }
+      });
+      const inoReqPromptsGaugeOnHit = sawGaugeSustain;
+      // P1 gained igr1 into gauge (3 total), then spent 2 Gauge to sustain -> 1 left in gauge, boost stays in play
+      const inoReqSpends2GaugeToDiscard = eIno.P('p1').boostsInPlay.some(b => b.card.uid === 'uf_b') && eIno.P('p1').gauge.length === 1;
+
+      // 12. Giovanna dynamic actionForceCost
+      const eGio = new Engine('giovanna', 'ryu', () => 0.5);
+      const giovannaInnateActionCost = eGio.actionForceCostFor(eGio.P('p1'));
+      eGio.forceExceed(eGio.P('p1'));
+      const giovannaExceededActionCost = eGio.actionForceCostFor(eGio.P('p1'));
+
+      // 13. BlazBlue {1} Force Specials
+      const bbKeys = ['ragna_inferno_divider', 'tao_cat_spirit_one', 'tager_gigantic_tager_driver', 'tager_spark_bolt', 'bang_shuriken'];
+      const bbSpecialsForceCost1 = bbKeys.every(k => card(k).forceCost === 1);
+      const eBb = new Engine('ragna', 'ryu', () => 0.5);
+      eBb.P('p1').pos = 3; eBb.P('p2').pos = 4;
+      const bbInf = { ...card('ragna_inferno_divider'), uid: 'bb_inf1' };
+      eBb.P('p1').hand = [bbInf]; // no Force to pay!
+      const bbInvalidated = !eBb.canPayStrikeCard(eBb.P('p1'), bbInf, false);
+      eBb.P('p1').hand = [bbInf, { ...card('grasp'), uid: 'bb_f1' }];
+      const bbValid = eBb.canPayStrikeCard(eBb.P('p1'), bbInf, false);
+      const bbRes = eBb.resolveStrikeCardSelection(eBb.P('p1'), { type: 'card', uid: 'bb_inf1' });
+      eBb.P('p2').deck = [{ ...card('focus'), uid: 'rf_opp' }];
+      runGen(eBb, bbRes.card, { ...card('focus'), uid: 'r_foc' });
+      const bbSpecialValidatedPaysForceOrWildSwings = bbInvalidated && bbValid && bbRes.card.key === 'ragna_inferno_divider' && eBb.P('p1').discard.some(c => c.uid === 'bb_f1');
+      const bbDeckRefShowsForceBadge = /1 Force/.test(deckReferenceHTML('ragna'));
+
+      // 14. Happy Chaos Deus Ex Machina type: 'unique'
+      const hcDeusExMachinaIsUnique = card('hc_deus_ex_machina').type === 'unique';
+      const hcEntries = FighterPreview.getDeckEntries('happychaos');
+      const hcDemEntry = hcEntries.find(e => e.card && e.card.key === 'hc_deus_ex_machina');
+      const hcStats = FighterPreview.computeFighterStats('happychaos');
+      const hcFighterPreviewShowsUnique = !!(
+        hcDemEntry &&
+        hcDemEntry.category === 'unique' &&
+        hcStats.startsInPlay === 1 &&
+        hcStats.specials.length === 2 &&
+        hcStats.ultras.length === 3 &&
+        hcStats.kit.length === 6 &&
+        hcStats.kit.some(c => c.key === 'hc_deus_ex_machina') &&
+        !hcStats.specials.some(c => c.key === 'hc_deus_ex_machina') &&
+        !hcStats.ultras.some(c => c.key === 'hc_deus_ex_machina')
+      );
+
+      // 15. Goldlewis Down With the System EX rider (+4 POW, +2 Gauge = 4G total)
+      const eGold = new Engine('goldlewis', 'ryu', () => 0.5);
+      const dwts = { ...card('gold_down_with_the_system'), uid: 'dwts1' };
+      const dwts2 = { ...card('gold_down_with_the_system'), uid: 'dwts2' };
+      const exDwts = eGold.buildExCard(dwts, dwts2);
+      const goldDwtsExPow = exDwts.pow; // 3 + 1 (EX) + 4 = 8
+      const goldDwtsExTotalGauge = eGold.effectiveUltraGaugeCost(eGold.P('p1'), exDwts); // 2 + 2 = 4
+      eGold.P('p1').gauge = [{ ...card('gg_grasp'), uid: 'gg1' }, { ...card('gg_cross'), uid: 'gg2' }, { ...card('gg_sweep'), uid: 'gg3' }];
+      const canWith3 = eGold.canPayStrikeCard(eGold.P('p1'), dwts, { isEX: true, secondCard: dwts2 });
+      eGold.P('p1').gauge.push({ ...card('gg_focus'), uid: 'gg4' });
+      const canWith4 = eGold.canPayStrikeCard(eGold.P('p1'), dwts, { isEX: true, secondCard: dwts2 });
+      const goldDwtsExRequires4Gauge = !canWith3 && canWith4;
+
+      return {
+        slowerHitStunsFasterPlayer,
+        fasterCardStillMovesToGauge,
+        fasterAfterStunCheckClearedOnSelfStun,
+        leoInnateTriggeredOnSlowerGuardBreak,
+        postStrikeHandOver7DoesNotForceDiscard,
+        emptyDeckPeekDoesNotReshuffle,
+        ggDiveDiscardsOwnContinuousBoost,
+        solExceedReturnsMayStrike,
+        banditBringerInstantNoPlus,
+        shoryukenBoostHasPlus,
+        leoCannotExceedAction,
+        leoButtonSubtitle,
+        leoPreviewLabel,
+        tagerInnateCapsTo2,
+        tagerExceededDoesNotForceCap2,
+        viperBurstTimeArm,
+        viperBurstTimeGrd,
+        viperBurstTimeNoSustain,
+        viperBurningKickNoAdvWhenNotCritical,
+        viperBurningKickAdvWhenCritical,
+        viperTempleMassageDraws0WhenNotCritical,
+        viperTempleMassageDraws3WhenCritical,
+        kyVaporThrustBoostGrantsHitAdvantage,
+        faustMixMixMixContinuousDraws2,
+        faustScarecrowMinus2Spd,
+        faustScarecrowHitPlus2PowEvenIfBoostLeaves,
+        inoReqPromptsGaugeOnHit,
+        inoReqSpends2GaugeToDiscard,
+        giovannaInnateActionCost,
+        giovannaExceededActionCost,
+        bbSpecialsForceCost1,
+        bbSpecialValidatedPaysForceOrWildSwings,
+        bbDeckRefShowsForceBadge,
+        hcDeusExMachinaIsUnique,
+        hcFighterPreviewShowsUnique,
+        goldDwtsExPow,
+        goldDwtsExTotalGauge,
+        goldDwtsExRequires4Gauge,
+      };
+    })()
+  `);
+
+  assert.equal(res.slowerHitStunsFasterPlayer, true);
+  assert.equal(res.fasterCardStillMovesToGauge, true);
+  assert.equal(res.fasterAfterStunCheckClearedOnSelfStun, true);
+  assert.equal(res.leoInnateTriggeredOnSlowerGuardBreak, true);
+  assert.equal(res.postStrikeHandOver7DoesNotForceDiscard, true);
+  assert.equal(res.emptyDeckPeekDoesNotReshuffle, true);
+  assert.equal(res.ggDiveDiscardsOwnContinuousBoost, true);
+  assert.equal(res.solExceedReturnsMayStrike, true);
+  assert.equal(res.banditBringerInstantNoPlus, true);
+  assert.equal(res.shoryukenBoostHasPlus, true);
+  assert.equal(res.leoCannotExceedAction, true);
+  assert.match(res.leoButtonSubtitle, /Via ability \/ card effect/);
+  assert.equal(res.leoPreviewLabel, 'Passive / Card');
+  assert.equal(res.tagerInnateCapsTo2, true);
+  assert.equal(res.tagerExceededDoesNotForceCap2, true);
+  assert.equal(res.viperBurstTimeArm, 3);
+  assert.equal(res.viperBurstTimeGrd, 1);
+  assert.equal(res.viperBurstTimeNoSustain, true);
+  assert.equal(res.viperBurningKickNoAdvWhenNotCritical, true);
+  assert.equal(res.viperBurningKickAdvWhenCritical, true);
+  assert.equal(res.viperTempleMassageDraws0WhenNotCritical, 0);
+  assert.equal(res.viperTempleMassageDraws3WhenCritical, 3);
+  assert.equal(res.kyVaporThrustBoostGrantsHitAdvantage, true);
+  assert.equal(res.faustMixMixMixContinuousDraws2, true);
+  assert.equal(res.faustScarecrowMinus2Spd, -2);
+  assert.equal(res.faustScarecrowHitPlus2PowEvenIfBoostLeaves, 6);
+  assert.equal(res.inoReqPromptsGaugeOnHit, true);
+  assert.equal(res.inoReqSpends2GaugeToDiscard, true);
+  assert.equal(res.giovannaInnateActionCost, 0);
+  assert.equal(res.giovannaExceededActionCost, 1);
+  assert.equal(res.bbSpecialsForceCost1, true);
+  assert.equal(res.bbSpecialValidatedPaysForceOrWildSwings, true);
+  assert.equal(res.bbDeckRefShowsForceBadge, true);
+  assert.equal(res.hcDeusExMachinaIsUnique, true);
+  assert.equal(res.hcFighterPreviewShowsUnique, true);
+  assert.equal(res.goldDwtsExPow, 8);
+  assert.equal(res.goldDwtsExTotalGauge, 4);
+  assert.equal(res.goldDwtsExRequires4Gauge, true);
+});
+
+
 
 

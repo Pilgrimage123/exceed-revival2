@@ -209,9 +209,11 @@ var FighterPreview = (() => {
     const char = CHARACTERS[charKey];
     if (!char) return [];
     const normalsPool = char.normals || NORMALS;
-    const specials = (char.specials || []).filter(c => c.type !== 'ultra');
+    const specials = (char.specials || []).filter(c => c.type === 'special');
+    const uniques = (char.specials || []).filter(c => c.type !== 'special' && c.type !== 'ultra');
     const ultras = (char.specials || []).filter(c => c.type === 'ultra');
     return [
+      ...uniques.map(c => ({ card: c, category: 'unique' })),
       ...specials.map(c => ({ card: c, category: 'special' })),
       ...ultras.map(c => ({ card: c, category: 'ultra' })),
       ...normalsPool.map(c => ({ card: c, category: 'normal' })),
@@ -230,15 +232,17 @@ var FighterPreview = (() => {
 
     const normalsPool = char.normals || NORMALS;
     const kit = char.specials || [];
-    const specials = kit.filter(c => c.type !== 'ultra');
+    const specials = kit.filter(c => c.type === 'special');
+    const uniques = kit.filter(c => c.type !== 'special' && c.type !== 'ultra');
     const ultras = kit.filter(c => c.type === 'ultra');
     const allCards = [...normalsPool, ...kit];
 
     const sumCopies = (list) => list.reduce((acc, c) => acc + cardCopies(c), 0);
     const normalsCopies = sumCopies(normalsPool);
     const specialsCopies = sumCopies(specials);
+    const uniquesCopies = sumCopies(uniques);
     const ultrasCopies = sumCopies(ultras);
-    const totalCards = normalsCopies + specialsCopies + ultrasCopies;
+    const totalCards = normalsCopies + specialsCopies + uniquesCopies + ultrasCopies;
     const startsInPlay = kit.filter(c => cardCopies(c) === 0).length;
     const hasAstral = ultras.some(c => c.isAstral);
 
@@ -308,11 +312,12 @@ var FighterPreview = (() => {
     if (char.action) traits.push('Character Action');
     if (char.usesEddie) traits.push('Puppet Token (Eddie)');
     if (char.canGoFaceUp) traits.push('Face-Up Strikes');
-    if (char.selfMoveCap != null) traits.push(`Self-Move Cap: ${char.selfMoveCap}`);
+    if (char.selfMoveCap != null) traits.push('Self-Move Cap: 2 (Innate)');
     if (char.maxHandSize && char.maxHandSize !== 7) traits.push(`${char.maxHandSize}-Card Hand Limit`);
     if (char.gaugeCostsFree) traits.push('Free Gauge Costs (Exceed)');
     if (char.revertOnNonStrikeTurn) traits.push('Reverts Without Striking');
-    if (char.exceedCost === 0) traits.push('Auto-Exceeds on Reshuffle');
+    if (char.exceedCost === 0 && char.exceedIsPenalty) traits.push('Auto-Exceeds on Reshuffle');
+    if (char.canExceedAction === false && !char.exceedIsPenalty) traits.push('Exceeds via Trigger Only');
     if (continuousBoostCount > 0) traits.push(`${continuousBoostCount} Continuous Boosts`);
     if (cancelableBoostCount > 0) traits.push(`${cancelableBoostCount} Cancelable Boosts`);
     if (criticalCardCount > 0) traits.push(`${criticalCardCount} Critical Kit Cards`);
@@ -320,7 +325,9 @@ var FighterPreview = (() => {
     if (startsInPlay > 0) traits.push(`${startsInPlay} Card Starts in Play`);
 
     const life = (typeof START_LIFE !== 'undefined' && START_LIFE) ? START_LIFE : 30;
-    const exceedCostLabel = char.exceedCost > 0 ? `${char.exceedCost} Gauge` : 'Reshuffle';
+    const exceedCostLabel = char.canExceedAction === false
+      ? (char.exceedIsPenalty ? 'Reshuffle' : 'Passive / Card')
+      : (char.exceedCost > 0 ? `${char.exceedCost} Gauge` : 'Reshuffle');
     const maxHand = char.maxHandSize || 7;
     const startHandSub = char.onStartingHand ? 'Starts with +2 cards' : 'Standard draw';
     const rangeDisplay = rangeMin === rangeMax ? `${rangeMin}` : `${rangeMin}–${rangeMax}`;
@@ -600,7 +607,7 @@ var FighterPreview = (() => {
           <div class="fp-core-cell">
             <span class="fp-core-k">Exceed Cost</span>
             <span class="fp-core-v">${esc(stats.exceedCostLabel)}</span>
-            <span class="fp-core-sub">${c.exceedCost === 0 ? 'Forced on reshuffle' : 'To flip Exceed'}</span>
+            <span class="fp-core-sub">${c.canExceedAction === false ? (c.exceedIsPenalty ? 'Forced on reshuffle' : 'Via ability / card effect') : 'To flip Exceed'}</span>
           </div>
           <div class="fp-core-cell">
             <span class="fp-core-k">Hand Limit</span>
@@ -680,7 +687,7 @@ var FighterPreview = (() => {
     `).join('');
 
     const cardsHTML = entries.map(({ card, category }) => {
-      const typeLabel = category === 'ultra' ? 'Ultra' : (category === 'special' ? 'Special' : 'Normal');
+      const typeLabel = category === 'ultra' ? 'Ultra' : (category === 'special' ? 'Special' : (category === 'unique' ? 'Unique' : 'Normal'));
       const boostSummary = card.boost
         ? (typeof boostEffectSummary === 'function' ? boostEffectSummary(card) : (card.boostText || ''))
         : 'No Boost';
@@ -693,7 +700,7 @@ var FighterPreview = (() => {
         <div class="fp-deck-card-head">
           <div class="fp-deck-card-title-wrap">
             <span class="fp-deck-card-name">${esc(card.name)}</span>
-            <span class="fp-deck-card-meta">${typeLabel} · ${esc(cardCopyLabel(card))}${card.type === 'ultra' && card.gaugeCost != null ? ` · ${card.gaugeCost} Gauge` : ''}</span>
+            <span class="fp-deck-card-meta">${typeLabel} · ${esc(cardCopyLabel(card))}${card.type === 'ultra' && card.gaugeCost != null ? ` · ${card.gaugeCost} Gauge` : ''}${card.forceCost ? ` · ${card.forceCost} Force` : ''}</span>
           </div>
           <span class="fp-deck-inspect-cue">Full card ›</span>
         </div>
@@ -745,7 +752,7 @@ var FighterPreview = (() => {
         <div class="full-card-strike-half">
           <div class="full-card-title-row">
             <h2 class="full-card-name">${esc(c.name)}</h2>
-            ${gaugeCostBadge(c)}
+            ${gaugeCostBadge(c)}${typeof attackForceCostBadge === 'function' ? attackForceCostBadge(c) : ''}
           </div>
           <div class="full-card-stats-grid">${statLine(c, { showFullLabel: true, extraClass: 'stat-pill-lg' })}</div>
           <div class="full-card-strike-body">

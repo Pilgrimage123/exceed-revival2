@@ -64,6 +64,8 @@ const StandeeStage = (() => {
   const afterimages = []; // pooled-style active trail records
   const projectiles = [];
   const stageVfx = [];
+  const stageParticles = []; // live physics particles for Hadoken/Metsu charge, flight, muzzle, and detonation
+  const MAX_STAGE_PARTICLES = 420;
 
   const fighters = {
     p1: createFighterRuntime('p1'),
@@ -641,34 +643,93 @@ const StandeeStage = (() => {
     }
   }
 
-  function spawnProjectile(attPid, defPid, cardKey, choreo) {
+  function getFighterPalmPoint(f, preferredFrameKey = null, forwardBoostRatio = 0) {
+    if (!f || !f.active) return { x: 0, y: 0 };
+    const frameKey = preferredFrameKey || getFighterActiveFrameKey(f);
+    const frameSpec = (typeof getStandeeFrameSpec === 'function')
+      ? getStandeeFrameSpec(f.charKey, frameKey)
+      : null;
+    const uvSockets = frameSpec && frameSpec.uvSockets ? frameSpec.uvSockets : null;
+    const lungeOffsetX = computeFighterLungeOffsetX(f);
+    const hopY = computeCurrentHopY(f);
+    if (uvSockets && uvSockets.leadHand && uvSockets.rearHand) {
+      const avgNormX = (uvSockets.leadHand.normX + uvSockets.rearHand.normX) * 0.5;
+      const avgH = (uvSockets.leadHand.h + uvSockets.rearHand.h) * 0.5;
+      return {
+        x: f.x + lungeOffsetX + f.facingSign * ((avgNormX - 0.5) + forwardBoostRatio) * f.width,
+        y: f.groundY + hopY - avgH * f.height,
+      };
+    }
+    const cal = (typeof StandeeAssets !== 'undefined' && StandeeAssets.getCalibration)
+      ? StandeeAssets.getCalibration(f.charKey)
+      : null;
+    const muzzle = cal && cal.muzzleRel ? cal.muzzleRel : { dx: 0.22, h: 0.56 };
+    return {
+      x: f.x + lungeOffsetX + f.facingSign * f.width * (0.25 + Math.max(0, muzzle.dx * 0.4) + forwardBoostRatio),
+      y: f.groundY + hopY - f.height * muzzle.h,
+    };
+  }
+
+  function spawnProjectile(attPid, defPid, cardKey, choreo, onImpactCb = null) {
     const att = fighters[attPid];
     const def = fighters[defPid];
     if (!att || !att.active) return;
-    const cal = (typeof StandeeAssets !== 'undefined' && StandeeAssets.getCalibration)
-      ? StandeeAssets.getCalibration(att.charKey)
-      : null;
-    const muzzle = cal && cal.muzzleRel ? cal.muzzleRel : { dx: 0.22, h: 0.56 };
-    const startX = att.x + att.facingSign * att.width * (0.25 + Math.max(0, muzzle.dx * 0.4));
-    const startY = att.groundY - att.height * muzzle.h;
-    const endX = (def && def.active) ? def.x : (startX + att.facingSign * 280);
-    const endY = (def && def.active) ? (def.groundY - def.height * 0.52) : startY;
     const spec = choreo.projectile || {};
+    const castFrameKey = (att.charKey === 'ryu' || att.charKey === 'ken') ? 'hadoken_cast' : null;
+    const palm = getFighterPalmPoint(att, castFrameKey, spec.style === 'metsu_denjin' ? 0.03 : 0.02);
+    const startX = palm.x;
+    const startY = palm.y;
+    const defImpactX = (def && def.active) ? (def.x - att.facingSign * def.width * 0.08) : (startX + att.facingSign * 280);
+    const defImpactY = (def && def.active) ? (def.groundY - def.height * 0.56) : startY;
+    const travelDist = Math.max(90, Math.abs(defImpactX - startX));
+    const whiffDist = Math.min(340, Math.max(150, travelDist * 0.72));
+    const endX = spec.whiff ? (startX + att.facingSign * whiffDist) : defImpactX;
+    const endY = spec.whiff ? startY : (startY * 0.35 + defImpactY * 0.65);
+    const releaseAtSec = spec.releaseAtSec != null ? spec.releaseAtSec : 0;
+    const travelDuration = spec.travelDuration != null
+      ? spec.travelDuration
+      : (spec.whiff ? 0.40 : (spec.style === 'metsu_denjin' ? 0.52 : 0.36));
+    const seed = Math.random() * 100 + stageClockSec;
+
+    if (spec.style === 'metsu_denjin' && !isReducedMotion()) {
+      dimmerTarget = Math.max(dimmerTarget, 0.62);
+    }
+
     projectiles.push({
       style: spec.style || 'cyan_hadoken',
+      loreVariant: spec.loreVariant || spec.style || 'cyan_hadoken',
+      attPid,
+      defPid,
       startX,
       startY,
-      endX: spec.whiff ? (startX + att.facingSign * Math.min(280, Math.abs(endX - startX) * 0.72)) : endX,
+      endX,
       endY,
       x: startX,
       y: startY,
+      groundY: att.groundY,
       dir: att.facingSign,
-      radius: spec.radius || 20,
+      radius: spec.radius || 22,
+      beamWidth: spec.beamWidth || (spec.style === 'metsu_denjin' ? 50 : 0),
       trailColor: spec.trailColor || '#38bdf8',
+      secondaryColor: spec.secondaryColor || '#38bdf8',
+      accentColor: spec.accentColor || '#e0f2fe',
       coreColor: spec.coreColor || '#ffffff',
-      elapsed: 0,
-      duration: spec.whiff ? 0.34 : 0.28,
+      denjinCharged: !!spec.denjinCharged,
+      blazeCharged: !!spec.blazeCharged,
+      isUltra: !!spec.isUltra || spec.style === 'metsu_denjin',
+      isExceeded: !!spec.isExceeded,
+      criticalPaid: !!spec.criticalPaid,
+      releaseAtSec,
+      elapsed: (choreo.holdAtU != null)
+        ? (releaseAtSec + choreo.holdAtU * travelDuration)
+        : 0,
+      holdAtT: choreo.holdAtU != null ? choreo.holdAtU : null,
+      duration: travelDuration,
       whiff: !!spec.whiff,
+      released: releaseAtSec <= 0,
+      impacted: false,
+      onImpactCb: typeof onImpactCb === 'function' ? onImpactCb : null,
+      seed,
     });
   }
 
@@ -683,9 +744,34 @@ const StandeeStage = (() => {
       vfxSpec.type === 'ryu_ashi_barai_ki_sweep' ||
       vfxSpec.type === 'ken_flare_fire_sweep'
     );
-    const vfxDuration = vfxSpec.isUltra
-      ? 0.68
-      : (isSweepSlideVfx ? Math.max(0.62, (f.choreoDuration || 0.72) * 0.90) : 0.54);
+    const isHadokenChargeOrMuzzle = (
+      vfxSpec.type === 'ryu_hadoken_charge' ||
+      vfxSpec.type === 'ken_hadoken_charge' ||
+      vfxSpec.type === 'ryu_metsu_charge' ||
+      vfxSpec.type === 'ryu_hadoken_muzzle' ||
+      vfxSpec.type === 'ken_hadoken_muzzle' ||
+      vfxSpec.type === 'ryu_metsu_muzzle'
+    );
+    const isHadokenImpact = (
+      vfxSpec.type === 'ryu_hadoken_impact' ||
+      vfxSpec.type === 'ken_hadoken_impact' ||
+      vfxSpec.type === 'ryu_metsu_impact'
+    );
+    const vfxDuration = vfxSpec.durationSec != null
+      ? vfxSpec.durationSec
+      : (vfxSpec.type === 'ryu_metsu_muzzle'
+        ? 0.92
+        : (vfxSpec.type === 'ryu_metsu_impact'
+          ? 0.72
+          : (vfxSpec.type === 'ryu_metsu_charge'
+            ? 0.62
+            : (isHadokenChargeOrMuzzle
+              ? 0.64
+              : (isHadokenImpact
+                ? 0.48
+                : (vfxSpec.isUltra
+                  ? 0.68
+                  : (isSweepSlideVfx ? Math.max(0.62, (f.choreoDuration || 0.72) * 0.90) : 0.54)))))));
     stageVfx.push({
       type: vfxSpec.type,
       fallbackType: vfxSpec.fallbackType || null,
@@ -694,9 +780,14 @@ const StandeeStage = (() => {
       style: vfxSpec.style || null,
       isUltra: !!vfxSpec.isUltra,
       isExceeded: !!vfxSpec.isExceeded,
+      criticalPaid: !!vfxSpec.criticalPaid,
+      denjinCharged: !!vfxSpec.denjinCharged,
+      blazeCharged: !!vfxSpec.blazeCharged,
+      releaseAtSec: vfxSpec.releaseAtSec || 0,
       reachPx: vfxSpec.reachPx != null ? vfxSpec.reachPx : defaultReach,
       followPid: (
         isSweepSlideVfx ||
+        isHadokenChargeOrMuzzle ||
         vfxSpec.type === 'cammy_heel_crossup_flash' ||
         vfxSpec.type === 'evasion_shimmer' ||
         vfxSpec.type === 'iron_wall_chains' ||
@@ -710,15 +801,562 @@ const StandeeStage = (() => {
       ) ? pid : null,
       originX: f.x,
       maxSlideX: f.x,
-      x: f.x,
-      groundY: f.groundY,
+      x: vfxSpec.customX != null ? vfxSpec.customX : f.x,
+      y: vfxSpec.customY != null ? vfxSpec.customY : (f.groundY - f.height * 0.56),
+      groundY: vfxSpec.customGroundY != null ? vfxSpec.customGroundY : f.groundY,
       width: f.width,
       height: f.height,
-      facingSign: f.facingSign,
+      facingSign: vfxSpec.facingSign != null ? vfxSpec.facingSign : f.facingSign,
       elapsed: (vfxSpec.holdAtT != null) ? (vfxSpec.holdAtT * vfxDuration) : 0,
       duration: vfxDuration,
       holdAtT: vfxSpec.holdAtT != null ? vfxSpec.holdAtT : null,
+      seed: Math.random() * 100 + stageClockSec,
     });
+  }
+
+  function spawnStageParticle(cfg) {
+    if (stageParticles.length >= MAX_STAGE_PARTICLES) {
+      stageParticles.shift();
+    }
+    stageParticles.push({
+      kind: cfg.kind || 'ki_mote',
+      x: cfg.x || 0,
+      y: cfg.y || 0,
+      vx: cfg.vx || 0,
+      vy: cfg.vy || 0,
+      ax: cfg.ax || 0,
+      ay: cfg.ay || 0,
+      drag: cfg.drag != null ? cfg.drag : 0.96,
+      size: cfg.size || 4,
+      endSize: cfg.endSize != null ? cfg.endSize : 0.4,
+      color: cfg.color || '#38bdf8',
+      coreColor: cfg.coreColor || '#ffffff',
+      alpha: cfg.alpha != null ? cfg.alpha : 0.95,
+      age: 0,
+      life: Math.max(0.08, cfg.life || 0.36),
+      angle: cfg.angle || 0,
+      spin: cfg.spin || 0,
+      stretch: cfg.stretch || 1,
+      wobbleFreq: cfg.wobbleFreq || 0,
+      wobbleAmp: cfg.wobbleAmp || 0,
+      targetX: cfg.targetX != null ? cfg.targetX : null,
+      targetY: cfg.targetY != null ? cfg.targetY : null,
+      pullStrength: cfg.pullStrength || 0,
+      blend: cfg.blend || 'lighter',
+      seed: Math.random() * 100,
+    });
+  }
+
+  function emitHadokenMuzzleBurst(p) {
+    if (isReducedMotion()) return;
+    const x = p.startX;
+    const y = p.startY;
+    const dir = p.dir || 1;
+    if (p.style === 'metsu_denjin') {
+      for (let i = 0; i < 28; i++) {
+        const spread = (Math.random() - 0.5) * 1.45;
+        const spd = 140 + Math.random() * 340;
+        const isSpark = i % 3 === 0;
+        spawnStageParticle({
+          kind: isSpark ? 'denjin_spark' : 'ki_streak',
+          x: x + (Math.random() - 0.5) * 14,
+          y: y + (Math.random() - 0.5) * 26,
+          vx: dir * Math.cos(spread) * spd,
+          vy: Math.sin(spread) * spd,
+          drag: 0.91,
+          size: isSpark ? (3.5 + Math.random() * 3.5) : (4 + Math.random() * 4),
+          color: i % 3 === 0 ? '#ffffff' : (i % 2 === 0 ? '#38bdf8' : '#818cf8'),
+          life: 0.24 + Math.random() * 0.24,
+          stretch: isSpark ? 2.4 : 4.2,
+        });
+      }
+      // Recoil floor pebbles & dust kicked backward off Ryu's feet
+      for (let g = 0; g < 10; g++) {
+        spawnStageParticle({
+          kind: 'ki_mote',
+          x: x - dir * (28 + Math.random() * 44),
+          y: p.groundY - 3 - Math.random() * 6,
+          vx: -dir * (90 + Math.random() * 180),
+          vy: -(30 + Math.random() * 85),
+          ay: 260,
+          drag: 0.95,
+          size: 3 + Math.random() * 3,
+          color: g % 2 === 0 ? '#bae6fd' : '#a5b4fc',
+          alpha: 0.75,
+          life: 0.28 + Math.random() * 0.22,
+        });
+      }
+    } else if (p.style === 'fire_hadoken') {
+      const cnt = p.blazeCharged ? 24 : 16;
+      for (let i = 0; i < cnt; i++) {
+        const spread = (Math.random() - 0.5) * 1.35;
+        const spd = 110 + Math.random() * 250;
+        const isFlame = i % 3 === 0;
+        spawnStageParticle({
+          kind: isFlame ? 'flame_wisp' : 'ember',
+          x: x + (Math.random() - 0.5) * 12,
+          y: y + (Math.random() - 0.5) * 18,
+          vx: dir * Math.cos(spread) * spd,
+          vy: Math.sin(spread) * spd - 20,
+          ay: -120 - Math.random() * 80,
+          drag: 0.92,
+          size: isFlame ? (8 + Math.random() * 7) : (2.6 + Math.random() * 3.0),
+          color: i % 3 === 0 ? '#fde047' : (i % 2 === 0 ? '#ff5a1f' : '#dc2626'),
+          coreColor: '#fffbeb',
+          life: 0.24 + Math.random() * 0.28,
+          wobbleFreq: 16,
+          wobbleAmp: 45,
+        });
+      }
+    } else {
+      const cnt = p.denjinCharged ? 20 : 14;
+      for (let i = 0; i < cnt; i++) {
+        const spread = (Math.random() - 0.5) * 1.1;
+        const spd = 110 + Math.random() * 230;
+        const isDenjin = p.denjinCharged && i % 3 === 0;
+        spawnStageParticle({
+          kind: isDenjin ? 'denjin_spark' : 'ki_streak',
+          x: x + (Math.random() - 0.5) * 10,
+          y: y + (Math.random() - 0.5) * 18,
+          vx: dir * Math.cos(spread) * spd,
+          vy: Math.sin(spread) * spd,
+          drag: 0.91,
+          size: isDenjin ? (3 + Math.random() * 2.5) : (3 + Math.random() * 3),
+          color: isDenjin ? '#ffffff' : (i % 2 === 0 ? '#7dd3fc' : '#0ea5e9'),
+          life: 0.20 + Math.random() * 0.20,
+          stretch: 3.4,
+        });
+      }
+    }
+  }
+
+  function emitHadokenFlightParticles(p, dt) {
+    if (isReducedMotion() || p.holdAtT != null) return;
+    const rateScale = Math.min(2.5, dt * 60);
+    const dir = p.dir || 1;
+    const r = p.radius || 22;
+
+    if (p.style === 'metsu_denjin') {
+      const count = Math.max(4, Math.round(9.0 * rateScale));
+      for (let i = 0; i < count; i++) {
+        const roll = Math.random();
+        if (roll < 0.42) {
+          // High-velocity plasma beam streaks shearing off top & bottom of the colossal wave
+          const along = Math.random() * Math.min(260, Math.abs(p.x - p.startX));
+          spawnStageParticle({
+            kind: 'ki_streak',
+            x: p.x - dir * along,
+            y: p.y + (Math.random() - 0.5) * r * 2.1,
+            vx: -dir * (240 + Math.random() * 290),
+            vy: (Math.random() - 0.5) * 95,
+            drag: 0.93,
+            size: 4.0 + Math.random() * 4.2,
+            color: Math.random() < 0.38 ? '#ffffff' : (Math.random() < 0.55 ? '#38bdf8' : '#818cf8'),
+            life: 0.20 + Math.random() * 0.18,
+            stretch: 5.5,
+          });
+        } else if (roll < 0.72) {
+          // Luminous swirling Metsu plasma orbs shedding off the wave crest
+          spawnStageParticle({
+            kind: 'metsu_orb',
+            x: p.x - dir * (Math.random() * 140),
+            y: p.y + (Math.random() - 0.5) * r * 2.0,
+            vx: -dir * (80 + Math.random() * 165),
+            vy: (Math.random() - 0.5) * 150,
+            drag: 0.95,
+            size: 5.0 + Math.random() * 5.8,
+            color: Math.random() < 0.5 ? '#6366f1' : '#38bdf8',
+            coreColor: '#ffffff',
+            life: 0.26 + Math.random() * 0.24,
+          });
+        } else {
+          // Crackling Denjin electric diamond sparks near beam & skimming stone floor
+          const nearGround = Math.random() < 0.42;
+          spawnStageParticle({
+            kind: 'denjin_spark',
+            x: p.x - dir * (8 + Math.random() * 165),
+            y: nearGround ? (p.groundY - 4 - Math.random() * 14) : (p.y + (Math.random() - 0.5) * r * 2.3),
+            vx: -dir * (95 + Math.random() * 195),
+            vy: nearGround ? -(70 + Math.random() * 135) : ((Math.random() - 0.5) * 210),
+            drag: 0.91,
+            size: 3.6 + Math.random() * 3.8,
+            color: Math.random() < 0.5 ? '#ffffff' : '#bae6fd',
+            life: 0.18 + Math.random() * 0.18,
+            stretch: 3.0,
+          });
+        }
+      }
+    } else if (p.style === 'fire_hadoken') {
+      const mult = p.blazeCharged ? 1.55 : 1.1;
+      const count = Math.max(4, Math.round(7.2 * mult * rateScale));
+      for (let i = 0; i < count; i++) {
+        const roll = Math.random();
+        if (roll < 0.52) {
+          // Buoyant curling embers rising high off Ken's blazing fireball & skimming stone floor
+          const nearFloor = Math.random() < 0.18;
+          spawnStageParticle({
+            kind: 'ember',
+            x: p.x - dir * (Math.random() * 68),
+            y: nearFloor ? (p.groundY - 4 - Math.random() * 10) : (p.y + (Math.random() - 0.5) * r * 1.65),
+            vx: -dir * (75 + Math.random() * 175),
+            vy: nearFloor ? -(65 + Math.random() * 95) : ((Math.random() - 0.5) * 115 - 38),
+            ay: -165 - Math.random() * 110,
+            drag: 0.95,
+            size: (2.8 + Math.random() * 3.6) * (p.blazeCharged ? 1.22 : 1.0),
+            color: Math.random() < 0.45 ? '#fde047' : '#ff4d1a',
+            coreColor: '#ffffff',
+            life: 0.34 + Math.random() * 0.36,
+            wobbleFreq: 14 + Math.random() * 8,
+            wobbleAmp: 70,
+          });
+        } else if (roll < 0.84) {
+          // Billowing flickering flame wisps trailing all the way back toward Ken's hands
+          spawnStageParticle({
+            kind: 'flame_wisp',
+            x: p.x - dir * (6 + Math.random() * 44),
+            y: p.y + (Math.random() - 0.5) * r * 1.35,
+            vx: -dir * (55 + Math.random() * 115),
+            vy: -(34 + Math.random() * 78),
+            ay: -95,
+            drag: 0.93,
+            size: (9 + Math.random() * 9) * (p.blazeCharged ? 1.24 : 1.0),
+            endSize: 1.5,
+            color: Math.random() < 0.45 ? '#fb923c' : '#dc2626',
+            coreColor: '#fde047',
+            alpha: 0.80,
+            life: 0.26 + Math.random() * 0.24,
+          });
+        } else {
+          // Scorching dark-crimson charred ash cinders curling upward
+          spawnStageParticle({
+            kind: 'smoke_ash',
+            x: p.x - dir * (20 + Math.random() * 64),
+            y: p.y + (Math.random() - 0.5) * r * 1.35,
+            vx: -dir * (36 + Math.random() * 65),
+            vy: -(42 + Math.random() * 62),
+            drag: 0.94,
+            size: 6.5 + Math.random() * 6.5,
+            endSize: 15,
+            color: 'rgba(69, 10, 10, 0.56)',
+            alpha: 0.52,
+            life: 0.36 + Math.random() * 0.26,
+            blend: 'source-over',
+          });
+        }
+      }
+    } else {
+      // Ryu Hadoken: Disciplined laminar Ansatsuken ki streaks, luminous pearls, ground wind-shear, & Denjin sparks
+      const mult = p.denjinCharged ? 1.55 : 1.1;
+      const count = Math.max(3, Math.round(5.4 * mult * rateScale));
+      for (let i = 0; i < count; i++) {
+        const roll = Math.random();
+        if (roll < 0.44) {
+          spawnStageParticle({
+            kind: 'ki_streak',
+            x: p.x - dir * (4 + Math.random() * 44),
+            y: p.y + (Math.random() - 0.5) * r * 1.45,
+            vx: -dir * (165 + Math.random() * 215),
+            vy: (Math.random() - 0.5) * 42,
+            drag: 0.93,
+            size: 3.2 + Math.random() * 2.8,
+            color: Math.random() < 0.45 ? '#e0f2fe' : '#38bdf8',
+            coreColor: '#ffffff',
+            life: 0.22 + Math.random() * 0.18,
+            stretch: 4.6,
+          });
+        } else if (p.denjinCharged && roll < 0.82) {
+          // Vivid 4-point electric Denjin diamond sparks bursting off the orb & skimming floor
+          const nearGround = Math.random() < 0.24;
+          spawnStageParticle({
+            kind: 'denjin_spark',
+            x: p.x + (Math.random() - 0.5) * r * 2.2,
+            y: nearGround ? (p.groundY - 4 - Math.random() * 10) : (p.y + (Math.random() - 0.5) * r * 2.0),
+            vx: -dir * (75 + Math.random() * 165) + (Math.random() - 0.5) * 90,
+            vy: nearGround ? -(60 + Math.random() * 90) : ((Math.random() - 0.5) * 185),
+            drag: 0.90,
+            size: 3.6 + Math.random() * 3.4,
+            color: Math.random() < 0.5 ? '#ffffff' : '#bae6fd',
+            life: 0.18 + Math.random() * 0.18,
+            stretch: 2.8,
+          });
+        } else {
+          // Crisp luminous ki pearl motes & floor wind-shear particles
+          const nearFloor = Math.random() < 0.22;
+          spawnStageParticle({
+            kind: 'ki_mote',
+            x: p.x - dir * (6 + Math.random() * 52),
+            y: nearFloor ? (p.groundY - 4 - Math.random() * 8) : (p.y + (Math.random() - 0.5) * r * 1.5),
+            vx: -dir * (65 + Math.random() * 125),
+            vy: nearFloor ? -(20 + Math.random() * 45) : ((Math.random() - 0.5) * 65),
+            drag: 0.95,
+            size: 3.6 + Math.random() * 3.4,
+            color: '#0ea5e9',
+            coreColor: '#ffffff',
+            life: 0.28 + Math.random() * 0.24,
+          });
+        }
+      }
+    }
+  }
+
+  function emitHadokenImpactParticles(p) {
+    if (isReducedMotion()) return;
+    const x = p.endX;
+    const y = p.endY;
+    const dir = p.dir || 1;
+    const isWhiff = !!p.whiff;
+
+    if (p.style === 'metsu_denjin') {
+      const cnt = isWhiff ? 28 : 68;
+      for (let i = 0; i < cnt; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = (isWhiff ? 85 : 160) + Math.random() * (isWhiff ? 165 : 420);
+        const kind = i % 3 === 0 ? 'denjin_spark' : (i % 3 === 1 ? 'ki_streak' : 'metsu_orb');
+        spawnStageParticle({
+          kind,
+          x: x + (Math.random() - 0.5) * 28,
+          y: y + (Math.random() - 0.5) * 34,
+          vx: Math.cos(ang) * spd + dir * (isWhiff ? 25 : 70),
+          vy: Math.sin(ang) * spd - (i % 4 === 0 ? 90 : 0),
+          drag: 0.91,
+          size: kind === 'metsu_orb' ? (5.5 + Math.random() * 6.5) : (4.0 + Math.random() * 4.5),
+          color: i % 4 === 0 ? '#ffffff' : (i % 2 === 0 ? '#38bdf8' : '#818cf8'),
+          coreColor: '#ffffff',
+          life: 0.34 + Math.random() * 0.40,
+          stretch: kind === 'ki_streak' ? 5.2 : 2.8,
+        });
+      }
+    } else if (p.style === 'fire_hadoken') {
+      const cnt = isWhiff ? 22 : (p.blazeCharged ? 54 : 38);
+      for (let i = 0; i < cnt; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = (isWhiff ? 60 : 110) + Math.random() * (isWhiff ? 135 : 310);
+        const isFlame = i % 3 === 0;
+        const isAsh = !isFlame && i % 5 === 0;
+        spawnStageParticle({
+          kind: isAsh ? 'smoke_ash' : (isFlame ? 'flame_wisp' : 'ember'),
+          x: x + (Math.random() - 0.5) * 20,
+          y: y + (Math.random() - 0.5) * 22,
+          vx: Math.cos(ang) * spd + dir * 40,
+          vy: Math.sin(ang) * spd - 40,
+          ay: isAsh ? -65 : -160,
+          drag: 0.92,
+          size: isFlame ? (11 + Math.random() * 10) : (isAsh ? 9.5 : (3.2 + Math.random() * 3.8)),
+          endSize: isAsh ? 18 : 0.6,
+          color: isAsh ? 'rgba(69, 10, 10, 0.56)' : (i % 3 === 0 ? '#fde047' : (i % 2 === 0 ? '#ff5a1f' : '#dc2626')),
+          coreColor: '#fffbeb',
+          alpha: isAsh ? 0.52 : 0.96,
+          life: 0.34 + Math.random() * 0.40,
+          wobbleFreq: 14,
+          wobbleAmp: 58,
+          blend: isAsh ? 'source-over' : 'lighter',
+        });
+      }
+    } else {
+      const cnt = isWhiff ? 18 : (p.denjinCharged ? 44 : 32);
+      for (let i = 0; i < cnt; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = (isWhiff ? 60 : 105) + Math.random() * (isWhiff ? 125 : 285);
+        const isDenjin = p.denjinCharged && i % 3 === 0;
+        const isStreak = !isDenjin && i % 2 === 0;
+        spawnStageParticle({
+          kind: isDenjin ? 'denjin_spark' : (isStreak ? 'ki_streak' : 'ki_mote'),
+          x: x + (Math.random() - 0.5) * 18,
+          y: y + (Math.random() - 0.5) * 20,
+          vx: Math.cos(ang) * spd + dir * 40,
+          vy: Math.sin(ang) * spd,
+          drag: 0.91,
+          size: isDenjin ? (3.6 + Math.random() * 3.2) : (3.4 + Math.random() * 3.6),
+          color: isDenjin ? '#ffffff' : (i % 2 === 0 ? '#7dd3fc' : '#0ea5e9'),
+          coreColor: '#ffffff',
+          life: 0.28 + Math.random() * 0.32,
+          stretch: 4.2,
+        });
+      }
+    }
+  }
+
+  function emitHadokenChargeParticles(v, px, py, dt) {
+    if (isReducedMotion() || v.holdAtT != null) return;
+    const rateScale = Math.min(2.2, dt * 60);
+    if (v.type === 'ryu_metsu_charge') {
+      // Dramatic inward-converging Satsui/Denjin vacuum storm drawn into Ryu's cupped hands
+      const cnt = Math.max(3, Math.round(6.8 * rateScale));
+      for (let i = 0; i < cnt; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 65 + Math.random() * 115;
+        const sx = px + Math.cos(ang) * dist;
+        const sy = py + Math.sin(ang) * dist;
+        const kind = i % 3 === 0 ? 'denjin_spark' : (i % 2 === 0 ? 'ki_streak' : 'metsu_orb');
+        spawnStageParticle({
+          kind,
+          x: sx,
+          y: sy,
+          vx: -Math.cos(ang) * 210 - Math.sin(ang) * 95,
+          vy: -Math.sin(ang) * 210 + Math.cos(ang) * 95,
+          targetX: px,
+          targetY: py,
+          pullStrength: 14,
+          drag: 0.94,
+          size: kind === 'denjin_spark' ? (3.4 + Math.random() * 2.4) : (3.8 + Math.random() * 3.4),
+          color: kind === 'denjin_spark' ? '#ffffff' : (i % 2 === 0 ? '#818cf8' : '#38bdf8'),
+          coreColor: '#ffffff',
+          life: 0.28 + Math.random() * 0.18,
+          stretch: 3.4,
+        });
+      }
+    } else if (v.type === 'ken_hadoken_charge') {
+      const cnt = Math.max(2, Math.round((v.blazeCharged ? 5.2 : 3.6) * rateScale));
+      for (let i = 0; i < cnt; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 10 + Math.random() * 28;
+        const isFlame = i % 2 === 0;
+        spawnStageParticle({
+          kind: isFlame ? 'flame_wisp' : 'ember',
+          x: px + Math.cos(ang) * dist,
+          y: py + Math.sin(ang) * dist,
+          vx: (Math.random() - 0.5) * 68,
+          vy: -(55 + Math.random() * 105),
+          ay: -115,
+          drag: 0.94,
+          size: isFlame ? (7 + Math.random() * 6) : (2.6 + Math.random() * 2.8),
+          color: i % 2 === 0 ? '#fde047' : '#ff4d1a',
+          coreColor: '#ffffff',
+          life: 0.26 + Math.random() * 0.26,
+          wobbleFreq: 16,
+          wobbleAmp: 52,
+        });
+      }
+    } else {
+      const cnt = Math.max(2, Math.round((v.denjinCharged ? 4.0 : 2.8) * rateScale));
+      for (let i = 0; i < cnt; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 42 + Math.random() * 58;
+        spawnStageParticle({
+          kind: (v.denjinCharged && i % 2 === 0) ? 'denjin_spark' : 'ki_streak',
+          x: px + Math.cos(ang) * dist,
+          y: py + Math.sin(ang) * dist,
+          vx: -Math.cos(ang) * 145 - Math.sin(ang) * 65,
+          vy: -Math.sin(ang) * 145 + Math.cos(ang) * 65,
+          targetX: px,
+          targetY: py,
+          pullStrength: 11,
+          drag: 0.94,
+          size: 3.0 + Math.random() * 2.6,
+          color: (v.denjinCharged && i % 2 === 0) ? '#ffffff' : '#38bdf8',
+          life: 0.24 + Math.random() * 0.16,
+          stretch: 2.8,
+        });
+      }
+    }
+  }
+
+  function stepAndRenderStageParticles(c, dt) {
+    if (stageParticles.length === 0) return;
+    for (let i = stageParticles.length - 1; i >= 0; i--) {
+      const pt = stageParticles[i];
+      pt.age += dt;
+      if (pt.age >= pt.life) {
+        stageParticles.splice(i, 1);
+        continue;
+      }
+      const u = pt.age / pt.life;
+      if (pt.targetX != null && pt.targetY != null && pt.pullStrength > 0) {
+        const dx = pt.targetX - pt.x;
+        const dy = pt.targetY - pt.y;
+        pt.vx += dx * pt.pullStrength * dt;
+        pt.vy += dy * pt.pullStrength * dt;
+      }
+      pt.vx += pt.ax * dt;
+      pt.vy += pt.ay * dt;
+      if (pt.wobbleFreq > 0 && pt.wobbleAmp > 0) {
+        pt.vx += Math.sin(stageClockSec * pt.wobbleFreq + pt.seed) * pt.wobbleAmp * dt;
+      }
+      const damp = Math.pow(pt.drag, dt * 60);
+      pt.vx *= damp;
+      pt.vy *= damp;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.angle += pt.spin * dt;
+
+      const curSize = Math.max(0.5, pt.size + (pt.endSize - pt.size) * u);
+      const fade = u < 0.15 ? (u / 0.15) : (1 - (u - 0.15) / 0.85);
+      const curAlpha = Math.max(0, pt.alpha * fade);
+
+      c.save();
+      c.globalCompositeOperation = pt.blend || 'lighter';
+      c.globalAlpha = curAlpha;
+
+      if (pt.kind === 'ki_streak') {
+        const velAngle = Math.atan2(pt.vy, pt.vx);
+        const len = Math.max(curSize * 1.8, Math.min(44, Math.hypot(pt.vx, pt.vy) * 0.048 * pt.stretch));
+        c.translate(pt.x, pt.y);
+        c.rotate(velAngle);
+        c.strokeStyle = pt.color;
+        c.lineWidth = curSize * 0.85;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(-len * 0.6, 0);
+        c.lineTo(len * 0.4, 0);
+        c.stroke();
+        c.strokeStyle = pt.coreColor || '#ffffff';
+        c.lineWidth = curSize * 0.35;
+        c.beginPath();
+        c.moveTo(-len * 0.25, 0);
+        c.lineTo(len * 0.38, 0);
+        c.stroke();
+      } else if (pt.kind === 'denjin_spark') {
+        // Sharp 4-point electric star/diamond flash
+        c.translate(pt.x, pt.y);
+        c.rotate(Math.atan2(pt.vy, pt.vx));
+        c.fillStyle = pt.color;
+        c.beginPath();
+        c.moveTo(curSize * 2.1, 0);
+        c.lineTo(0, curSize * 0.55);
+        c.lineTo(-curSize * 2.1, 0);
+        c.lineTo(0, -curSize * 0.55);
+        c.closePath();
+        c.fill();
+        c.fillStyle = '#ffffff';
+        c.beginPath();
+        c.arc(0, 0, curSize * 0.45, 0, Math.PI * 2);
+        c.fill();
+      } else if (pt.kind === 'flame_wisp') {
+        const g = c.createRadialGradient(pt.x, pt.y, curSize * 0.1, pt.x, pt.y, curSize * 1.4);
+        g.addColorStop(0, pt.coreColor || '#fde047');
+        g.addColorStop(0.48, pt.color);
+        g.addColorStop(1, 'rgba(220, 38, 38, 0)');
+        c.fillStyle = g;
+        c.beginPath();
+        c.arc(pt.x, pt.y, curSize * 1.4, 0, Math.PI * 2);
+        c.fill();
+      } else if (pt.kind === 'smoke_ash') {
+        c.fillStyle = pt.color;
+        c.beginPath();
+        c.arc(pt.x, pt.y, curSize, 0, Math.PI * 2);
+        c.fill();
+      } else if (pt.kind === 'ember') {
+        c.fillStyle = pt.color;
+        c.beginPath();
+        c.arc(pt.x, pt.y, curSize * 1.35, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = pt.coreColor || '#fffbeb';
+        c.beginPath();
+        c.arc(pt.x, pt.y, curSize * 0.58, 0, Math.PI * 2);
+        c.fill();
+      } else {
+        // ki_mote / metsu_orb
+        const g = c.createRadialGradient(pt.x, pt.y, curSize * 0.1, pt.x, pt.y, curSize * 1.7);
+        g.addColorStop(0, pt.coreColor || '#ffffff');
+        g.addColorStop(0.45, pt.color);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = g;
+        c.beginPath();
+        c.arc(pt.x, pt.y, curSize * 1.7, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.restore();
+    }
   }
 
   function getFighterActiveFrameKey(f) {
@@ -1217,6 +1855,22 @@ const StandeeStage = (() => {
       const distSpaces = Math.max(1, Math.abs((strikeSpaces.p1 || (att ? att.space : 2)) - (strikeSpaces.p2 || (def ? def.space : 6))));
       const distPx = (att && def && att.active && def.active) ? Math.abs(def.x - att.x) : (distSpaces * 92);
 
+      let deferDefendUntilProjectile = false;
+      const triggerDefendRecoil = () => {
+        if (!def || !def.active) return;
+        def.zPriority = 3;
+        const defChoreo = resolveStandeeChoreography(def.charKey, defSide && defSide.cardKey, 'hit_defend', {
+          damageDealt: payload.damage || 0,
+          effectiveArmor: defSide && defSide.effectiveStats ? (defSide.effectiveStats.armor || 0) : 0,
+          effectiveGuard: defSide && defSide.effectiveStats ? (defSide.effectiveStats.guard || 0) : 0,
+          guardBroken: !!payload.guardBroken,
+          exceeded: def.exceeded,
+          reducedHitStop: isReducedMotion(),
+        });
+        startChoreography(def, defChoreo);
+        if (defChoreo.vfx) spawnStageVfx(defId, defChoreo.vfx);
+      };
+
       if (att && att.active) {
         att.zPriority = 4;
         const attChoreo = resolveStandeeChoreography(att.charKey, attSide && attSide.cardKey, 'hit_attack', {
@@ -1231,21 +1885,14 @@ const StandeeStage = (() => {
           reducedHitStop: isReducedMotion(),
         });
         startChoreography(att, attChoreo, { distanceToTargetPx: distPx });
-        if (attChoreo.projectile) spawnProjectile(attId, defId, attSide && attSide.cardKey, attChoreo);
+        if (attChoreo.projectile) {
+          deferDefendUntilProjectile = !isReducedMotion() && !attChoreo.projectile.whiff;
+          spawnProjectile(attId, defId, attSide && attSide.cardKey, attChoreo, deferDefendUntilProjectile ? triggerDefendRecoil : null);
+        }
         if (attChoreo.vfx) spawnStageVfx(attId, attChoreo.vfx);
       }
-      if (def && def.active) {
-        def.zPriority = 3;
-        const defChoreo = resolveStandeeChoreography(def.charKey, defSide && defSide.cardKey, 'hit_defend', {
-          damageDealt: payload.damage || 0,
-          effectiveArmor: defSide && defSide.effectiveStats ? (defSide.effectiveStats.armor || 0) : 0,
-          effectiveGuard: defSide && defSide.effectiveStats ? (defSide.effectiveStats.guard || 0) : 0,
-          guardBroken: !!payload.guardBroken,
-          exceeded: def.exceeded,
-          reducedHitStop: isReducedMotion(),
-        });
-        startChoreography(def, defChoreo);
-        if (defChoreo.vfx) spawnStageVfx(defId, defChoreo.vfx);
+      if (!deferDefendUntilProjectile) {
+        triggerDefendRecoil();
       }
     });
 
@@ -2692,46 +3339,511 @@ const StandeeStage = (() => {
       }
     }
 
-    // Active projectiles (Hadoken / Metsu Hadoken)
+    // ============================================================
+    // ACTIVE PROJECTILES — Lore-Differentiated Hadoken & Metsu Hadoken
+    // ============================================================
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const p = projectiles[i];
-      p.elapsed += dt;
-      const t = Math.min(1, p.elapsed / Math.max(0.05, p.duration));
-      const e = StandeeRigMath.quinticEase(t);
+      if (p.holdAtT != null) {
+        p.elapsed = p.releaseAtSec + p.holdAtT * p.duration;
+      } else {
+        p.elapsed += dt;
+      }
+
+      // Wait until the cast frame snaps forward before launching projectile
+      if (p.elapsed < p.releaseAtSec) {
+        continue;
+      }
+      if (!p.released) {
+        p.released = true;
+        // Re-lock launch origin to exact live palm midpoint at instant of release
+        const attLive = fighters[p.attPid];
+        if (attLive && attLive.active) {
+          const castFrame = (attLive.charKey === 'ryu' || attLive.charKey === 'ken') ? 'hadoken_cast' : null;
+          const livePalm = getFighterPalmPoint(attLive, castFrame, p.style === 'metsu_denjin' ? 0.03 : 0.02);
+          p.startX = livePalm.x;
+          p.startY = livePalm.y;
+          p.groundY = attLive.groundY;
+        }
+        if (!isReducedMotion()) {
+          triggerCameraEffect(p.style === 'metsu_denjin' ? 0.044 : 0.016, 0, -p.dir * (p.style === 'metsu_denjin' ? 9 : 4));
+        }
+        emitHadokenMuzzleBurst(p);
+      }
+
+      const flightElapsed = Math.max(0, p.elapsed - p.releaseAtSec);
+      const t = Math.min(1, flightElapsed / Math.max(0.05, p.duration));
+      // Snappy forward acceleration easing (fast out of the palms, crisp travel)
+      const e = p.style === 'metsu_denjin'
+        ? (1 - Math.pow(1 - t, 2.35))
+        : (p.style === 'fire_hadoken' ? (1 - Math.pow(1 - t, 2.1)) : (1 - Math.pow(1 - t, 2.5)));
       p.x = p.startX + (p.endX - p.startX) * e;
       p.y = p.startY + (p.endY - p.startY) * e;
+      emitHadokenFlightParticles(p, dt);
+
+      const fadeAlpha = p.whiff
+        ? (t > 0.62 ? Math.max(0, (1 - t) / 0.38) : 1)
+        : (t > 0.92 ? Math.max(0, (1 - t) / 0.08) : 1);
+      const scaleIn = Math.min(1, t * 7.5);
+      const pulse = 0.5 + 0.5 * Math.sin(stageClockSec * 36 + p.seed);
+      const r = p.radius * (0.72 + 0.28 * scaleIn) * (p.whiff ? (1 - t * 0.22) : 1);
 
       c.save();
       c.globalCompositeOperation = 'lighter';
-      const alpha = p.whiff ? (1 - t * 0.85) : (t > 0.85 ? (1 - t) / 0.15 : 1);
-      c.globalAlpha = Math.max(0, alpha);
+      c.globalAlpha = Math.max(0, fadeAlpha);
 
-      // Comet tail
-      const tailLen = (p.style === 'metsu_denjin' ? 96 : 64) * p.dir;
-      const tGrad = c.createLinearGradient(p.x - tailLen, p.y, p.x, p.y);
-      tGrad.addColorStop(0, 'rgba(0,0,0,0)');
-      tGrad.addColorStop(1, p.trailColor);
-      c.fillStyle = tGrad;
-      c.beginPath();
-      c.moveTo(p.x - tailLen, p.y);
-      c.lineTo(p.x, p.y - p.radius * 0.72);
-      c.lineTo(p.x + p.dir * p.radius * 0.4, p.y);
-      c.lineTo(p.x, p.y + p.radius * 0.72);
-      c.closePath();
-      c.fill();
+      if (p.style === 'metsu_denjin') {
+        // ============================================================
+        // RYU METSU HADOKEN (ULTRA): Cataclysmic Satsui-no-Hado / Denjin Plasma Mega-Wave
+        // ============================================================
+        const beamSpan = Math.max(36, Math.abs(p.x - p.startX));
+        const beamTailX = p.startX + p.dir * Math.max(0, beamSpan - Math.min(beamSpan, 520));
+        const bw = (p.beamWidth || 52) * (0.78 + 0.22 * scaleIn) * (0.94 + 0.12 * pulse);
 
-      // Core orb
-      const orbGrad = c.createRadialGradient(p.x, p.y, p.radius * 0.12, p.x, p.y, p.radius * 1.45);
-      orbGrad.addColorStop(0, p.coreColor);
-      orbGrad.addColorStop(0.42, p.trailColor);
-      orbGrad.addColorStop(1, 'rgba(0,0,0,0)');
-      c.fillStyle = orbGrad;
-      c.beginPath();
-      c.arc(p.x, p.y, p.radius * 1.45, 0, Math.PI * 2);
-      c.fill();
+        // 1. Scorched Electric Indigo-Cyan Ground Glow & Floor Lightning Strikes
+        const groundSpan = Math.max(90, beamSpan * 0.9);
+        const gGrad = c.createRadialGradient(p.x - p.dir * 24, p.groundY - 3, 6, p.x - p.dir * 24, p.groundY - 3, groundSpan * 0.65);
+        gGrad.addColorStop(0, 'rgba(129, 140, 248, 0.55)');
+        gGrad.addColorStop(0.45, 'rgba(56, 189, 248, 0.28)');
+        gGrad.addColorStop(1, 'rgba(79, 70, 229, 0)');
+        c.fillStyle = gGrad;
+        c.beginPath();
+        c.ellipse(p.x - p.dir * 24, p.groundY - 3, groundSpan * 0.62, 18, 0, 0, Math.PI * 2);
+        c.fill();
+
+        // Floor lightning arcs striking pavement beneath the surging mega-wave
+        for (let gl = 0; gl < 2; gl++) {
+          const frac = 0.28 + gl * 0.42;
+          const gx = p.startX + (p.x - p.startX) * frac;
+          const gy = p.y + (Math.sin(stageClockSec * 28 + gl * 4 + p.seed) * bw * 0.3);
+          c.strokeStyle = gl === 0 ? '#e0e7ff' : '#38bdf8';
+          c.lineWidth = 2.4;
+          drawLightningArc(c, gx, gy, gx - p.dir * 22, p.groundY - 3, 5, 11, stageClockSec * 34 + gl * 9);
+        }
+
+        // 2. Sustained Multi-Layer Plasma Beam connecting Ryu's hands to advancing mega-head
+        const outerBeamGrad = c.createLinearGradient(beamTailX, p.y, p.x, p.y);
+        outerBeamGrad.addColorStop(0, 'rgba(79, 70, 229, 0.15)');
+        outerBeamGrad.addColorStop(0.25, 'rgba(99, 102, 241, 0.72)');
+        outerBeamGrad.addColorStop(0.75, 'rgba(56, 189, 248, 0.88)');
+        outerBeamGrad.addColorStop(1, 'rgba(224, 231, 255, 0.95)');
+        c.fillStyle = outerBeamGrad;
+        c.beginPath();
+        c.moveTo(beamTailX, p.y - bw * 0.36);
+        const beamSegs = 8;
+        for (let s = 1; s <= beamSegs; s++) {
+          const sf = s / beamSegs;
+          const sx = beamTailX + (p.x - beamTailX) * sf;
+          const wave = Math.sin(stageClockSec * 42 - sf * 10 + p.seed) * 7 * sf;
+          c.lineTo(sx, p.y - bw * (0.42 + 0.56 * sf) + wave);
+        }
+        c.lineTo(p.x + p.dir * r * 0.8, p.y);
+        for (let s = beamSegs; s >= 1; s--) {
+          const sf = s / beamSegs;
+          const sx = beamTailX + (p.x - beamTailX) * sf;
+          const wave = Math.cos(stageClockSec * 38 - sf * 10 + p.seed) * 7 * sf;
+          c.lineTo(sx, p.y + bw * (0.42 + 0.56 * sf) + wave);
+        }
+        c.lineTo(beamTailX, p.y + bw * 0.36);
+        c.closePath();
+        c.fill();
+
+        // Mid cobalt-cyan high-pressure stream (sculpted smooth beam shaft, no blocky polygon tip)
+        const midGrad = c.createLinearGradient(beamTailX, p.y, p.x, p.y);
+        midGrad.addColorStop(0, 'rgba(56, 189, 248, 0.25)');
+        midGrad.addColorStop(0.38, 'rgba(56, 189, 248, 0.92)');
+        midGrad.addColorStop(1, '#e0f2fe');
+        c.fillStyle = midGrad;
+        c.beginPath();
+        c.moveTo(beamTailX, p.y - bw * 0.18);
+        c.quadraticCurveTo(beamTailX + (p.x - beamTailX) * 0.65, p.y - bw * 0.42, p.x, p.y - bw * 0.46);
+        c.arc(p.x, p.y, bw * 0.46, p.dir > 0 ? -Math.PI * 0.5 : Math.PI * 0.5, p.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5, p.dir < 0);
+        c.quadraticCurveTo(beamTailX + (p.x - beamTailX) * 0.65, p.y + bw * 0.42, beamTailX, p.y + bw * 0.18);
+        c.closePath();
+        c.fill();
+
+        // Blinding white laser-ki spine
+        c.strokeStyle = '#ffffff';
+        c.lineWidth = Math.max(9, bw * 0.30);
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(beamTailX + p.dir * 6, p.y);
+        c.lineTo(p.x + p.dir * r * 0.20, p.y);
+        c.stroke();
+
+        // Twin Helical Cobalt-Violet Energy Ribbons coiling along the beam shaft
+        for (let hl = 0; hl < 2; hl++) {
+          const hPhase = stageClockSec * 28 + hl * Math.PI + p.seed;
+          c.strokeStyle = hl === 0 ? '#a5b4fc' : '#7dd3fc';
+          c.lineWidth = 3.4;
+          c.beginPath();
+          const hSteps = 14;
+          for (let hs = 0; hs <= hSteps; hs++) {
+            const hf = hs / hSteps;
+            const hx = beamTailX + (p.x - beamTailX) * hf;
+            const hy = p.y + Math.sin(hPhase - hf * 12) * bw * (0.45 + hf * 0.52);
+            if (hs === 0) c.moveTo(hx, hy);
+            else c.lineTo(hx, hy);
+          }
+          c.stroke();
+        }
+
+        // 3. Mach-Cone Shockwave Rings pulsing along the beam
+        const ringCount = 5;
+        for (let rk = 0; rk < ringCount; rk++) {
+          const rFrac = ((rk / ringCount) + stageClockSec * 2.8) % 1.0;
+          const rx = beamTailX + (p.x - beamTailX) * rFrac;
+          const ryRad = bw * (0.55 + rFrac * 0.92);
+          const rxRad = 9 + rFrac * 13;
+          c.strokeStyle = rk % 2 === 0 ? '#e0e7ff' : '#38bdf8';
+          c.lineWidth = 3.4 - rFrac * 1.1;
+          c.globalAlpha = fadeAlpha * (0.38 + rFrac * 0.55);
+          c.beginPath();
+          c.ellipse(rx, p.y, rxRad, ryRad, 0, 0, Math.PI * 2);
+          c.stroke();
+        }
+        c.globalAlpha = fadeAlpha;
+
+        // 4. Sculpted Rounded Mega-Head Plasma Wave + Twin-Palm Ki Core
+        const outerHalo = c.createRadialGradient(p.x, p.y, r * 0.16, p.x, p.y, r * 2.45);
+        outerHalo.addColorStop(0, '#ffffff');
+        outerHalo.addColorStop(0.26, '#e0e7ff');
+        outerHalo.addColorStop(0.50, '#38bdf8');
+        outerHalo.addColorStop(0.76, 'rgba(99, 102, 241, 0.78)');
+        outerHalo.addColorStop(1, 'rgba(79, 70, 229, 0)');
+        c.fillStyle = outerHalo;
+        c.beginPath();
+        c.arc(p.x, p.y, r * 2.45, 0, Math.PI * 2);
+        c.fill();
+
+        // Smooth incandescent rounded wave dome
+        const domeGrad = c.createRadialGradient(p.x + p.dir * r * 0.16, p.y, r * 0.08, p.x, p.y, r * 1.25);
+        domeGrad.addColorStop(0, '#ffffff');
+        domeGrad.addColorStop(0.52, '#e0f2fe');
+        domeGrad.addColorStop(0.84, '#38bdf8');
+        domeGrad.addColorStop(1, 'rgba(99, 102, 241, 0)');
+        c.fillStyle = domeGrad;
+        c.beginPath();
+        c.ellipse(p.x + p.dir * r * 0.12, p.y, r * 1.28, r * 1.12, 0, 0, Math.PI * 2);
+        c.fill();
+
+        // Bow-shock leading crescent
+        c.strokeStyle = '#ffffff';
+        c.lineWidth = 6.0;
+        c.beginPath();
+        c.arc(p.x + p.dir * r * 0.22, p.y, r * 1.15, p.dir > 0 ? -1.15 : (Math.PI - 1.15), p.dir > 0 ? 1.15 : (Math.PI + 1.15));
+        c.stroke();
+
+        // Iconic glowing twin-palm silhouette pushing inside the Metsu wave core
+        c.save();
+        c.translate(p.x + p.dir * r * 0.16, p.y);
+        c.scale(p.dir, 1);
+        c.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        for (const pySign of [-1, 1]) {
+          c.beginPath();
+          c.ellipse(0, pySign * r * 0.28, r * 0.34, r * 0.20, pySign * 0.24, 0, Math.PI * 2);
+          c.fill();
+          for (let fg = 0; fg < 3; fg++) {
+            c.beginPath();
+            c.ellipse(r * (0.28 + fg * 0.06), pySign * r * (0.14 + fg * 0.11), r * 0.16, r * 0.06, pySign * 0.15, 0, Math.PI * 2);
+            c.fill();
+          }
+        }
+        c.restore();
+
+        // 5. Wild Crackling Denjin Lightning Tendrils coiling around beam & leading head
+        for (let la = 0; la < 5; la++) {
+          const lStart = beamTailX + (p.x - beamTailX) * (0.10 + la * 0.18);
+          const yOff1 = Math.sin(stageClockSec * 30 + la * 2.1 + p.seed) * bw * 0.72;
+          const yOff2 = Math.cos(stageClockSec * 34 + la * 1.7 + p.seed) * r * 1.35;
+          c.strokeStyle = la % 2 === 0 ? '#ffffff' : '#a5b4fc';
+          c.lineWidth = la % 2 === 0 ? 2.8 : 3.6;
+          drawLightningArc(c, lStart, p.y + yOff1, p.x + p.dir * r * 0.75, p.y + yOff2, 6, 16, stageClockSec * 40 + la * 5);
+        }
+      } else if (p.style === 'fire_hadoken') {
+        // ============================================================
+        // KEN HADOKEN: Aggressive, Flashy, Fire-Infused Shoto Fireball
+        // ============================================================
+        const blaze = p.blazeCharged ? 1.28 : 1.0;
+        const tailLen = (88 * blaze + 18 * pulse) * p.dir;
+
+        // 1. Scorched Amber-Red Floor Reflection beneath the blazing fireball
+        const floorGrad = c.createRadialGradient(p.x - p.dir * 12, p.groundY - 4, 4, p.x - p.dir * 12, p.groundY - 4, 72 * blaze);
+        floorGrad.addColorStop(0, 'rgba(251, 146, 60, 0.50)');
+        floorGrad.addColorStop(0.55, 'rgba(220, 38, 38, 0.24)');
+        floorGrad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+        c.fillStyle = floorGrad;
+        c.beginPath();
+        c.ellipse(p.x - p.dir * 12, p.groundY - 4, 68 * blaze, 13, 0, 0, Math.PI * 2);
+        c.fill();
+
+        // 2. Turbulent Licking Flame Tongues streaming behind the fireball
+        const tongueCount = p.blazeCharged ? 7 : 5;
+        for (let fl = 0; fl < tongueCount; fl++) {
+          const frac = (fl / (tongueCount - 1)) * 2 - 1; // -1..1 vertical spread
+          const wave1 = Math.sin(stageClockSec * 38 + fl * 1.9 + p.seed);
+          const wave2 = Math.cos(stageClockSec * 29 + fl * 2.7 + p.seed);
+          const tLen = tailLen * (0.72 + 0.44 * (1 - Math.abs(frac) * 0.55) + 0.14 * wave1);
+          const baseW = r * (0.58 - Math.abs(frac) * 0.22);
+          const tipY = p.y + frac * r * 1.05 + wave2 * 12;
+          const midX = p.x - tLen * 0.48;
+          const midY = p.y + frac * r * 0.52 + wave1 * 10;
+
+          const fGrad = c.createLinearGradient(p.x - tLen, tipY, p.x + p.dir * r * 0.4, p.y);
+          fGrad.addColorStop(0, 'rgba(185, 28, 28, 0)');
+          fGrad.addColorStop(0.35, 'rgba(239, 68, 68, 0.72)');
+          fGrad.addColorStop(0.72, 'rgba(251, 146, 60, 0.90)');
+          fGrad.addColorStop(1, '#fde047');
+          c.fillStyle = fGrad;
+          c.beginPath();
+          c.moveTo(p.x + p.dir * r * 0.25, p.y + frac * r * 0.22 - baseW * 0.5);
+          c.quadraticCurveTo(midX, midY - baseW * 0.65, p.x - tLen, tipY);
+          c.quadraticCurveTo(midX, midY + baseW * 0.65, p.x + p.dir * r * 0.25, p.y + frac * r * 0.22 + baseW * 0.5);
+          c.closePath();
+          c.fill();
+        }
+
+        // 3. Expanding Scorched Heat-Wave Rings behind Ken's fireball
+        for (let hr = 0; hr < 2; hr++) {
+          const hFrac = ((hr * 0.5) + stageClockSec * 3.4) % 1.0;
+          const hx = p.x - p.dir * (14 + hFrac * 58 * blaze);
+          c.strokeStyle = hr === 0 ? '#fde047' : '#ff5a1f';
+          c.lineWidth = (3.2 - hFrac * 2.0) * blaze;
+          c.globalAlpha = fadeAlpha * (1 - hFrac) * 0.72;
+          c.beginPath();
+          c.ellipse(hx, p.y, 7 + hFrac * 9, r * (0.82 + hFrac * 0.62), 0, 0, Math.PI * 2);
+          c.stroke();
+        }
+        c.globalAlpha = fadeAlpha;
+
+        // 4. Roaring Outer Inferno Corona + Spinning Spiral Flame Flares
+        const coronaGrad = c.createRadialGradient(p.x, p.y, r * 0.14, p.x, p.y, r * 1.95 * blaze);
+        coronaGrad.addColorStop(0, '#ffffff');
+        coronaGrad.addColorStop(0.24, '#fef08a');
+        coronaGrad.addColorStop(0.52, '#ff5a1f');
+        coronaGrad.addColorStop(0.78, 'rgba(220, 38, 38, 0.65)');
+        coronaGrad.addColorStop(1, 'rgba(185, 28, 28, 0)');
+        c.fillStyle = coronaGrad;
+        c.beginPath();
+        c.arc(p.x, p.y, r * 1.95 * blaze, 0, Math.PI * 2);
+        c.fill();
+
+        // Spinning turbulent flame arcs licking around the core
+        for (let sa = 0; sa < 3; sa++) {
+          const spinAng = stageClockSec * 16 * p.dir + (sa * Math.PI * 2) / 3 + p.seed;
+          c.strokeStyle = sa === 0 ? '#fef08a' : '#ff4d1a';
+          c.lineWidth = (4.2 - sa * 0.8) * blaze;
+          c.lineCap = 'round';
+          c.beginPath();
+          c.arc(p.x, p.y, r * (0.94 + sa * 0.16), spinAng, spinAng + 1.45);
+          c.stroke();
+        }
+
+        // Jagged fiery leading crest
+        c.fillStyle = '#fffbeb';
+        c.beginPath();
+        const corePts = 10;
+        for (let cp = 0; cp < corePts; cp++) {
+          const a = (cp / corePts) * Math.PI * 2 + stageClockSec * 11;
+          const jitterR = r * (0.62 + 0.18 * Math.sin(cp * 3.1 + stageClockSec * 32));
+          const cx = p.x + Math.cos(a) * jitterR * (Math.cos(a) * p.dir > 0 ? 1.15 : 0.92);
+          const cy = p.y + Math.sin(a) * jitterR * 0.88;
+          if (cp === 0) c.moveTo(cx, cy);
+          else c.lineTo(cx, cy);
+        }
+        c.closePath();
+        c.fill();
+
+        // 5. Shedding Glowing Embers & Rising Cinders trailing behind
+        const emberCount = p.blazeCharged ? 16 : 11;
+        for (let em = 0; em < emberCount; em++) {
+          const eCycle = (stageClockSec * 2.8 + em * 0.27 + p.seed) % 1.0;
+          const ex = p.x - p.dir * (eCycle * 115 * blaze + (em % 3) * 10);
+          const ey = p.y + Math.sin(em * 4.3 + stageClockSec * 14) * r * (0.85 + eCycle * 0.8) - eCycle * 26;
+          const er = Math.max(1.5, (4.2 - eCycle * 3.0) * blaze);
+          c.fillStyle = em % 3 === 0 ? '#ffffff' : (em % 2 === 0 ? '#fde047' : '#ff5a1f');
+          c.globalAlpha = fadeAlpha * (1 - eCycle) * 0.95;
+          c.beginPath();
+          c.arc(ex, ey, er, 0, Math.PI * 2);
+          c.fill();
+        }
+      } else {
+        // ============================================================
+        // RYU HADOKEN: Disciplined Pure Ansatsuken Ki Wave (+ Denjin on Crit/Exceed)
+        // ============================================================
+        const denjin = p.denjinCharged ? 1.18 : 1.0;
+        const tailLen = (86 * denjin + 12 * pulse) * p.dir;
+
+        // 1. Crisp Ground Wind-Wake & Cobalt Floor Sheen beneath the ki orb
+        const windGrad = c.createRadialGradient(p.x - p.dir * 10, p.groundY - 3, 4, p.x - p.dir * 10, p.groundY - 3, 62 * denjin);
+        windGrad.addColorStop(0, 'rgba(56, 189, 248, 0.42)');
+        windGrad.addColorStop(0.55, 'rgba(14, 165, 233, 0.18)');
+        windGrad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+        c.fillStyle = windGrad;
+        c.beginPath();
+        c.ellipse(p.x - p.dir * 10, p.groundY - 3, 58 * denjin, 11, 0, 0, Math.PI * 2);
+        c.fill();
+
+        // Crisp ground air-shear streaks
+        c.strokeStyle = 'rgba(186, 230, 253, 0.65)';
+        c.lineWidth = 1.8;
+        for (let ws = 0; ws < 3; ws++) {
+          const wx = p.x - p.dir * (12 + ws * 26);
+          c.beginPath();
+          c.moveTo(wx, p.groundY - 4 - ws * 3);
+          c.lineTo(wx - p.dir * 26, p.groundY - 2 - ws * 2);
+          c.stroke();
+        }
+
+        // 2. Smooth Laminar Multi-Ribbon Ansatsuken Ki Stream
+        const outerTail = c.createLinearGradient(p.x - tailLen * 1.15, p.y, p.x + p.dir * r * 0.4, p.y);
+        outerTail.addColorStop(0, 'rgba(2, 132, 199, 0)');
+        outerTail.addColorStop(0.35, 'rgba(14, 165, 233, 0.68)');
+        outerTail.addColorStop(0.80, 'rgba(56, 189, 248, 0.92)');
+        outerTail.addColorStop(1, '#e0f2fe');
+        c.fillStyle = outerTail;
+        c.beginPath();
+        c.moveTo(p.x - tailLen * 1.15, p.y);
+        c.quadraticCurveTo(p.x - tailLen * 0.45, p.y - r * 0.98, p.x + p.dir * r * 0.35, p.y - r * 0.72);
+        c.lineTo(p.x + p.dir * r * 0.65, p.y);
+        c.lineTo(p.x + p.dir * r * 0.35, p.y + r * 0.72);
+        c.quadraticCurveTo(p.x - tailLen * 0.45, p.y + r * 0.98, p.x - tailLen * 1.15, p.y);
+        c.closePath();
+        c.fill();
+
+        // Laminar spiraling ki ribbons
+        for (let rb = 0; rb < 2; rb++) {
+          const phase = stageClockSec * 24 + rb * Math.PI + p.seed;
+          c.strokeStyle = rb === 0 ? '#bae6fd' : '#38bdf8';
+          c.lineWidth = 2.6;
+          c.beginPath();
+          for (let seg = 0; seg <= 8; seg++) {
+            const sf = seg / 8;
+            const rx = p.x - tailLen * sf;
+            const ry = p.y + Math.sin(phase - sf * 7.5) * r * 0.56 * (1 - sf * 0.65);
+            if (seg === 0) c.moveTo(rx, ry);
+            else c.lineTo(rx, ry);
+          }
+          c.stroke();
+        }
+
+        // 3. Concentric Vacuum Shock Rings trailing the disciplined ki sphere
+        for (let vr = 0; vr < 3; vr++) {
+          const vFrac = ((vr / 3) + stageClockSec * 3.0) % 1.0;
+          const vx = p.x - p.dir * (10 + vFrac * 68 * denjin);
+          c.strokeStyle = vr === 0 ? '#ffffff' : '#38bdf8';
+          c.lineWidth = 2.6 - vFrac * 1.6;
+          c.globalAlpha = fadeAlpha * (1 - vFrac) * 0.78;
+          c.beginPath();
+          c.ellipse(vx, p.y, 5 + vFrac * 7, r * (0.76 + vFrac * 0.48), 0, 0, Math.PI * 2);
+          c.stroke();
+        }
+        c.globalAlpha = fadeAlpha;
+
+        // 4. Pure Cobalt-Cyan Surging Orb + Swirling Inner Shell + Bow Shock Crescent
+        const orbGrad = c.createRadialGradient(p.x + p.dir * r * 0.12, p.y, r * 0.10, p.x, p.y, r * 1.85 * denjin);
+        orbGrad.addColorStop(0, '#ffffff');
+        orbGrad.addColorStop(0.28, '#e0f2fe');
+        orbGrad.addColorStop(0.55, '#38bdf8');
+        orbGrad.addColorStop(0.80, 'rgba(2, 132, 199, 0.68)');
+        orbGrad.addColorStop(1, 'rgba(2, 132, 199, 0)');
+        c.fillStyle = orbGrad;
+        c.beginPath();
+        c.arc(p.x, p.y, r * 1.85 * denjin, 0, Math.PI * 2);
+        c.fill();
+
+        // Swirling ki energy crescents around sphere
+        for (let sc = 0; sc < 2; sc++) {
+          const ang = stageClockSec * 14 * p.dir + sc * Math.PI + p.seed;
+          c.strokeStyle = sc === 0 ? '#ffffff' : '#7dd3fc';
+          c.lineWidth = 3.2;
+          c.lineCap = 'round';
+          c.beginPath();
+          c.arc(p.x, p.y, r * 0.92, ang, ang + 1.55);
+          c.stroke();
+        }
+
+        // Crisp white-hot leading crescent wave
+        c.strokeStyle = '#ffffff';
+        c.lineWidth = 4.6;
+        c.beginPath();
+        c.arc(p.x + p.dir * r * 0.16, p.y, r * 0.95, p.dir > 0 ? -1.05 : (Math.PI - 1.05), p.dir > 0 ? 1.05 : (Math.PI + 1.05));
+        c.stroke();
+
+        // Iconic subtle twin-palm silhouette inside Ryu's pure Hadoken core
+        c.save();
+        c.translate(p.x + p.dir * r * 0.08, p.y);
+        c.scale(p.dir, 1);
+        c.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        for (const pySign of [-1, 1]) {
+          c.beginPath();
+          c.ellipse(0, pySign * r * 0.25, r * 0.28, r * 0.16, pySign * 0.2, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.restore();
+
+        // 5. Denjin Electric Lightning Storm when Critical (+2 Speed) or Exceeded!
+        if (p.denjinCharged) {
+          // Electric violet-cyan outer corona ring distinguishing Denjin from standard Hadoken
+          c.strokeStyle = '#a5b4fc';
+          c.lineWidth = 3.2;
+          c.beginPath();
+          c.arc(p.x, p.y, r * 1.32, 0, Math.PI * 2);
+          c.stroke();
+
+          // Bold jagged lightning arcs snapping around & ahead of the Denjin orb
+          for (let da = 0; da < 5; da++) {
+            const ang1 = stageClockSec * 18 + da * 1.28;
+            const ax1 = p.x - p.dir * (16 + da * 20);
+            const ay1 = p.y + Math.sin(ang1) * r * 1.25;
+            const ax2 = p.x + p.dir * (r * (0.95 + (da % 2) * 0.65));
+            const ay2 = p.y + Math.cos(ang1 * 1.4) * r * 1.45;
+            c.strokeStyle = da % 2 === 0 ? '#ffffff' : '#93c5fd';
+            c.lineWidth = da === 0 ? 3.2 : 2.4;
+            drawLightningArc(c, ax1, ay1, ax2, ay2, 5, 14, stageClockSec * 36 + da * 7);
+          }
+          // Ground lightning strike snapping from Denjin Hadoken to the dojo tiles
+          c.strokeStyle = '#e0f2fe';
+          c.lineWidth = 2.6;
+          drawLightningArc(c, p.x - p.dir * 8, p.y + r * 0.4, p.x - p.dir * 26, p.groundY - 4, 5, 12, stageClockSec * 32 + 11);
+        }
+      }
+
       c.restore();
 
-      if (t >= 1) projectiles.splice(i, 1);
+      if (t >= 1 && p.holdAtT == null) {
+        if (!p.impacted) {
+          p.impacted = true;
+          emitHadokenImpactParticles(p);
+          if (!p.whiff) {
+            // Trigger synced defender recoil + lore-matched detonation impact VFX!
+            if (p.onImpactCb) {
+              try { p.onImpactCb(); } catch (_) {}
+            }
+            const impactType = p.style === 'metsu_denjin'
+              ? 'ryu_metsu_impact'
+              : (p.style === 'fire_hadoken' ? 'ken_hadoken_impact' : 'ryu_hadoken_impact');
+            const targetPid = (fighters[p.defPid] && fighters[p.defPid].active) ? p.defPid : p.attPid;
+            spawnStageVfx(targetPid, {
+              type: impactType,
+              color: p.trailColor,
+              accent: p.accentColor,
+              isUltra: p.isUltra,
+              isExceeded: p.isExceeded,
+              denjinCharged: p.denjinCharged,
+              blazeCharged: p.blazeCharged,
+              customX: p.endX,
+              customY: p.endY,
+              customGroundY: p.groundY,
+              facingSign: p.dir,
+            });
+            if (!isReducedMotion()) {
+              triggerCameraEffect(p.isUltra ? 0.062 : 0.024, 0, p.dir * (p.isUltra ? 10 : 5));
+            }
+          }
+        }
+        projectiles.splice(i, 1);
+      }
     }
 
     // Active character VFX (Shoryuken, Tatsumaki, Spiral Arrow Vortex, Zangief Ground Crater / SPD Card Shatter / Green Hand, etc.)
@@ -3193,6 +4305,412 @@ const StandeeStage = (() => {
         c.beginPath();
         c.ellipse(v.x + v.facingSign * 18, cy, v.width * (0.38 + t * 0.25), v.height * 0.36, 0, 0, Math.PI * 2);
         c.stroke();
+      } else if (v.type === 'ryu_hadoken_charge' || v.type === 'ken_hadoken_charge' || v.type === 'ryu_metsu_charge') {
+        // ============================================================
+        // HAND-ANCHORED HADOKEN & METSU HADOKEN CHARGE VORTEX (Reveal Phase)
+        // ============================================================
+        const ff = v.followPid && fighters[v.followPid] && fighters[v.followPid].active ? fighters[v.followPid] : null;
+        const palmPt = ff ? getFighterPalmPoint(ff, null, 0) : { x: v.x + v.facingSign * v.width * 0.14, y: v.groundY - v.height * 0.56 };
+        const px = palmPt.x;
+        const py = palmPt.y;
+        emitHadokenChargeParticles(v, px, py, dt);
+        const build = Math.min(1, t * 1.65);
+        const pulse = 0.88 + 0.22 * Math.sin(stageClockSec * 36 + v.seed);
+        c.globalAlpha = Math.min(1, 0.35 + build * 0.65) * (t > 0.88 ? Math.max(0.25, (1 - t) / 0.12) : 1);
+
+        if (v.type === 'ryu_metsu_charge') {
+          // Ryu Metsu Charge: Intense dark-indigo/cobalt vacuum pull + crackling Denjin arcs + floor shock tremor
+          const coreR = (14 + build * 26) * pulse;
+          const halo = c.createRadialGradient(px, py, 3, px, py, coreR * 2.4);
+          halo.addColorStop(0, '#ffffff');
+          halo.addColorStop(0.28, '#e0e7ff');
+          halo.addColorStop(0.55, '#6366f1');
+          halo.addColorStop(0.82, 'rgba(56, 189, 248, 0.48)');
+          halo.addColorStop(1, 'rgba(79, 70, 229, 0)');
+          c.fillStyle = halo;
+          c.beginPath();
+          c.arc(px, py, coreR * 2.4, 0, Math.PI * 2);
+          c.fill();
+
+          // Converging inward vacuum streams pulled toward Ryu's clenched palms
+          for (let k = 0; k < 10; k++) {
+            const ang = (k / 10) * Math.PI * 2 + stageClockSec * 4.2;
+            const pullFrac = (1 - ((stageClockSec * 2.6 + k * 0.17) % 1.0));
+            const rOuter = coreR * (1.2 + pullFrac * 3.1);
+            const rInner = Math.max(4, rOuter - 26);
+            c.strokeStyle = k % 2 === 0 ? '#a5b4fc' : '#38bdf8';
+            c.lineWidth = 2.4;
+            c.beginPath();
+            c.moveTo(px + Math.cos(ang) * rOuter, py + Math.sin(ang) * rOuter);
+            c.lineTo(px + Math.cos(ang + 0.18) * rInner, py + Math.sin(ang + 0.18) * rInner);
+            c.stroke();
+          }
+
+          // Containment shock rings shrinking inward
+          c.strokeStyle = '#e0e7ff';
+          c.lineWidth = 2.6;
+          c.beginPath();
+          c.arc(px, py, coreR * (1.6 - 0.5 * ((stageClockSec * 3.2) % 1)), 0, Math.PI * 2);
+          c.stroke();
+
+          // Denjin lightning arcs crackling between palms, torso, and stone ground
+          for (let la = 0; la < 3; la++) {
+            const targetX = la === 2 ? (v.x + (Math.sin(stageClockSec * 19) * 32)) : (px + Math.cos(stageClockSec * 14 + la * 2.5) * 64);
+            const targetY = la === 2 ? (v.groundY - 4) : (py + Math.sin(stageClockSec * 14 + la * 2.5) * 58);
+            c.strokeStyle = la === 0 ? '#ffffff' : '#818cf8';
+            c.lineWidth = la === 0 ? 2.4 : 2.0;
+            drawLightningArc(c, px, py, targetX, targetY, 5, 11, stageClockSec * 34 + la * 6);
+          }
+
+          // Ground pressure ring beneath Ryu's braced feet
+          c.strokeStyle = 'rgba(129, 140, 248, 0.72)';
+          c.lineWidth = 3.0;
+          c.beginPath();
+          c.ellipse(v.x, v.groundY - 4, v.width * (0.48 + build * 0.28), 11, 0, 0, Math.PI * 2);
+          c.stroke();
+        } else if (v.type === 'ken_hadoken_charge') {
+          // Ken Hip-Coiled Charge: Swirling crimson-orange-gold flame orb & rising embers right at Ken's hip!
+          const blaze = v.blazeCharged ? 1.28 : 1.0;
+          const coreR = (11 + build * 18) * pulse * blaze;
+          const fHalo = c.createRadialGradient(px, py, 2, px, py, coreR * 2.1);
+          fHalo.addColorStop(0, '#ffffff');
+          fHalo.addColorStop(0.30, '#fde047');
+          fHalo.addColorStop(0.62, '#ff5a1f');
+          fHalo.addColorStop(1, 'rgba(220, 38, 38, 0)');
+          c.fillStyle = fHalo;
+          c.beginPath();
+          c.arc(px, py, coreR * 2.1, 0, Math.PI * 2);
+          c.fill();
+
+          // Flickering mini flame tongues licking upward off Ken's hip-coiled palms
+          for (let fl = 0; fl < 5; fl++) {
+            const ang = -Math.PI * 0.5 + (fl - 2) * 0.55 + Math.sin(stageClockSec * 28 + fl) * 0.22;
+            const len = coreR * (1.2 + 0.65 * Math.sin(stageClockSec * 32 + fl * 1.8));
+            c.fillStyle = fl % 2 === 0 ? 'rgba(253, 224, 71, 0.85)' : 'rgba(255, 77, 26, 0.78)';
+            c.beginPath();
+            c.moveTo(px + Math.cos(ang - 0.35) * coreR * 0.45, py + Math.sin(ang - 0.35) * coreR * 0.45);
+            c.lineTo(px + Math.cos(ang) * len, py + Math.sin(ang) * len);
+            c.lineTo(px + Math.cos(ang + 0.35) * coreR * 0.45, py + Math.sin(ang + 0.35) * coreR * 0.45);
+            c.closePath();
+            c.fill();
+          }
+
+          // Swirling ember sparks orbiting Ken's hands
+          for (let em = 0; em < 8; em++) {
+            const eAng = stageClockSec * 9.5 + (em * Math.PI * 2) / 8;
+            const er = coreR * (0.95 + 0.55 * Math.sin(stageClockSec * 12 + em));
+            c.fillStyle = em % 2 === 0 ? '#fde047' : '#ff4d1a';
+            c.beginPath();
+            c.arc(px + Math.cos(eAng) * er, py + Math.sin(eAng) * er - build * 8, 2.6, 0, Math.PI * 2);
+            c.fill();
+          }
+        } else {
+          // Ryu Hadoken Charge: Disciplined, centered cobalt-cyan ki sphere gathering between cupped palms
+          const denjin = v.denjinCharged ? 1.2 : 1.0;
+          const coreR = (10 + build * 17) * pulse * denjin;
+          const kiHalo = c.createRadialGradient(px, py, 2, px, py, coreR * 2.0);
+          kiHalo.addColorStop(0, '#ffffff');
+          kiHalo.addColorStop(0.32, '#e0f2fe');
+          kiHalo.addColorStop(0.62, '#38bdf8');
+          kiHalo.addColorStop(1, 'rgba(2, 132, 199, 0)');
+          c.fillStyle = kiHalo;
+          c.beginPath();
+          c.arc(px, py, coreR * 2.0, 0, Math.PI * 2);
+          c.fill();
+
+          // Clean laminar inward ki rings
+          for (let rIdx = 0; rIdx < 2; rIdx++) {
+            const ang = stageClockSec * 11 + rIdx * Math.PI;
+            c.strokeStyle = rIdx === 0 ? '#ffffff' : '#38bdf8';
+            c.lineWidth = 2.4;
+            c.beginPath();
+            c.arc(px, py, coreR * (1.1 + rIdx * 0.35), ang, ang + 1.8);
+            c.stroke();
+          }
+
+          if (v.denjinCharged) {
+            c.strokeStyle = '#e0f2fe';
+            c.lineWidth = 2.0;
+            drawLightningArc(c, px - coreR * 1.4, py - coreR * 0.8, px + coreR * 1.4, py + coreR * 0.8, 4, 9, stageClockSec * 36);
+          }
+        }
+      } else if (v.type === 'ryu_hadoken_muzzle' || v.type === 'ken_hadoken_muzzle' || v.type === 'ryu_metsu_muzzle') {
+        // ============================================================
+        // MUZZLE LAUNCH SHOCKWAVE (Pre-release Charge -> Crisp Launch Burst)
+        // ============================================================
+        const ff = v.followPid && fighters[v.followPid] && fighters[v.followPid].active ? fighters[v.followPid] : null;
+        const relSec = v.releaseAtSec || 0;
+        const preRelease = v.elapsed < relSec;
+
+        if (preRelease) {
+          // Final peak compression flash right between palms before release!
+          const preT = Math.min(1, v.elapsed / Math.max(0.02, relSec));
+          const palmPt = ff ? getFighterPalmPoint(ff, null, 0) : { x: v.x + v.facingSign * v.width * 0.14, y: v.groundY - v.height * 0.56 };
+          const isMetsu = v.type === 'ryu_metsu_muzzle';
+          const isKenM = v.type === 'ken_hadoken_muzzle';
+          const compR = (isMetsu ? 34 : 22) * (0.65 + 0.55 * preT);
+          const cg = c.createRadialGradient(palmPt.x, palmPt.y, 2, palmPt.x, palmPt.y, compR * 1.8);
+          cg.addColorStop(0, '#ffffff');
+          cg.addColorStop(0.4, isMetsu ? '#818cf8' : (isKenM ? '#fde047' : '#38bdf8'));
+          cg.addColorStop(1, 'rgba(0,0,0,0)');
+          c.globalAlpha = 0.95;
+          c.fillStyle = cg;
+          c.beginPath();
+          c.arc(palmPt.x, palmPt.y, compR * 1.8, 0, Math.PI * 2);
+          c.fill();
+          if (isMetsu) {
+            c.strokeStyle = '#e0e7ff';
+            c.lineWidth = 2.6;
+            drawLightningArc(c, palmPt.x - 42, palmPt.y - 34, palmPt.x + 42, palmPt.y + 34, 5, 11, stageClockSec * 42);
+            drawLightningArc(c, palmPt.x, palmPt.y, v.x, v.groundY - 4, 5, 12, stageClockSec * 38 + 5);
+          }
+        } else {
+          const postT = Math.min(1, (v.elapsed - relSec) / Math.max(0.08, v.duration - relSec));
+          const castFrame = ff && (ff.charKey === 'ryu' || ff.charKey === 'ken') ? 'hadoken_cast' : null;
+          const palmPt = ff ? getFighterPalmPoint(ff, castFrame, 0.02) : { x: v.x + v.facingSign * v.width * 0.42, y: v.groundY - v.height * 0.70 };
+          const mx = palmPt.x;
+          const my = palmPt.y;
+          const fade = Math.max(0, 1 - postT);
+          c.globalAlpha = fade;
+
+          if (v.type === 'ryu_metsu_muzzle') {
+            // Colossal triple-ring cobalt-violet muzzle blast + ground dust shear
+            for (let mr = 0; mr < 3; mr++) {
+              const expand = postT * (48 + mr * 26);
+              c.strokeStyle = mr === 0 ? '#ffffff' : (mr === 1 ? '#38bdf8' : '#818cf8');
+              c.lineWidth = (6.5 - mr * 1.6) * fade;
+              c.beginPath();
+              c.ellipse(mx + v.facingSign * (mr * 14), my, 12 + expand * 0.34, 34 + expand * 1.05, 0, 0, Math.PI * 2);
+              c.stroke();
+            }
+            // Forward muzzle flash cone
+            const mGrad = c.createRadialGradient(mx, my, 4, mx, my, 74 * (1 - postT * 0.3));
+            mGrad.addColorStop(0, '#ffffff');
+            mGrad.addColorStop(0.45, 'rgba(56, 189, 248, 0.78)');
+            mGrad.addColorStop(1, 'rgba(99, 102, 241, 0)');
+            c.fillStyle = mGrad;
+            c.beginPath();
+            c.arc(mx, my, 74 * (1 - postT * 0.3), 0, Math.PI * 2);
+            c.fill();
+
+            // Violent recoil ground dust shear behind Ryu's planted feet
+            c.strokeStyle = '#bae6fd';
+            c.lineWidth = 3.2 * fade;
+            for (let ds = 0; ds < 4; ds++) {
+              const dx0 = v.x - v.facingSign * (14 + ds * 18 + postT * 46);
+              c.beginPath();
+              c.moveTo(dx0, v.groundY - 4 - ds * 4);
+              c.lineTo(dx0 - v.facingSign * 34, v.groundY - 12 - ds * 6);
+              c.stroke();
+            }
+          } else if (v.type === 'ken_hadoken_muzzle') {
+            // Explosive fiery Shoto muzzle blast cone + radial ember burst
+            const blaze = v.blazeCharged ? 1.25 : 1.0;
+            const kGrad = c.createRadialGradient(mx, my, 3, mx, my, 54 * blaze * (0.6 + postT * 0.6));
+            kGrad.addColorStop(0, '#ffffff');
+            kGrad.addColorStop(0.35, '#fde047');
+            kGrad.addColorStop(0.70, 'rgba(255, 77, 26, 0.75)');
+            kGrad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+            c.fillStyle = kGrad;
+            c.beginPath();
+            c.arc(mx, my, 54 * blaze * (0.6 + postT * 0.6), 0, Math.PI * 2);
+            c.fill();
+
+            // Fiery muzzle shock ring
+            c.strokeStyle = '#fde047';
+            c.lineWidth = 4.2 * fade;
+            c.beginPath();
+            c.ellipse(mx, my, 8 + postT * 16, 22 + postT * 44 * blaze, 0, 0, Math.PI * 2);
+            c.stroke();
+
+            // Spraying hot embers off Ken's flared palms
+            for (let se = 0; se < 10; se++) {
+              const ang = (se - 4.5) * 0.26;
+              const dist = 16 + postT * (78 * blaze + (se % 3) * 18);
+              const ex = mx + v.facingSign * Math.cos(ang) * dist;
+              const ey = my + Math.sin(ang) * dist - postT * 12;
+              c.fillStyle = se % 2 === 0 ? '#fde047' : '#ff5a1f';
+              c.beginPath();
+              c.arc(ex, ey, Math.max(1.4, 3.6 * fade), 0, Math.PI * 2);
+              c.fill();
+            }
+          } else {
+            // Crisp Ansatsuken cobalt-white vacuum ring + disciplined ki burst
+            const denjin = v.denjinCharged ? 1.22 : 1.0;
+            const rGrad = c.createRadialGradient(mx, my, 2, mx, my, 46 * denjin * (0.55 + postT * 0.55));
+            rGrad.addColorStop(0, '#ffffff');
+            rGrad.addColorStop(0.40, '#7dd3fc');
+            rGrad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+            c.fillStyle = rGrad;
+            c.beginPath();
+            c.arc(mx, my, 46 * denjin * (0.55 + postT * 0.55), 0, Math.PI * 2);
+            c.fill();
+
+            for (let rr = 0; rr < 2; rr++) {
+              c.strokeStyle = rr === 0 ? '#ffffff' : '#38bdf8';
+              c.lineWidth = (3.8 - rr * 1.4) * fade;
+              c.beginPath();
+              c.ellipse(mx + v.facingSign * rr * 10, my, 7 + postT * (14 + rr * 8), 20 + postT * (38 + rr * 16) * denjin, 0, 0, Math.PI * 2);
+              c.stroke();
+            }
+            if (v.denjinCharged) {
+              c.strokeStyle = '#e0f2fe';
+              c.lineWidth = 2.2 * fade;
+              drawLightningArc(c, mx - v.facingSign * 12, my - 26, mx + v.facingSign * 28, my + 24, 5, 10, stageClockSec * 40);
+            }
+          }
+        }
+      } else if (v.type === 'ryu_hadoken_impact' || v.type === 'ken_hadoken_impact' || v.type === 'ryu_metsu_impact') {
+        // ============================================================
+        // LORE-MATCHED PROJECTILE ARRIVAL DETONATIONS
+        // ============================================================
+        const ix = v.x;
+        const iy = v.y;
+        const fade = Math.max(0, 1 - t);
+        c.globalAlpha = fade;
+
+        if (v.type === 'ryu_metsu_impact') {
+          // Cataclysmic Vertical Incandescent Plasma Eruption Pillar + Multi-Ring Denjin Detonation
+          const pillarW = (54 + t * 52) * Math.max(0.25, 1 - t * 0.55);
+          const pillarH = 260 + t * 140;
+          const pGrad = c.createLinearGradient(ix - pillarW, iy, ix + pillarW, iy);
+          pGrad.addColorStop(0, 'rgba(99, 102, 241, 0)');
+          pGrad.addColorStop(0.24, 'rgba(99, 102, 241, 0.72)');
+          pGrad.addColorStop(0.42, 'rgba(56, 189, 248, 0.92)');
+          pGrad.addColorStop(0.50, '#ffffff');
+          pGrad.addColorStop(0.58, 'rgba(56, 189, 248, 0.92)');
+          pGrad.addColorStop(0.76, 'rgba(99, 102, 241, 0.72)');
+          pGrad.addColorStop(1, 'rgba(99, 102, 241, 0)');
+          c.fillStyle = pGrad;
+          c.fillRect(ix - pillarW, v.groundY - pillarH, pillarW * 2, pillarH + 6);
+
+          const blastR = 54 + t * 155;
+          const bGrad = c.createRadialGradient(ix, iy, 8, ix, iy, blastR);
+          bGrad.addColorStop(0, '#ffffff');
+          bGrad.addColorStop(0.28, '#e0e7ff');
+          bGrad.addColorStop(0.55, 'rgba(56, 189, 248, 0.88)');
+          bGrad.addColorStop(0.80, 'rgba(99, 102, 241, 0.58)');
+          bGrad.addColorStop(1, 'rgba(79, 70, 229, 0)');
+          c.fillStyle = bGrad;
+          c.beginPath();
+          c.arc(ix, iy, blastR, 0, Math.PI * 2);
+          c.fill();
+
+          // Expanding thick luminous plasma shockwave rings
+          for (let sr = 0; sr < 3; sr++) {
+            c.strokeStyle = sr === 0 ? '#ffffff' : (sr === 1 ? '#38bdf8' : '#818cf8');
+            c.lineWidth = (9.5 - sr * 2.2) * fade;
+            c.beginPath();
+            c.ellipse(ix, iy, (28 + t * (96 + sr * 34)) * 0.72, 38 + t * (128 + sr * 38), 0, 0, Math.PI * 2);
+            c.stroke();
+          }
+
+          // Radial plasma flare rays
+          for (let ray = 0; ray < 12; ray++) {
+            const ang = (ray / 12) * Math.PI * 2 + v.seed;
+            const rLen = 48 + t * 145;
+            c.strokeStyle = ray % 2 === 0 ? '#ffffff' : '#38bdf8';
+            c.lineWidth = (5.0 - t * 2.8);
+            c.beginPath();
+            c.moveTo(ix + Math.cos(ang) * 16, iy + Math.sin(ang) * 16);
+            c.lineTo(ix + Math.cos(ang) * rLen, iy + Math.sin(ang) * rLen);
+            c.stroke();
+          }
+
+          // Violent Denjin lightning cage crackling around impact
+          for (let lc = 0; lc < 5; lc++) {
+            const a1 = lc * 1.25 + stageClockSec * 8;
+            const a2 = a1 + 2.1;
+            const cr = 36 + t * 82;
+            c.strokeStyle = lc % 2 === 0 ? '#ffffff' : '#a5b4fc';
+            c.lineWidth = 3.2 * fade;
+            drawLightningArc(c, ix + Math.cos(a1) * cr, iy + Math.sin(a1) * cr, ix + Math.cos(a2) * cr, iy + Math.sin(a2) * cr, 5, 16, stageClockSec * 36 + lc * 5);
+          }
+
+          // Ground shock ring at defender's feet
+          c.strokeStyle = '#38bdf8';
+          c.lineWidth = 6.0 * fade;
+          c.beginPath();
+          c.ellipse(ix, v.groundY - 4, 34 + t * 135, 12 + t * 20, 0, 0, Math.PI * 2);
+          c.stroke();
+        } else if (v.type === 'ken_hadoken_impact') {
+          // Explosive Fiery Inferno Detonation: crimson-orange-gold bloom, jagged flame bursts, rising embers
+          const blaze = v.blazeCharged ? 1.28 : 1.0;
+          const blastR = (32 + t * 88) * blaze;
+          const fGrad = c.createRadialGradient(ix, iy, 4, ix, iy, blastR);
+          fGrad.addColorStop(0, '#ffffff');
+          fGrad.addColorStop(0.30, '#fde047');
+          fGrad.addColorStop(0.62, 'rgba(255, 77, 26, 0.85)');
+          fGrad.addColorStop(1, 'rgba(185, 28, 28, 0)');
+          c.fillStyle = fGrad;
+          c.beginPath();
+          c.arc(ix, iy, blastR, 0, Math.PI * 2);
+          c.fill();
+
+          // Jagged radial flame tongues exploding outward
+          for (let jf = 0; jf < 8; jf++) {
+            const ang = (jf / 8) * Math.PI * 2 + v.seed * 0.5;
+            const rTip = (34 + t * 82) * blaze;
+            c.fillStyle = jf % 2 === 0 ? 'rgba(253, 224, 71, 0.88)' : 'rgba(255, 77, 26, 0.82)';
+            c.beginPath();
+            c.moveTo(ix + Math.cos(ang - 0.18) * 16, iy + Math.sin(ang - 0.18) * 16);
+            c.lineTo(ix + Math.cos(ang) * rTip, iy + Math.sin(ang) * rTip);
+            c.lineTo(ix + Math.cos(ang + 0.18) * 16, iy + Math.sin(ang + 0.18) * 16);
+            c.closePath();
+            c.fill();
+          }
+
+          // Shower of glowing embers bursting & rising
+          for (let em = 0; em < 14; em++) {
+            const ang = (em / 14) * Math.PI * 2 + v.seed;
+            const dist = 16 + t * (92 * blaze + (em % 3) * 18);
+            c.fillStyle = em % 3 === 0 ? '#ffffff' : (em % 2 === 0 ? '#fde047' : '#ff5a1f');
+            c.beginPath();
+            c.arc(ix + Math.cos(ang) * dist, iy + Math.sin(ang) * dist - t * 26, Math.max(1.5, 4.2 * fade), 0, Math.PI * 2);
+            c.fill();
+          }
+        } else {
+          // Ryu Hadoken Impact: Crisp concentric Ansatsuken cobalt-cyan shock rings + radial ki splash (+ Denjin arcs)
+          const denjin = v.denjinCharged ? 1.24 : 1.0;
+          const blastR = (28 + t * 78) * denjin;
+          const kGrad = c.createRadialGradient(ix, iy, 4, ix, iy, blastR);
+          kGrad.addColorStop(0, '#ffffff');
+          kGrad.addColorStop(0.32, '#e0f2fe');
+          kGrad.addColorStop(0.64, 'rgba(56, 189, 248, 0.80)');
+          kGrad.addColorStop(1, 'rgba(2, 132, 199, 0)');
+          c.fillStyle = kGrad;
+          c.beginPath();
+          c.arc(ix, iy, blastR, 0, Math.PI * 2);
+          c.fill();
+
+          for (let kr = 0; kr < 2; kr++) {
+            c.strokeStyle = kr === 0 ? '#ffffff' : '#38bdf8';
+            c.lineWidth = (5.0 - kr * 1.8) * fade;
+            c.beginPath();
+            c.arc(ix, iy, (18 + t * (62 + kr * 26)) * denjin, 0, Math.PI * 2);
+            c.stroke();
+          }
+
+          for (let sp = 0; sp < 8; sp++) {
+            const ang = (sp / 8) * Math.PI * 2 + v.seed;
+            const d0 = 14 + t * 22;
+            const d1 = 30 + t * 76 * denjin;
+            c.strokeStyle = sp % 2 === 0 ? '#ffffff' : '#7dd3fc';
+            c.lineWidth = 2.6 * fade;
+            c.beginPath();
+            c.moveTo(ix + Math.cos(ang) * d0, iy + Math.sin(ang) * d0);
+            c.lineTo(ix + Math.cos(ang) * d1, iy + Math.sin(ang) * d1);
+            c.stroke();
+          }
+
+          if (v.denjinCharged) {
+            for (let da = 0; da < 2; da++) {
+              c.strokeStyle = da === 0 ? '#ffffff' : '#bae6fd';
+              c.lineWidth = 2.4 * fade;
+              drawLightningArc(c, ix - 42, iy - 32 + da * 56, ix + 42, iy + 32 - da * 56, 5, 12, stageClockSec * 38 + da * 6);
+            }
+          }
+        }
       } else if (v.type === 'sweep_arc' || v.type === 'strike_slash' || v.type === 'overhead_crash' || v.type === 'armor_pierce') {
         // Dynamic Ki/Limb Smear Trail: stretches horizontal radius to reachPx so Range 2..3 attacks visually bridge the gap
         const reachRadius = Math.max(v.width * 0.62, Math.min(310, (v.reachPx || 0) * 0.92));
@@ -3263,6 +4781,9 @@ const StandeeStage = (() => {
 
       if (t >= 1) stageVfx.splice(i, 1);
     }
+
+    // Step & render live physics particles (ki motes, Denjin sparks, Ken embers, flame wisps, Metsu plasma bolts)
+    stepAndRenderStageParticles(c, dt);
   }
 
   function tick(nowMs) {

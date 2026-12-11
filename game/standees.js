@@ -86,6 +86,39 @@ const FIGHTER_STANDEES = {
           head: { normX: 0.54, h: 0.90 },
         },
       },
+      hadoken_windup: {
+        src: '/assets/aistudio/ryu_hadoken_windup.jpg',
+        uvSockets: {
+          leadHand: { normX: 0.85, h: 0.76 },
+          rearHand: { normX: 0.82, h: 0.65 },
+          leadFoot: { normX: 0.74, h: 0.07 },
+          rearFoot: { normX: 0.14, h: 0.06 },
+          chest: { normX: 0.48, h: 0.71 },
+          head: { normX: 0.54, h: 0.90 },
+        },
+      },
+      hadoken_cast: {
+        src: '/assets/aistudio/ryu_hadoken_cast.jpg',
+        uvSockets: {
+          leadHand: { normX: 0.94, h: 0.70 },
+          rearHand: { normX: 0.91, h: 0.63 },
+          leadFoot: { normX: 0.74, h: 0.07 },
+          rearFoot: { normX: 0.14, h: 0.06 },
+          chest: { normX: 0.48, h: 0.72 },
+          head: { normX: 0.54, h: 0.90 },
+        },
+      },
+      metsu_charge: {
+        src: '/assets/aistudio/ryu_metsu_charge.jpg',
+        uvSockets: {
+          leadHand: { normX: 0.63, h: 0.58 },
+          rearHand: { normX: 0.58, h: 0.51 },
+          leadFoot: { normX: 0.74, h: 0.07 },
+          rearFoot: { normX: 0.14, h: 0.06 },
+          chest: { normX: 0.48, h: 0.70 },
+          head: { normX: 0.55, h: 0.90 },
+        },
+      },
     },
   },
   ken: {
@@ -175,6 +208,28 @@ const FIGHTER_STANDEES = {
           rearFoot: { normX: 0.24, h: 0.52 },
           chest: { normX: 0.58, h: 0.45 },
           head: { normX: 0.54, h: 0.25 },
+        },
+      },
+      hadoken_windup: {
+        src: '/assets/aistudio/ken_hadoken_windup.jpg',
+        uvSockets: {
+          leadHand: { normX: 0.30, h: 0.55 },
+          rearHand: { normX: 0.24, h: 0.61 },
+          leadFoot: { normX: 0.82, h: 0.06 },
+          rearFoot: { normX: 0.14, h: 0.06 },
+          chest: { normX: 0.46, h: 0.72 },
+          head: { normX: 0.52, h: 0.90 },
+        },
+      },
+      hadoken_cast: {
+        src: '/assets/aistudio/ken_hadoken_cast.jpg',
+        uvSockets: {
+          leadHand: { normX: 0.93, h: 0.72 },
+          rearHand: { normX: 0.90, h: 0.64 },
+          leadFoot: { normX: 0.82, h: 0.06 },
+          rearFoot: { normX: 0.14, h: 0.06 },
+          chest: { normX: 0.46, h: 0.72 },
+          head: { normX: 0.51, h: 0.90 },
         },
       },
     },
@@ -1613,6 +1668,73 @@ function resolveStandeeChoreography(characterKey, cardKey, phase, ctx = {}) {
     const critFlash = criticalPaid && !reduced;
     const isRyuOrKenSweep = (isRyu || isKen) && cKey === 'sweep';
     const isRyuOrKenCross = (isRyu || isKen) && cKey === 'cross';
+    const isRyuMetsuReveal = isRyu && cKey === 'metsu_hadoken';
+    const isRyuHadokenReveal = isRyu && cKey === 'hadoken_ryu';
+    const isKenHadokenReveal = isKen && cKey === 'hadoken_ken';
+
+    if (isRyuMetsuReveal) {
+      return {
+        ...base,
+        poseKind: 'metsu_hadoken_charge',
+        frameKey: 'metsu_charge',
+        frameSequence: [{ at: 0.0, frameKey: 'metsu_charge' }],
+        durationSec: 0.58,
+        pelvis: { dx: -8, dy: 12, rotRad: -0.06, scaleX: 1.08 },
+        waist: { dx: -10, dy: 10, rotRad: -0.10, scaleX: 1.10 },
+        head: { dx: -4, dy: 8, rotRad: 0.04, scaleX: 1.02 },
+        springPreset: { scaleX: 1.14, scaleY: 0.87, stiffness: 360, damping: 18 },
+        flashWhiteMs: reduced ? 0 : 75,
+        flashColorHex: '#818cf8',
+        shudderHz: reduced ? 0 : 28,
+        vfx: {
+          type: 'ryu_metsu_charge',
+          color: '#6366f1',
+          accent: '#38bdf8',
+          isUltra: true,
+          isExceeded: isExceeded,
+          criticalPaid,
+        },
+        hitstopSec: reduced ? 0 : 0.08,
+        cameraPunch: reduced ? 0 : 0.022,
+      };
+    }
+
+    if (isRyuHadokenReveal || isKenHadokenReveal) {
+      const denjinCharged = isRyuHadokenReveal && (criticalPaid || isExceeded || isEX);
+      const blazeCharged = isKenHadokenReveal && (criticalPaid || isExceeded || isEX);
+      return {
+        ...base,
+        poseKind: isKenHadokenReveal ? 'ken_hadoken_coil' : 'ryu_hadoken_coil',
+        frameKey: 'hadoken_windup',
+        frameSequence: [{ at: 0.0, frameKey: 'hadoken_windup' }],
+        durationSec: 0.46,
+        pelvis: { dx: isKenHadokenReveal ? -7 : -4, dy: 8, rotRad: isKenHadokenReveal ? -0.07 : -0.04, scaleX: 1.04 },
+        waist: { dx: isKenHadokenReveal ? -10 : -5, dy: 6, rotRad: isKenHadokenReveal ? -0.11 : -0.06, scaleX: 1.06 },
+        head: { dx: 2, dy: 4, rotRad: 0.04, scaleX: 1 },
+        springPreset: { scaleX: 1.09, scaleY: 0.92, stiffness: 380, damping: 20 },
+        flashWhiteMs: critFlash ? 60 : 0,
+        flashColorHex: isKenHadokenReveal ? '#ff5a1f' : '#38bdf8',
+        vfx: isKenHadokenReveal
+          ? {
+            type: 'ken_hadoken_charge',
+            color: '#ff5a1f',
+            accent: '#fde047',
+            isExceeded: isExceeded,
+            criticalPaid,
+            blazeCharged,
+          }
+          : {
+            type: 'ryu_hadoken_charge',
+            color: '#0ea5e9',
+            accent: denjinCharged ? '#e0f2fe' : '#7dd3fc',
+            isExceeded: isExceeded,
+            criticalPaid,
+            denjinCharged,
+          },
+        hitstopSec: reduced ? 0 : 0.06,
+      };
+    }
+
     return {
       ...base,
       poseKind: fromWildSwing
@@ -1993,18 +2115,80 @@ function resolveStandeeChoreography(characterKey, cardKey, phase, ctx = {}) {
     // Universal "Whiff Recovery" Blending: Startup -> early Active cancel -> off-balance stumble recovery
     const isProjectile = cKey.startsWith('hadoken') || cKey === 'metsu_hadoken';
     if (isProjectile) {
+      const isMetsu = cKey === 'metsu_hadoken';
+      const hasHadokenFrames = isRyu || isKen;
+      const denjinCharged = !isKen && (isMetsu || criticalPaid || isExceeded || isEX);
+      const blazeCharged = isKen && (criticalPaid || isExceeded || isEX);
       return {
         ...base,
         clipMode: 'whiff_3clip',
-        poseKind: 'hadoken_whiff',
-        durationSec: 0.36,
-        lungePx: 14,
+        poseKind: isMetsu ? 'metsu_hadoken_whiff' : 'hadoken_whiff',
+        frameKey: hasHadokenFrames ? 'hadoken_cast' : 'idle',
+        frameSequence: hasHadokenFrames
+          ? (isMetsu
+            ? [
+              { at: 0.0, frameKey: 'metsu_charge' },
+              { at: 0.18, frameKey: 'hadoken_cast' },
+              { at: 0.82, frameKey: 'idle' },
+            ]
+            : [
+              { at: 0.0, frameKey: 'hadoken_windup' },
+              { at: 0.16, frameKey: 'hadoken_cast' },
+              { at: 0.82, frameKey: 'idle' },
+            ])
+          : null,
+        durationSec: isMetsu ? 0.78 : 0.62,
+        lungePx: isMetsu ? 18 : (isKen ? 16 : 12),
         pelvis: { dx: 8, dy: 8, rotRad: 0.06, scaleX: 1.04 },
         waist: { dx: 16, dy: 6, rotRad: 0.14, scaleX: 1.06 },
         head: { dx: 18, dy: 4, rotRad: 0.1, scaleX: 1 },
+        springPreset: { scaleX: 1.12, scaleY: 0.89, stiffness: 360, damping: 20 },
+        vfx: isMetsu
+          ? {
+            type: 'ryu_metsu_muzzle',
+            color: '#6366f1',
+            accent: '#38bdf8',
+            isUltra: true,
+            isExceeded: isExceeded,
+            releaseAtSec: 0.12,
+          }
+          : (isKen
+            ? {
+              type: 'ken_hadoken_muzzle',
+              color: '#ff4d1a',
+              accent: '#fde047',
+              isExceeded: isExceeded,
+              blazeCharged,
+              releaseAtSec: 0.09,
+            }
+            : {
+              type: 'ryu_hadoken_muzzle',
+              color: '#0ea5e9',
+              accent: denjinCharged ? '#e0f2fe' : '#7dd3fc',
+              isExceeded: isExceeded,
+              denjinCharged,
+              releaseAtSec: 0.09,
+            }),
         projectile: {
-          style: cKey === 'metsu_hadoken' ? 'metsu_denjin' : (isKen ? 'fire_hadoken' : 'cyan_hadoken'),
-          radius: cKey === 'metsu_hadoken' ? 28 : 18,
+          style: isMetsu ? 'metsu_denjin' : (isKen ? 'fire_hadoken' : 'cyan_hadoken'),
+          loreVariant: isMetsu
+            ? 'ryu_metsu_denjin'
+            : (isKen
+              ? (blazeCharged ? 'ken_inferno_hadoken' : 'ken_shoto_fire_hadoken')
+              : (denjinCharged ? 'ryu_denjin_hadoken' : 'ryu_ansatsuken_hadoken')),
+          radius: isMetsu ? 34 : (isKen ? (blazeCharged ? 25 : 21) : (denjinCharged ? 24 : 20)),
+          beamWidth: isMetsu ? 44 : 0,
+          trailColor: isMetsu ? '#6366f1' : (isKen ? '#ff5a1f' : '#0ea5e9'),
+          secondaryColor: isMetsu ? '#38bdf8' : (isKen ? '#f97316' : '#38bdf8'),
+          accentColor: isMetsu ? '#e0e7ff' : (isKen ? '#fde047' : '#e0f2fe'),
+          coreColor: isKen ? '#fffbeb' : '#ffffff',
+          releaseAtSec: isMetsu ? 0.14 : 0.10,
+          travelDuration: isMetsu ? 0.50 : 0.40,
+          denjinCharged,
+          blazeCharged,
+          isUltra: isMetsu,
+          isExceeded: isExceeded,
+          criticalPaid,
           whiff: true,
         },
       };
@@ -2500,26 +2684,188 @@ function resolveStandeeChoreography(characterKey, cardKey, phase, ctx = {}) {
     // Signature Ryu & Ken Attack Choreography
     if (cKey === 'hadoken_ryu' || cKey === 'hadoken_ken' || cKey === 'metsu_hadoken') {
       const isMetsu = cKey === 'metsu_hadoken';
+      const hasHadokenFrames = isRyu || isKen;
+      const denjinCharged = !isKen && (isMetsu || criticalPaid || isExceeded || isEX);
+      const blazeCharged = isKen && (criticalPaid || isExceeded || isEX);
+      const safeSpaces = Math.max(1, Math.min(7, rangeSpaces || 3));
+
+      if (isMetsu) {
+        // Ryu's Ultra Metsu Hadoken: deep clenched-teeth Denjin/Hado charge -> violent twin-palm surge -> colossal electric mega-wave
+        return {
+          ...attackBase,
+          dynamicLunge: false,
+          ikReachPx: 12,
+          poseKind: 'metsu_hadoken_blast',
+          frameKey: hasHadokenFrames ? 'hadoken_cast' : 'idle',
+          frameSequence: hasHadokenFrames
+            ? [
+              { at: 0.0, frameKey: 'metsu_charge' },
+              { at: 0.14, frameKey: 'hadoken_windup' },
+              { at: 0.20, frameKey: 'hadoken_cast' },
+              { at: 0.92, frameKey: 'idle' },
+            ]
+            : null,
+          durationSec: 1.28,
+          lungePx: 22,
+          pelvis: { dx: 10, dy: 12, rotRad: 0.07, scaleX: 1.08 },
+          waist: { dx: 24, dy: 8, rotRad: 0.18, scaleX: 1.12 },
+          head: { dx: 24, dy: 4, rotRad: 0.10, scaleX: 1.02 },
+          springPreset: { scaleX: 1.22, scaleY: 0.82, stiffness: 360, damping: 17 },
+          flashWhiteMs: reduced ? 0 : 110,
+          flashColorHex: '#818cf8',
+          afterimage: { count: 4, spacingMs: 24, alpha: 0.36, color: '#6366f1' },
+          hitstopTriggerU: 0.25,
+          hitstopSec: reduced ? 0 : 0.15,
+          shake: reduced ? 'none' : 'ultra',
+          cameraPunch: reduced ? 0 : 0.058,
+          vfx: {
+            type: 'ryu_metsu_muzzle',
+            color: '#6366f1',
+            accent: '#38bdf8',
+            isUltra: true,
+            isExceeded: isExceeded,
+            criticalPaid,
+            denjinCharged: true,
+            releaseAtSec: 0.24,
+            reachPx: smearReach,
+          },
+          projectile: {
+            style: 'metsu_denjin',
+            loreVariant: 'ryu_metsu_denjin',
+            radius: 38,
+            beamWidth: 52,
+            trailColor: '#6366f1',
+            secondaryColor: '#38bdf8',
+            accentColor: '#e0e7ff',
+            coreColor: '#ffffff',
+            releaseAtSec: 0.25,
+            travelDuration: Math.min(0.62, Math.max(0.42, 0.36 + safeSpaces * 0.045)),
+            denjinCharged: true,
+            blazeCharged: false,
+            isUltra: true,
+            isExceeded: isExceeded,
+            criticalPaid,
+            whiff: false,
+          },
+        };
+      }
+
+      if (isKen) {
+        // Ken's Hadoken: explosive hip-coil to flashy forward snap, turbulent fire-infused Shoto fireball (Critical: +2 Power -> Inferno Flare)
+        return {
+          ...attackBase,
+          dynamicLunge: false,
+          ikReachPx: 10,
+          poseKind: 'hadoken_cast',
+          frameKey: hasHadokenFrames ? 'hadoken_cast' : 'idle',
+          frameSequence: hasHadokenFrames
+            ? [
+              { at: 0.0, frameKey: 'hadoken_windup' },
+              { at: 0.14, frameKey: 'hadoken_cast' },
+              { at: 0.82, frameKey: 'idle' },
+            ]
+            : null,
+          durationSec: 0.72,
+          lungePx: 18,
+          pelvis: { dx: 10, dy: 9, rotRad: 0.08, scaleX: 1.07 },
+          waist: { dx: 24, dy: 6, rotRad: 0.20, scaleX: 1.10 },
+          head: { dx: 26, dy: 4, rotRad: 0.14, scaleX: 1.01 },
+          springPreset: { scaleX: 1.18, scaleY: 0.85, stiffness: 400, damping: 18 },
+          flashWhiteMs: (blazeCharged && !reduced) ? 65 : 0,
+          flashColorHex: '#ff5a1f',
+          afterimage: { count: blazeCharged ? 3 : 2, spacingMs: 20, alpha: blazeCharged ? 0.34 : 0.22, color: '#ff5f2e' },
+          hitstopTriggerU: 0.15,
+          hitstopSec: reduced ? 0 : (blazeCharged ? 0.11 : 0.06),
+          shake: reduced ? 'none' : (blazeCharged ? 'heavy' : 'medium'),
+          cameraPunch: reduced ? 0 : (blazeCharged ? 0.032 : 0.018),
+          vfx: {
+            type: 'ken_hadoken_muzzle',
+            color: '#ff4d1a',
+            accent: '#fde047',
+            isUltra: false,
+            isExceeded: isExceeded,
+            criticalPaid,
+            blazeCharged,
+            releaseAtSec: 0.09,
+            reachPx: smearReach,
+          },
+          projectile: {
+            style: 'fire_hadoken',
+            loreVariant: blazeCharged ? 'ken_inferno_hadoken' : 'ken_shoto_fire_hadoken',
+            radius: blazeCharged ? 28 : 23,
+            beamWidth: 0,
+            trailColor: '#ff5a1f',
+            secondaryColor: '#f97316',
+            accentColor: '#fde047',
+            coreColor: '#fffbeb',
+            releaseAtSec: 0.10,
+            travelDuration: Math.min(0.50, Math.max(0.30, 0.28 + safeSpaces * 0.038)),
+            denjinCharged: false,
+            blazeCharged,
+            isUltra: false,
+            isExceeded: isExceeded,
+            criticalPaid,
+            whiff: false,
+          },
+        };
+      }
+
+      // Ryu's Hadoken: disciplined grounded Ansatsuken twin-palm ki wave (Critical: +2 Speed -> electric Denjin surge)
       return {
         ...attackBase,
         dynamicLunge: false,
         ikReachPx: 8,
-        poseKind: isMetsu ? 'metsu_hadoken_blast' : 'hadoken_cast',
-        durationSec: isMetsu ? 0.52 : 0.4,
-        lungePx: isMetsu ? 18 : 12,
+        poseKind: 'hadoken_cast',
+        frameKey: hasHadokenFrames ? 'hadoken_cast' : 'idle',
+        frameSequence: hasHadokenFrames
+          ? [
+            { at: 0.0, frameKey: 'hadoken_windup' },
+            { at: 0.15, frameKey: 'hadoken_cast' },
+            { at: 0.84, frameKey: 'idle' },
+          ]
+          : null,
+        durationSec: 0.72,
+        lungePx: 14,
         pelvis: { dx: 8, dy: 10, rotRad: 0.06, scaleX: 1.06 },
-        waist: { dx: 20, dy: 6, rotRad: 0.16, scaleX: 1.08 },
-        head: { dx: 22, dy: 4, rotRad: 0.1, scaleX: 1 },
+        waist: { dx: 20, dy: 6, rotRad: 0.15, scaleX: 1.08 },
+        head: { dx: 20, dy: 4, rotRad: 0.09, scaleX: 1 },
         springPreset: { scaleX: 1.14, scaleY: 0.88, stiffness: 380, damping: 20 },
+        flashWhiteMs: (denjinCharged && !reduced) ? 60 : 0,
+        flashColorHex: '#38bdf8',
+        afterimage: denjinCharged ? { count: 3, spacingMs: 22, alpha: 0.30, color: '#38bdf8' } : null,
+        hitstopTriggerU: 0.16,
+        hitstopSec: reduced ? 0 : (denjinCharged ? 0.10 : 0.06),
+        shake: reduced ? 'none' : (denjinCharged ? 'heavy' : 'medium'),
+        cameraPunch: reduced ? 0 : (denjinCharged ? 0.028 : 0.016),
+        vfx: {
+          type: 'ryu_hadoken_muzzle',
+          color: '#0ea5e9',
+          accent: denjinCharged ? '#e0f2fe' : '#7dd3fc',
+          isUltra: false,
+          isExceeded: isExceeded,
+          criticalPaid,
+          denjinCharged,
+          releaseAtSec: 0.10,
+          reachPx: smearReach,
+        },
         projectile: {
-          style: isMetsu ? 'metsu_denjin' : (isKen ? 'fire_hadoken' : 'cyan_hadoken'),
-          radius: isMetsu ? 32 : 20,
-          trailColor: isMetsu ? '#818cf8' : (isKen ? '#fb923c' : '#38bdf8'),
+          style: 'cyan_hadoken',
+          loreVariant: denjinCharged ? 'ryu_denjin_hadoken' : 'ryu_ansatsuken_hadoken',
+          radius: denjinCharged ? 26 : 22,
+          beamWidth: 0,
+          trailColor: '#0ea5e9',
+          secondaryColor: '#38bdf8',
+          accentColor: '#e0f2fe',
           coreColor: '#ffffff',
+          releaseAtSec: 0.11,
+          travelDuration: Math.min(0.48, Math.max(0.28, (denjinCharged ? 0.24 : 0.29) + safeSpaces * 0.036)),
+          denjinCharged,
+          blazeCharged: false,
+          isUltra: false,
+          isExceeded: isExceeded,
+          criticalPaid,
           whiff: false,
         },
-        hitstopSec: hitstop,
-        shake,
       };
     }
 

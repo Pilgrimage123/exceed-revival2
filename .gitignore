@@ -7,3 +7,4 @@ native/target/
 *.log
 .env*
 !.env.example
+.playwright-cli/

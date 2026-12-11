@@ -157,14 +157,173 @@ function coachPanelHTML(modeKey) {
   </div>`;
 }
 
-// Pure read of G.hintText / G.trainerReport / G.studyMode populated by ui.js.
-// Beginner Coach shows plain-language advice; Study Mode additionally renders
-// NativeDiagnostics (topLines, nashMix, beliefThreats) or a clean partial-matchup note.
+function boardReadHTML(read) {
+  if (!read) return '';
+  const lvl = read.dangerLevel || 'Low';
+  const lvlCls = lvl === 'Critical' ? 'critical' : (lvl === 'Elevated' ? 'elevated' : 'low');
+  const exPct = Math.round((read.oppExProb || 0) * 100);
+  const threats = Array.isArray(read.oppThreats) && read.oppThreats.length
+    ? read.oppThreats.slice(0, 3).map(t => `${esc(t.name)} ${t.rem}/${t.max}`).join(' · ')
+    : `No unseen Range ${read.dist} attacks`;
+  const seqHtml = Array.isArray(read.sequencingChains) && read.sequencingChains.length
+    ? `<div class="coach-section-row"><span class="coach-sublabel">Sequencing:</span> <span class="coach-subtext">${read.sequencingChains.slice(0, 2).map(s => esc(s)).join(' · ')}</span></div>`
+    : '';
+  const cuesHtml = Array.isArray(read.cues) && read.cues.length
+    ? `<ul class="coach-cues">${read.cues.map(c => `<li>${esc(c)}</li>`).join('')}</ul>`
+    : '';
+
+  return `<div class="coach-read-card">
+    <div class="coach-card-head">
+      <span class="coach-card-title">Tactical Read · Range ${read.dist}</span>
+      <span class="coach-danger-label ${lvlCls}">Danger: ${esc(lvl)}</span>
+    </div>
+    <div class="coach-metrics-line">Opp EX: ${exPct}% · Hand Reach: ${read.inRangeCount}/${read.handCount} · Opp Hand: ${read.oppHandCount}</div>
+    <div class="coach-section-row"><span class="coach-subtext">${esc(read.dangerReason || '')}</span></div>
+    <div class="coach-section-row"><span class="coach-sublabel">${esc(read.matchupLabel || 'Matchup')}:</span> <span class="coach-subtext">${esc(read.matchupAdvice || '')}</span></div>
+    <div class="coach-section-row"><span class="coach-sublabel">Unseen @ R${read.dist}:</span> <span class="coach-subtext">${threats}</span></div>
+    ${seqHtml}
+    ${cuesHtml}
+  </div>`;
+}
+
+function coachPrimaryButtonLabel(mode) {
+  switch (mode) {
+    case 'mulligan_select': return 'Ask Coach (Mulligan)';
+    case 'awaiting_action': return 'Suggest a move';
+    case 'strike_select': return 'Ask Coach (Attack)';
+    case 'defend_select': return 'Ask Coach (Defense)';
+    case 'move_setup': return 'Ask Coach (Move)';
+    case 'move_force_select':
+    case 'boost_force_select':
+    case 'action_force_select':
+    case 'set_time_option_force_select':
+    case 'boost_bonus_force_select':
+      return 'Ask Coach (Force)';
+    case 'boost_select': return 'Ask Coach (Boost)';
+    case 'changecards_setup':
+    case 'changecards_select':
+      return 'Ask Coach (Change)';
+    case 'discard_to_seven':
+    case 'range_discard_choice':
+      return 'Ask Coach (Discard)';
+    case 'action_gauge_select': return 'Ask Coach (Gauge)';
+    case 'critical_choice': return 'Ask Coach (Critical)';
+    case 'cancel_choice': return 'Ask Coach (Cancel)';
+    case 'overdrive_choice': return 'Ask Coach (Overdrive)';
+    case 'mid_strike_choice': return 'Ask Coach (Mid-Strike)';
+    default: return 'Ask Coach';
+  }
+}
+
+// Pure read of G.hintText / G.trainerReport / G.studyMode / G.coachMathExpanded populated by ui.js.
+// Text-only inside the Coach panel (never highlights cards on the board or hand).
 function trainerPanelHTML(G) {
   if (!G || (!G.hintText && !G.trainerReport)) return '';
   const report = G.trainerReport;
   const text = G.hintText || (report && report.text) || '';
-  let out = text ? `<div class="hint-panel"><b>Hint:</b> ${esc(text)}</div>` : '';
+  const coach = report && report.coach;
+  let out = '';
+
+  if (coach && coach.headline) {
+    const ctxHtml = coach.contextLabel
+      ? `<div class="coach-context-label">${esc(coach.contextLabel)}</div>`
+      : '';
+    const exactHtml = coach.exactPlay && coach.exactPlay !== coach.headline
+      ? `<div class="coach-exact-play">${esc(coach.exactPlay)}</div>`
+      : '';
+    const reasonsArr = Array.isArray(coach.reasons) ? coach.reasons.filter(Boolean) : [];
+    const reasonsHtml = reasonsArr.length
+      ? `<ul class="coach-reasons">${reasonsArr.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`
+      : (coach.why ? `<div class="coach-advice-why">${esc(coach.why)}</div>` : '');
+    const soleHtml = coach.soleCopyAlert
+      ? `<div class="coach-section-row coach-caution">${esc(coach.soleCopyAlert)}</div>`
+      : '';
+
+    const math = coach.math || null;
+    const breakpointsArr = Array.isArray(coach.breakpoints) ? coach.breakpoints.filter(Boolean) : [];
+    const altsArr = Array.isArray(coach.alternatives) ? coach.alternatives : [];
+    const threatArr = (math && Array.isArray(math.threatMatchups)) ? math.threatMatchups : [];
+    const costArr = (math && Array.isArray(math.costBreakdown)) ? math.costBreakdown : [];
+    const hasMathDetail = !!(
+      (math && (math.statsLine || math.expectedSummary || math.planSummary)) ||
+      breakpointsArr.length ||
+      threatArr.length ||
+      costArr.length ||
+      altsArr.length > 1
+    );
+
+    let mathSectionHtml = '';
+    if (hasMathDetail) {
+      const expanded = !!G.coachMathExpanded;
+      let drawerInner = '';
+      if (expanded) {
+        const parts = [];
+        if (math && math.statsLine) {
+          parts.push(`<div class="coach-math-row"><span class="coach-sublabel">Card:</span> <span class="coach-subtext">${esc(math.statsLine)}</span></div>`);
+        }
+        if (math && math.expectedSummary) {
+          parts.push(`<div class="coach-math-row coach-math-summary">${esc(math.expectedSummary)}</div>`);
+        }
+        if (math && math.planSummary) {
+          parts.push(`<div class="coach-math-row"><span class="coach-sublabel">Plan:</span> <span class="coach-subtext">${esc(math.planSummary)}</span></div>`);
+        }
+        if (breakpointsArr.length) {
+          parts.push(`<div class="coach-math-row"><span class="coach-sublabel">Breakpoints:</span> <span class="coach-subtext">${breakpointsArr.map(b => esc(b)).join(' · ')}</span></div>`);
+        }
+        if (threatArr.length) {
+          const rows = threatArr.map(m => {
+            const pct = Number.isFinite(m.prob) ? `${Math.round(m.prob * 100)}%` : '';
+            const dmg = (Number.isFinite(m.myDmg) && Number.isFinite(m.oppDmg)) ? `${m.myDmg}-${m.oppDmg}` : '';
+            const cls = (m.outcome === 'Stuns opp' || m.outcome === 'Wins trade')
+              ? ' good'
+              : ((m.outcome === 'Gets stunned' || m.outcome === 'Loses trade') ? ' bad' : '');
+            return `<div class="coach-matchup-row">
+              <span class="coach-matchup-name">${esc(m.oppName || '')}${pct ? ` <span class="coach-dim">(${pct})</span>` : ''}</span>
+              <span class="coach-matchup-stat${cls}">${dmg ? `${dmg} · ` : ''}${esc(m.outcome || '')}</span>
+            </div>`;
+          }).join('');
+          parts.push(`<div class="coach-math-block"><div class="coach-math-heading">Key Matchups</div><div class="coach-matchup-list">${rows}</div></div>`);
+        }
+        if (costArr.length) {
+          const rows = costArr.map(c => `<div class="coach-cost-row"><span>${esc(c.label || '')}</span><span class="coach-dim">${esc(c.note || '')}</span></div>`).join('');
+          parts.push(`<div class="coach-math-block"><div class="coach-math-heading">Card Retention / Cost</div><div class="coach-cost-list">${rows}</div></div>`);
+        }
+        if (altsArr.length > 1) {
+          const altRows = altsArr.map(a => {
+            const deltaNum = Number.isFinite(a.delta) ? a.delta : 0;
+            const scoreLabel = a.isBest ? 'Best' : (deltaNum > 0 ? `+${deltaNum.toFixed(2)}` : deltaNum.toFixed(2));
+            return `<div class="coach-alt-row${a.isBest ? ' best' : ''}"><span>${esc(a.label || '')}</span><span class="coach-alt-score">${scoreLabel}</span></div>`;
+          }).join('');
+          parts.push(`<div class="coach-math-block"><div class="coach-math-heading">Ranked Alternatives</div><div class="coach-alt-list">${altRows}</div></div>`);
+        }
+        drawerInner = `<div class="coach-math-drawer">${parts.join('')}</div>`;
+      }
+      mathSectionHtml = `<div class="coach-math-section">
+        <button type="button" class="coach-math-toggle" onclick="G.toggleCoachMath()" aria-expanded="${expanded ? 'true' : 'false'}">
+          <span>Matchup Math</span><span class="coach-math-caret">${expanded ? '▾' : '▸'}</span>
+        </button>
+        ${drawerInner}
+      </div>`;
+    }
+
+    const canExec = typeof G.canExecuteCoachAdvice === 'function' && G.canExecuteCoachAdvice();
+    const execBtnHtml = canExec
+      ? `<div class="coach-exec-row"><button type="button" class="coach-exec-btn" onclick="G.executeCoachAdvice()">Follow Coach &amp; Execute</button></div>`
+      : '';
+
+    out += `<div class="coach-advice-card">
+      ${ctxHtml}
+      <div class="coach-card-head"><span class="coach-advice-headline">${esc(coach.headline)}</span></div>
+      ${exactHtml}
+      ${reasonsHtml}
+      ${soleHtml}
+      ${execBtnHtml}
+      ${mathSectionHtml}
+    </div>`;
+  } else if (text) {
+    out += `<div class="hint-panel"><b>Recommendation:</b> ${esc(text)}</div>`;
+  }
+
   if (G.studyMode && report) {
     const d = report.diagnostics;
     if (d) {
@@ -223,7 +382,7 @@ const _fighterPhotoUrlCache = {};
 function _dataUriToCachedUrl(cacheKey, raw, fallbackMime) {
   if (!raw) return null;
   if (_fighterPhotoUrlCache[cacheKey]) return _fighterPhotoUrlCache[cacheKey];
-  if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof Blob !== 'undefined' && typeof atob === 'function') {
+  if (raw.startsWith('data:') && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof Blob !== 'undefined' && typeof atob === 'function') {
     const comma = raw.indexOf(',');
     if (comma !== -1) {
       const mimeMatch = raw.slice(0, comma).match(/data:([^;]+)/);
@@ -329,6 +488,10 @@ function statLine(c, opts = {}) {
 // which currency it's in.
 function gaugeCostBadge(c) {
   return c.type === 'ultra' ? ` <span class="gauge-cost" title="${esc(TERM_HELP['Gauge cost'])}">[${c.gaugeCost} Gauge]</span>` : '';
+}
+function attackForceCostBadge(c) {
+  const f = (c && c.forceCost) || 0;
+  return f > 0 ? ` <span class="force-cost" title="Force cost to Strike">[${f} Force]</span>` : '';
 }
 function forceCostBadge(c) {
   const force = (c.boost && c.boost.force) || 0;
@@ -492,7 +655,7 @@ function cardTile(c, opts = {}) {
   return `<div class="${cls.join(' ')}" data-uid="${escUid}" ${dragAttrs}${tabAttr}${rootClickAttr}${inspectGestures}${rangeHoverAttrs(opts.band, inspectId, isEX)}>
     <div class="card-header-row">
       <span class="card-name${opts.quickCommit ? ' strike-clickable' : ''}"${strikeClickAttrs}>${esc(c.name)}${c.isEX ? ' (EX)' : ''}</span>
-      <span class="card-chips">${gaugeBadge}${exActionBtn}${exBadge}${gaugeCostBadge(c)}${rangeChipHTML(opts.rangeChip)}</span>
+      <span class="card-chips">${gaugeBadge}${exActionBtn}${exBadge}${gaugeCostBadge(c)}${attackForceCostBadge(c)}${rangeChipHTML(opts.rangeChip)}</span>
     </div>
     <div class="strike-part${opts.quickCommit ? ' strike-clickable' : ''}"${strikePartRoleAttrs}>
       <div class="card-stats">${statLine(c)}</div>
@@ -526,13 +689,14 @@ function exPairTiles(hand, onClickFn, highlight = 'strike', dist = null, engine 
         if (onlyKey && hand[i].key !== onlyKey) continue;
         seen.add(hand[i].key);
         const a = hand[i], b = hand[j];
-        if (engine && player && typeof engine.isValidStrikeCard === 'function' && !engine.isValidStrikeCard(player, a)) {
+        if (engine && player && typeof engine.canPayStrikeCard === 'function'
+          ? !engine.canPayStrikeCard(player, a, { isEX: true, secondCard: b })
+          : (engine && player && ((typeof engine.isValidStrikeCard === 'function' && !engine.isValidStrikeCard(player, a)) || (a.type === 'ultra' && typeof engine.canPayUltra === 'function' && !engine.canPayUltra(player, a))))) {
           continue;
         }
-        if (engine && player && a.type === 'ultra' && typeof engine.canPayUltra === 'function' && !engine.canPayUltra(player, a)) {
-          continue;
-        }
-        const exCard = { ...a, name: a.name, pow: a.pow + 1, spd: a.spd + 1, arm: a.arm + 1, grd: a.grd + 1, isEX: true };
+        const exCard = (engine && typeof engine.buildExCard === 'function')
+          ? engine.buildExCard(a, b)
+          : { ...a, name: a.name, pow: a.pow + 1 + (a.exBonusPow || 0), spd: a.spd + 1, arm: a.arm + 1, grd: a.grd + 1, isEX: true };
         const exPreview = (infoSet && typeof SimulateStrikePreview !== 'undefined')
           ? SimulateStrikePreview.run(infoSet, a, { isEX: true, isInitiator })
           : null;
@@ -738,12 +902,14 @@ function boostEffectSummary(card, { full = false } = {}) {
 function charActionLabel(player) {
   const char = CHARACTERS[player.characterKey];
   const text = player.exceeded ? char.exceedText : char.innateText;
-  const afterDash = text.split(' \u2014 ')[1] || text; // "Action: Move 1."
-  const withoutPrefix = afterDash.replace(/^Action:\s*/, ''); // "Move 1."
-  // keep just the first sentence for a concise button label (Ken's exceeded text has
-  // extra trailing clauses — the full text is still shown in the fighter info modal).
-  const firstSentence = withoutPrefix.match(/^[^.]+\./);
-  return (firstSentence ? firstSentence[0] : withoutPrefix).trim();
+  const afterDash = text.split(' \u2014 ')[1] || text;
+  // Prefer the actual `Action:` clause (skipping leading `When you Exceed, ...`
+  // lines on fighters like Ken and Giovanna).
+  const actionMatch = afterDash.match(/(?:^|[\n.\s])(?:\{\d+\}\s*)?Action:\s*([^\n]+)/i);
+  const raw = actionMatch ? actionMatch[1].trim() : afterDash.replace(/^(?:\{\d+\}\s*)?Action:\s*/i, '').trim();
+  if (raw.length <= 45) return raw;
+  const firstSentence = raw.match(/^[^.]+\./);
+  return (firstSentence ? firstSentence[0] : raw).trim();
 }
 
 function deckWarningState(player) {
@@ -863,11 +1029,22 @@ function actionButtons(g) {
     {
       fn: 'G.actionExceed()', icon: '\u{1F525}',
       label: char.canExceedAction === false ? 'Exceed [\u2014]' : `Exceed [${g.engine.exceedCostFor(p)}]`,
-      sub: p.exceeded ? 'Already Exceeded' : (char.canExceedAction === false ? 'Via Reshuffle only' : (canExceed ? 'Flip your character' : 'Not enough Gauge')),
+      sub: p.exceeded ? 'Already Exceeded' : (char.canExceedAction === false ? (char.exceedIsPenalty ? 'Via Reshuffle only' : 'Via ability / card effect') : (canExceed ? 'Flip your character' : 'Not enough Gauge')),
       disabled: !canExceed,
       extraCls: canExceed ? 'exceed-btn-ready' : '',
     },
-    ...(char.action ? [{ fn: 'G.actionSpecial()', icon: '\u2605', label: charActionLabel(p), sub: p.exceeded ? 'Exceeded action' : 'Innate action', disabled: false }] : []),
+    ...(char.action ? (() => {
+      const actionCost = typeof g.engine.actionForceCostFor === 'function' ? g.engine.actionForceCostFor(p) : 0;
+      const availForce = actionCost > 0
+        ? g.engine.sumForceValue(p, [...p.hand, ...p.gauge].map(c => c.uid))
+        : 0;
+      const canAfford = actionCost === 0 || availForce >= actionCost;
+      const baseSub = p.exceeded ? 'Exceeded action' : 'Innate action';
+      const sub = !canAfford
+        ? `Needs ${actionCost} Force`
+        : (actionCost > 0 ? `${actionCost} Force \u00B7 ${baseSub}` : baseSub);
+      return [{ fn: 'G.actionSpecial()', icon: '\u2605', label: charActionLabel(p), sub, disabled: !canAfford }];
+    })() : []),
     ...p.boostsInPlay.filter(b => b.card.boost && b.card.boost.grantsBurstAction).map(b => ({
       fn: `G.actionBurst('${b.card.uid}')`, icon: '\u{1F4A5}',
       label: `Burst: ${b.card.name}`,
@@ -965,7 +1142,7 @@ function deckReferenceHTML(charKey) {
   };
   const rows = (cards) => cards.map(c => `
     <div class="ref-card-row">
-      <div class="ref-card-title">${esc(c.name)} ${qtyBadge(c)}${gaugeCostBadge(c)}</div>
+      <div class="ref-card-title">${esc(c.name)} ${qtyBadge(c)}${gaugeCostBadge(c)}${attackForceCostBadge(c)}</div>
       <div class="card-stats">${statLine(c)}</div>
       <div class="card-text">${boldCardKeywords(esc(c.text || ''))}</div>
       ${c.criticalText ? `<div class="card-critical">${boldCardKeywords(esc(c.criticalText))}</div>` : ''}
@@ -1061,6 +1238,7 @@ function render() {
   // (G.fxPlaying), fall through to paint — playFx's own loop calls render()
   // once per step, after shifting that step's entry off the queue.
   if (!G.fxPlaying && G.engine.hasPendingFx()) { G.playFx(); return; }
+  if (typeof G.syncAutoCoachIfNeeded === 'function') G.syncAutoCoachIfNeeded();
   paintWithFlip();
 }
 
@@ -1476,18 +1654,49 @@ function inspectorStrikeResultHTML(g) {
   </div>`;
 }
 
+function inspectorPanelHeaderTitle(g) {
+  if (!g) return 'Choose your action';
+  const target = g.inspectorTarget;
+  if (target) {
+    if (target.kind === 'card' && target.card) return target.card.name;
+    if (target.kind === 'innate' && target.player) {
+      const char = CHARACTERS[target.player.characterKey] || {};
+      return `${char.name || target.player.name} (${target.who === 'human' ? 'You' : 'CPU'})`;
+    }
+    if (target.kind === 'boost' && target.card) {
+      return `${target.card.name} (${target.who === 'human' ? 'You' : 'CPU'})`;
+    }
+  }
+  if (g.mode === 'awaiting_action' && g.selectedActionCardUid) {
+    const selCard = g.human().hand.find(c => c.uid === g.selectedActionCardUid);
+    if (selCard) return selCard.name;
+  }
+  if (g.mode === 'strike_result') return 'Strike Result';
+  const help = MODE_HELP[g.mode];
+  return (help && help.title) || 'Choose your action';
+}
+
 function universalInspectorContentHTML(g) {
   if (!g) return '';
+  if (g.inspectorMinimized) {
+    return `<div class="inspector-minimized-bar">
+      <span class="inspector-minimized-title">${esc(inspectorPanelHeaderTitle(g))}</span>
+      <button type="button" class="inspector-min-btn" onclick="G.toggleInspectorMinimized()" aria-expanded="false" aria-label="Expand action and card panel" title="Expand panel">Expand ▾</button>
+    </div>`;
+  }
+  const minBtn = `<button type="button" class="inspector-min-btn" onclick="G.toggleInspectorMinimized()" aria-expanded="true" aria-label="Minimize action and card panel" title="Minimize panel for more Coach/Log room">Minimize ▴</button>`;
+  const paneBar = `<div class="inspector-pane-bar"><span class="inspector-pane-label">Inspector</span>${minBtn}</div>`;
+
   const target = g.inspectorTarget;
   if (target) {
     if (target.kind === 'card' && target.card) {
-      return inspectorCardViewHTML(g, target.card, target.rawCard || target.card, !!target.isEX);
+      return `${paneBar}${inspectorCardViewHTML(g, target.card, target.rawCard || target.card, !!target.isEX)}`;
     }
     if (target.kind === 'innate' && target.player) {
       const p = target.player;
       const char = CHARACTERS[p.characterKey] || {};
       const whoLabel = target.who === 'human' ? 'You' : 'CPU';
-      return `<div class="inspector-ability-view">
+      return `${paneBar}<div class="inspector-ability-view">
         <div class="inspector-head">
           <span class="inspector-title">${esc(char.name || p.name)} (${whoLabel})</span>
           <span class="insp-type-badge">${p.exceeded ? 'EXCEEDED' : 'INNATE'}</span>
@@ -1504,7 +1713,7 @@ function universalInspectorContentHTML(g) {
         ? `Expires in ${b.turnsUntilExpire} turn${b.turnsUntilExpire === 1 ? '' : 's'}`
         : 'Sustained in play';
       const bId = esc(c.uid || c.key || '');
-      return `<div class="inspector-boost-view">
+      return `${paneBar}<div class="inspector-boost-view">
         <div class="inspector-head">
           <span class="inspector-title">⚡ ${esc(c.name)} (${whoLabel})</span>
           <span class="inspector-badges"><span class="insp-type-badge special">${esc(expiry)}</span>${bId ? `<button type="button" class="insp-full-btn" onclick="G && G.openCardModal('${bId}', { isEX: false, sourceLabel: 'Active Boost (${whoLabel})' })">Full Card</button>` : ''}</span>
@@ -1519,16 +1728,16 @@ function universalInspectorContentHTML(g) {
 
   if (g.mode === 'awaiting_action' && g.selectedActionCardUid) {
     const selCard = g.human().hand.find(c => c.uid === g.selectedActionCardUid);
-    if (selCard) return inspectorCardViewHTML(g, selCard, selCard, false);
+    if (selCard) return `${paneBar}${inspectorCardViewHTML(g, selCard, selCard, false)}`;
   }
 
   if (g.mode === 'strike_result') {
-    return inspectorStrikeResultHTML(g);
+    return `${paneBar}${inspectorStrikeResultHTML(g)}`;
   }
 
   const help = MODE_HELP[g.mode];
   return `<div class="inspector-idle-view">
-    ${help ? `<div class="inspector-coach-summary"><div class="coach-title">${esc(help.title)}</div><div class="coach-body">${esc(help.body)}</div></div>` : ''}
+    ${help ? `<div class="inspector-coach-summary"><div class="inspector-coach-head"><div class="coach-title">${esc(help.title)}</div>${minBtn}</div><div class="coach-body">${esc(help.body)}</div></div>` : paneBar}
     <div class="inspector-idle-prompt">Hover or focus any card tile, Innate pill, or Boost pill to inspect full rules text &amp; live Strike Preview.</div>
   </div>`;
 }
@@ -1536,7 +1745,13 @@ function universalInspectorContentHTML(g) {
 function updateUniversalInspectorSlot() {
   if (typeof document === 'undefined' || !G) return;
   const slot = document.getElementById('universal-inspector-slot');
-  if (slot) slot.innerHTML = universalInspectorContentHTML(G);
+  if (slot) {
+    if (slot.classList) {
+      if (G.inspectorMinimized) slot.classList.add('minimized');
+      else slot.classList.remove('minimized');
+    }
+    slot.innerHTML = universalInspectorContentHTML(G);
+  }
 }
 
 function setDragZoneActive(active) {
@@ -1567,13 +1782,18 @@ function rightRailHTML(g) {
     tabBody = normalMatrixHTML(g.ai());
   } else if (tab === 'coach') {
     const hint = trainerPanelHTML(g);
+    const liveRead = (g.trainerReport && g.trainerReport.coach && g.trainerReport.coach.boardRead)
+      || (typeof g.getCoachBoardRead === 'function' ? g.getCoachBoardRead() : null);
+    const primaryLabel = coachPrimaryButtonLabel(g.mode);
+    const primaryBtn = `<button type="button" onclick="G.askCoach()">${esc(primaryLabel)}</button>`;
     tabBody = `<div class="rail-coach-panel">
       <div class="btn-row rail-coach-actions">
-        <button type="button" onclick="G.suggestMove()">Suggest a move</button>
-        <button type="button" class="study-toggle-btn${g.studyMode ? ' active' : ''}" onclick="G.toggleStudyMode()">Study Mode: ${g.studyMode ? 'ON' : 'OFF'}</button>
+        ${primaryBtn}
+        <button type="button" class="study-toggle-btn${g.studyMode ? ' active' : ''}" onclick="G.toggleStudyMode()">Study: ${g.studyMode ? 'ON' : 'OFF'}</button>
+        <button type="button" class="study-toggle-btn${g.autoCoach ? ' active' : ''}" onclick="G.toggleAutoCoach()">Auto: ${g.autoCoach ? 'ON' : 'OFF'}</button>
       </div>
-      ${hint || '<div class="hint-panel">Click <b>Suggest a move</b> or <b>Ask Coach</b> for Trainer advice, or turn on <b>Study Mode</b> for search diagnostics.</div>'}
-      ${coachPanelHTML(g.mode)}
+      ${boardReadHTML(liveRead)}
+      ${hint || '<div class="hint-panel">Click <b>' + esc(primaryLabel) + '</b> (or enable <b>Auto</b>) for exact card plays, reasons, and expandable matchup math.</div>'}
     </div>`;
   } else {
     tabBody = logHTML(g.engine);
@@ -1594,7 +1814,7 @@ function rightRailHTML(g) {
       <button type="button" class="rules-btn" aria-label="Open How to Play Command Manual" onclick="openHowToPlay()">Rules</button>
       <button type="button" class="rail-collapse-btn" onclick="G.toggleRightRail()" title="Collapse Right Rail" aria-label="Collapse Right Rail" aria-expanded="true">▶</button>
     </div>
-    <div id="universal-inspector-slot" class="universal-inspector">
+    <div id="universal-inspector-slot" class="universal-inspector${g.inspectorMinimized ? ' minimized' : ''}">
       ${universalInspectorContentHTML(g)}
     </div>
     <div class="rail-lower-tabs">
@@ -1906,8 +2126,9 @@ function stagePromptBarHTML(g) {
     </div>`;
   } else if (g.mode === 'boost_target_choice') {
     const targets = g.sel.boostTargets || [];
+    const promptTitle = g.sel.includeSelf ? 'Discard a Continuous Boost in play:' : 'Discard opponent boost:';
     content = `<div class="stage-prompt-inline">
-      <span class="stage-prompt-title">Discard opponent boost:</span>
+      <span class="stage-prompt-title">${promptTitle}</span>
       <div class="btn-row">${targets.map(t => `<button type="button" onclick="G.pickBoostTarget('${t.uid}')">${esc(t.name)}</button>`).join('')}</div>
       <button type="button" class="cancel-btn" onclick="G.setMode('awaiting_action', {}); render();">Cancel</button>
     </div>`;
@@ -1990,10 +2211,11 @@ function stagePromptBarHTML(g) {
     </div>`;
   } else if (g.mode === 'sustain_choice_paid') {
     const req = g.sel.request;
+    const cur = req.currency === 'gauge' ? 'Gauge' : 'Force';
     content = `<div class="stage-prompt-inline">
-      <span class="stage-prompt-title">Sustain ${esc(req.cardName)} (${req.cost} Force)?</span>
+      <span class="stage-prompt-title">Sustain ${esc(req.cardName)} (${req.cost} ${cur})?</span>
       <div class="btn-row">
-        <button type="button" class="big-btn" onclick="G.resolveSustainChoicePaid(true)">Spend ${req.cost} Force</button>
+        <button type="button" class="big-btn" onclick="G.resolveSustainChoicePaid(true)">Spend ${req.cost} ${cur}</button>
         <button type="button" class="cancel-btn" onclick="G.resolveSustainChoicePaid(false)">Let it go</button>
       </div>
     </div>`;
@@ -2053,11 +2275,14 @@ function stagePromptBarHTML(g) {
       </div>
     </div>`;
   } else if (g.mode === 'move_direction_choice') {
+    const amt = (g.sel && g.sel.amount) || 1;
     content = `<div class="stage-prompt-inline">
-      <span class="stage-prompt-title">${esc(g.sel.promptText || 'Advance or Retreat?')}</span>
+      <span class="stage-prompt-title">${esc(g.sel.promptText || `Advance or Retreat ${amt}?`)}</span>
       <div class="btn-row">
-        <button type="button" class="big-btn" onclick="G.pickMoveDirection('advance')">Advance</button>
-        <button type="button" class="big-btn" onclick="G.pickMoveDirection('retreat')">Retreat</button>
+        <button type="button" class="big-btn" onclick="G.pickMoveDirection('advance')">Advance ${amt}</button>
+        <button type="button" class="big-btn" onclick="G.pickMoveDirection('retreat')">Retreat ${amt}</button>
+        ${g.sel && g.sel.optional ? `<button type="button" class="cancel-btn" onclick="G.pickMoveDirection('stay')">Stay put</button>` : ''}
+        ${g.sel && g.sel.canCancel ? `<button type="button" class="cancel-btn" onclick="G.setMode('awaiting_action', {}); render();">Cancel</button>` : ''}
       </div>
     </div>`;
   } else if (g.mode === 'eddie_space_choice') {
@@ -2077,11 +2302,14 @@ function stagePromptBarHTML(g) {
       </div>
     </div>`;
   } else if (g.mode === 'special_move1') {
+    const p = g.human();
+    const charName = (CHARACTERS[p.characterKey] && CHARACTERS[p.characterKey].name) || 'Character';
     content = `<div class="stage-prompt-inline">
-      <span class="stage-prompt-title">Move 1 space:</span>
+      <span class="stage-prompt-title">${esc(charName)} Action — Move 1${p.exceeded ? ' & Draw 1' : ''}:</span>
       <div class="btn-row">
-        <button type="button" onclick="G.resolveSpecialMove1('advance')">Toward opponent</button>
-        <button type="button" onclick="G.resolveSpecialMove1('retreat')">Away from opponent</button>
+        <button type="button" class="big-btn" onclick="G.resolveSpecialMove1('advance')">Advance 1</button>
+        <button type="button" class="big-btn" onclick="G.resolveSpecialMove1('retreat')">Retreat 1</button>
+        <button type="button" class="cancel-btn" onclick="G.setMode('awaiting_action', {}); render();">Cancel</button>
       </div>
     </div>`;
   } else if (g.mode === 'char_exceed_strike_choice') {
@@ -2127,8 +2355,11 @@ function actionPromptBarHTML(g) {
     const selCard = g.selectedActionCardUid ? p.hand.find(c => c.uid === g.selectedActionCardUid) : null;
     if (selCard) {
       const validStrike = typeof engine.isValidStrikeCard !== 'function' || engine.isValidStrikeCard(p, selCard);
-      const canPayUltra = selCard.type !== 'ultra' || typeof engine.canPayUltra !== 'function' || engine.canPayUltra(p, selCard);
-      const hasEXPair = validStrike && canPayUltra && p.hand.filter(c => c.key === selCard.key).length >= 2;
+      const otherEx = p.hand.find(c => c.key === selCard.key && c.uid !== selCard.uid);
+      const canPayEx = !!(otherEx && (typeof engine.canPayStrikeCard === 'function'
+        ? engine.canPayStrikeCard(p, selCard, { isEX: true, secondCard: otherEx })
+        : (selCard.type !== 'ultra' || typeof engine.canPayUltra !== 'function' || engine.canPayUltra(p, selCard))));
+      const hasEXPair = validStrike && canPayEx;
       return `<div class="precommit-bar">
         <span>Selected: <b>${esc(selCard.name)}</b></span>
         <button type="button" class="big-btn" onclick="G.confirmActionCard('strike')" ${validStrike ? '' : 'disabled'}>Play as Strike</button>
@@ -2244,10 +2475,26 @@ function actionPromptBarHTML(g) {
   if (g.mode === 'boost_bonus_force_select') {
     const card = p.hand.find(c => c.uid === g.sel.cardUid) || { name: 'boost' };
     const selectedValue = engine.sumForceValue(p, g.sel.bonusChosen);
+    const effectText = card.boostText ? boostEffectSummary(card, { full: true }) : `optional extra Force (up to ${g.sel.bonusMax})`;
+    const isStrikeSpend = !!(card.boost && card.boost.optionalForceSpend && card.boost.optionalForceSpend.triggersStrike);
+    const confirmLabel = isStrikeSpend
+      ? (selectedValue >= 1 ? 'Confirm (Spend 1 & Strike)' : 'Confirm (Skip Strike)')
+      : `Confirm (${selectedValue} spent)`;
     return `<div class="action-prompt-row">
-      <span class="prompt-label">${esc(card.name)} — optional extra Force (up to ${g.sel.bonusMax})</span>
+      <span class="prompt-label">${esc(card.name)} — ${esc(effectText)}</span>
       <span class="prompt-counter">${selectedValue}/${g.sel.bonusMax} Force</span>
-      <button type="button" class="big-btn" onclick="G.confirmBonusForce()">Confirm (${selectedValue} spent)</button>
+      <button type="button" class="big-btn" onclick="G.confirmBonusForce()">${esc(confirmLabel)}</button>
+      <button type="button" class="cancel-btn" onclick="G.setMode('awaiting_action', {}); render();">Cancel</button>
+    </div>`;
+  }
+  if (g.mode === 'set_time_option_force_select') {
+    const chosen = g.sel.chosen || [];
+    const selectedValue = engine.sumForceValue(p, chosen);
+    return `<div class="action-prompt-row">
+      <span class="prompt-label">${esc(g.sel.text || `Pay ${g.sel.need} Force`)} (Hand or Gauge)</span>
+      <span class="prompt-counter">${selectedValue}/${g.sel.need} Force</span>
+      <button type="button" class="big-btn" ${selectedValue >= g.sel.need ? '' : 'disabled'} onclick="G.confirmSetTimeOptionForce()">Confirm</button>
+      <button type="button" class="cancel-btn" onclick="G.skipSetTimeOptionForce()">Skip</button>
     </div>`;
   }
   if (g.mode === 'changecards_select') {
@@ -2284,11 +2531,15 @@ function actionPromptBarHTML(g) {
   if (g.mode === 'action_gauge_select') {
     const chosen = g.sel.chosen || [];
     const max = g.sel.max;
+    const modeKind = g.sel && g.sel.modeKind;
+    const isOptional = modeKind === 'exceed_hand_to_gauge' || modeKind === 'boost_hand_to_gauge';
+    const label = (g.sel && g.sel.label) || `Choose up to ${max} card${max === 1 ? '' : 's'} to add to Gauge`;
     return `<div class="action-prompt-row">
-      <span class="prompt-label">Choose up to ${max} card${max === 1 ? '' : 's'} to add to Gauge</span>
+      <span class="prompt-label">${esc(label)}</span>
       <span class="prompt-counter">${chosen.length}/${max}</span>
       <button type="button" class="big-btn" ${chosen.length > 0 ? '' : 'disabled'} onclick="G.confirmActionGaugeSelect()">Confirm</button>
-      <button type="button" class="cancel-btn" onclick="G.mode='awaiting_action'; render();">Cancel</button>
+      ${isOptional ? `<button type="button" class="cancel-btn" onclick="G.skipActionGaugeSelect()">Skip</button>` : ''}
+      ${modeKind !== 'exceed_hand_to_gauge' ? `<button type="button" class="cancel-btn" onclick="G.mode='awaiting_action'; render();">Cancel</button>` : ''}
     </div>`;
   }
   if (g.mode === 'range_discard_choice') {
@@ -2392,6 +2643,13 @@ function unifiedHandDockHTML(g) {
       onclick: `G.toggleBonusForceCard('${c.uid}')`,
     }))}</div>`;
   }
+  if (g.mode === 'set_time_option_force_select') {
+    const chosen = g.sel.chosen || [];
+    return `<div id="unified-hand-dock" class="hand-dock-band">${renderUnifiedTilesWithGauge(g, p.hand, p.gauge, (c) => ({
+      selected: chosen.includes(c.uid),
+      onclick: `G.toggleSetTimeOptionForceCard('${c.uid}')`,
+    }))}</div>`;
+  }
 
   if (g.mode === 'strike_select') {
     const dupMap = new Map();
@@ -2404,9 +2662,13 @@ function unifiedHandDockHTML(g) {
       tileOpts: (c, memo) => {
         const validStrike = typeof engine.isValidStrikeCard !== 'function' || engine.isValidStrikeCard(p, c);
         if (!validStrike) return { disabled: true };
-        const canPayUltra = c.type !== 'ultra' || typeof engine.canPayUltra !== 'function' || engine.canPayUltra(p, c);
         const sameKeyUids = dupMap.get(c.key) || [];
-        const otherUid = (sameKeyUids.length >= 2 && canPayUltra) ? sameKeyUids.find(u => u !== c.uid) : null;
+        const candOtherUid = sameKeyUids.length >= 2 ? sameKeyUids.find(u => u !== c.uid) : null;
+        const candOtherCard = candOtherUid ? p.hand.find(x => x.uid === candOtherUid) : null;
+        const canPayEx = !!(candOtherCard && (typeof engine.canPayStrikeCard === 'function'
+          ? engine.canPayStrikeCard(p, c, { isEX: true, secondCard: candOtherCard })
+          : (c.type !== 'ultra' || typeof engine.canPayUltra !== 'function' || engine.canPayUltra(p, c))));
+        const otherUid = canPayEx ? candOtherUid : null;
         return {
           onclick: `G.pickStrikeCard('${c.uid}')`,
           highlight: 'strike',
@@ -2439,9 +2701,13 @@ function unifiedHandDockHTML(g) {
     const defendTileOpts = (c, memo) => {
       const validStrike = typeof engine.isValidStrikeCard !== 'function' || engine.isValidStrikeCard(p, c);
       if (!validStrike) return { disabled: true };
-      const canPayUltra = c.type !== 'ultra' || typeof engine.canPayUltra !== 'function' || engine.canPayUltra(p, c);
       const sameKeyUids = dupMap.get(c.key) || [];
-      const otherUid = (sameKeyUids.length >= 2 && canPayUltra) ? sameKeyUids.find(u => u !== c.uid) : null;
+      const candOtherUid = sameKeyUids.length >= 2 ? sameKeyUids.find(u => u !== c.uid) : null;
+      const candOtherCard = candOtherUid ? p.hand.find(x => x.uid === candOtherUid) : null;
+      const canPayEx = !!(candOtherCard && (typeof engine.canPayStrikeCard === 'function'
+        ? engine.canPayStrikeCard(p, c, { isEX: true, secondCard: candOtherCard })
+        : (c.type !== 'ultra' || typeof engine.canPayUltra !== 'function' || engine.canPayUltra(p, c))));
+      const otherUid = canPayEx ? candOtherUid : null;
       return {
         onclick: `G.humanDefend({type:'hand', uid:'${c.uid}'})`,
         highlight: 'strike',
@@ -2497,8 +2763,11 @@ function unifiedHandDockHTML(g) {
 
   if (g.mode === 'action_gauge_select') {
     const chosen = g.sel.chosen || [];
+    const excludeSet = new Set((g.sel && g.sel.excludeUids) || []);
     return `<div id="unified-hand-dock" class="hand-dock-band">${handHTML(g, {
-      tileOpts: (c) => ({ selected: chosen.includes(c.uid), onclick: `G.toggleActionGaugeCard('${c.uid}')` }),
+      tileOpts: (c) => (excludeSet.has(c.uid)
+        ? { disabled: true }
+        : { selected: chosen.includes(c.uid), onclick: `G.toggleActionGaugeCard('${c.uid}')` }),
     })}</div>`;
   }
 
@@ -2522,15 +2791,22 @@ function unifiedHandDockHTML(g) {
       ? (c, memo) => {
           const sameKeyUids = dupMap.get(c.key) || [];
           const validStrike = typeof engine.isValidStrikeCard !== 'function' || engine.isValidStrikeCard(p, c);
-          const canPayUltra = c.type !== 'ultra' || (typeof engine.canPayUltra !== 'function') || engine.canPayUltra(p, c);
-          const otherUid = (sameKeyUids.length >= 2 && validStrike && canPayUltra) ? sameKeyUids.find(u => u !== c.uid) : null;
+          const canPayBase = typeof engine.canPayStrikeCard === 'function'
+            ? engine.canPayStrikeCard(p, c)
+            : (c.type !== 'ultra' || (typeof engine.canPayUltra !== 'function') || engine.canPayUltra(p, c));
+          const candOtherUid = (sameKeyUids.length >= 2 && validStrike) ? sameKeyUids.find(u => u !== c.uid) : null;
+          const candOtherCard = candOtherUid ? p.hand.find(x => x.uid === candOtherUid) : null;
+          const canPayEx = !!(candOtherCard && (typeof engine.canPayStrikeCard === 'function'
+            ? engine.canPayStrikeCard(p, c, { isEX: true, secondCard: candOtherCard })
+            : canPayBase));
+          const otherUid = canPayEx ? candOtherUid : null;
           return {
             selected: !isQuickCommit && g.selectedActionCardUid === c.uid,
             hoverPreview: true,
             draggable: true,
             quickCommit: isQuickCommit,
             exOtherUid: otherUid,
-            rangeChip: (validStrike && canPayUltra) ? previewToRangeChip(memo && memo.base, c, dist) : null,
+            rangeChip: (validStrike && canPayBase) ? previewToRangeChip(memo && memo.base, c, dist) : null,
             onclick: isQuickCommit ? null : `G.selectActionCard('${c.uid}')`,
           };
         }
@@ -2728,20 +3004,25 @@ function fullCardLightboxHTML(g) {
   const actions = [];
   if (inHand && human && engine && !engine.gameOver) {
     const validStrike = typeof engine.isValidStrikeCard !== 'function' || engine.isValidStrikeCard(human, rawCard);
-    const canPayUltra = displayCard.type !== 'ultra' || (typeof engine.canPayUltra !== 'function') || engine.canPayUltra(human, rawCard);
-    const canStrikeCard = validStrike && canPayUltra;
-    const hasDup = human.hand.filter(c => c.key === rawCard.key).length >= 2;
+    const canPayBase = typeof engine.canPayStrikeCard === 'function'
+      ? engine.canPayStrikeCard(human, rawCard)
+      : (displayCard.type !== 'ultra' || (typeof engine.canPayUltra !== 'function') || engine.canPayUltra(human, rawCard));
+    const canStrikeCard = validStrike && canPayBase;
+    const otherCopy = human.hand.find(c => c.key === rawCard.key && c.uid !== rawCard.uid);
+    const canExCard = !!(otherCopy && validStrike && (typeof engine.canPayStrikeCard === 'function'
+      ? engine.canPayStrikeCard(human, rawCard, { isEX: true, secondCard: otherCopy })
+      : canPayBase));
     if (g.mode === 'awaiting_action' && isMyTurn) {
       actions.push(`<button type="button" class="full-card-action-btn strike-btn" onclick="G.modalPlayCard('strike')" ${canStrikeCard ? '' : 'disabled'}>⚔ Play as Strike</button>`);
       if (rawCard.boost) {
         actions.push(`<button type="button" class="full-card-action-btn boost-btn" onclick="G.modalPlayCard('boost')">⬆ Play as Boost</button>`);
       }
-      if (hasDup && canStrikeCard) {
+      if (canExCard) {
         actions.push(`<button type="button" class="full-card-action-btn ex-btn" onclick="G.modalPlayCard('ex')">★ EX Strike</button>`);
       }
     } else if (g.mode === 'strike_select') {
       actions.push(`<button type="button" class="full-card-action-btn strike-btn" onclick="G.modalPlayCard('strike')" ${canStrikeCard ? '' : 'disabled'}>⚔ Select Strike</button>`);
-      if (hasDup && canStrikeCard) {
+      if (canExCard) {
         actions.push(`<button type="button" class="full-card-action-btn ex-btn" onclick="G.modalPlayCard('ex')">★ Select EX</button>`);
       }
     } else if (g.mode === 'defend_select') {
@@ -2752,7 +3033,7 @@ function fullCardLightboxHTML(g) {
       const allowedByConstraint = !forcedWildSwing && (!forcedKey || rawCard.key === forcedKey);
       if (allowedByConstraint) {
         actions.push(`<button type="button" class="full-card-action-btn strike-btn" onclick="G.modalPlayCard('strike')" ${canStrikeCard ? '' : 'disabled'}>⚔ Select Strike</button>`);
-        if (hasDup && canStrikeCard) {
+        if (canExCard) {
           actions.push(`<button type="button" class="full-card-action-btn ex-btn" onclick="G.modalPlayCard('ex')">★ Select EX</button>`);
         }
       }
@@ -2775,7 +3056,7 @@ function fullCardLightboxHTML(g) {
     <div class="full-card-strike-half">
       <div class="full-card-title-row">
         <h2 class="full-card-name">${esc(displayCard.name)}${isEX ? ' (EX)' : ''}</h2>
-        ${gaugeCostBadge(displayCard)}
+        ${gaugeCostBadge(displayCard)}${attackForceCostBadge(displayCard)}
       </div>
       <div class="full-card-stats-grid">${statLine(displayCard, { showFullLabel: true, extraClass: 'stat-pill-lg' })}</div>
       <div class="full-card-strike-body">

@@ -37,7 +37,20 @@ export function ensureCardDslExport() {
   }
 }
 
-export function buildGameBundle() {
+function inlineStaticPortraits(code) {
+  const publicDir = path.join(rootDir, 'public');
+  return code.replace(/(['"])(\/assets\/portraits\/[a-z0-9_/-]+\.(?:jpg|webp))\1/gi, (match, quote, relUrl) => {
+    const absPath = path.join(publicDir, relUrl.slice(1));
+    if (!fs.existsSync(absPath)) return match;
+    const ext = path.extname(absPath).toLowerCase();
+    const mime = ext === '.webp' ? 'image/webp' : 'image/jpeg';
+    const b64 = fs.readFileSync(absPath).toString('base64');
+    return `${quote}data:${mime};base64,${b64}${quote}`;
+  });
+}
+
+export function buildGameBundle(opts = {}) {
+  const standalone = !!opts.standalone;
   ensureCardDslExport();
   const shell = fs.readFileSync(path.join(gameDir, 'shell.html'), 'utf8');
   if (!shell.includes(PLACEHOLDER)) {
@@ -51,7 +64,10 @@ export function buildGameBundle() {
   });
 
   const uiSources = UI_MODULES.map((name) => {
-    const src = readGameFile(name);
+    let src = readGameFile(name);
+    if (standalone && (name === 'portraits.js' || name === 'portrait-tester.js')) {
+      src = inlineStaticPortraits(src);
+    }
     validateJsSyntax(name, src);
     return src;
   });
@@ -65,12 +81,21 @@ export function buildGameBundle() {
 
   // Use a function replacer so `$` sequences inside JS strings are never interpreted as regex backreferences.
   const output = shell.replace(PLACEHOLDER, () => injected);
-  const outPath = path.join(rootDir, 'exceed_poc.html');
-  fs.writeFileSync(outPath, output, 'utf8');
-  return { outPath, bytes: Buffer.byteLength(output, 'utf8') };
+  const outPath = standalone
+    ? path.join(rootDir, 'dist', 'exceed_poc.standalone.html')
+    : path.join(rootDir, 'exceed_poc.html');
+  const prev = fs.existsSync(outPath) ? fs.readFileSync(outPath, 'utf8') : null;
+  const changed = prev !== output;
+  if (changed) {
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, output, 'utf8');
+  }
+  return { outPath, bytes: Buffer.byteLength(output, 'utf8'), changed };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
-  const result = buildGameBundle();
-  console.log(`Built ${path.basename(result.outPath)} (${result.bytes} bytes) from modular game/ sources.`);
+  const standalone = process.argv.includes('--standalone');
+  const result = buildGameBundle({ standalone });
+  const verb = result.changed ? 'Built' : 'Up-to-date';
+  console.log(`${verb} ${path.relative(rootDir, result.outPath)} (${result.bytes} bytes) from modular game/ sources.`);
 }

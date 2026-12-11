@@ -843,10 +843,33 @@ function parseJpegDimensions(buf) {
   throw new Error('Could not find JPEG SOF dimensions');
 }
 
+const PUBLIC_PORTRAITS_DIR = path.join(ROOT, 'public', 'assets', 'portraits');
+
+function resolvePortraitFileBuffer(val, expectedMime = 'image/jpeg') {
+  if (typeof val !== 'string' || !val) {
+    throw new Error('Empty portrait reference');
+  }
+  const dataPrefix = `data:${expectedMime};base64,`;
+  if (val.startsWith(dataPrefix)) {
+    return Buffer.from(val.slice(dataPrefix.length), 'base64');
+  }
+  if (val.startsWith('/assets/portraits/')) {
+    const abs = path.join(ROOT, 'public', val.slice(1));
+    if (!fs.existsSync(abs)) throw new Error(`Missing static portrait asset: ${val}`);
+    return fs.readFileSync(abs);
+  }
+  throw new Error(`Expected ${dataPrefix}... or /assets/portraits/... reference (got ${val.slice(0, 48)})`);
+}
+
+function resolvePortraitDataUri(val, expectedMime = 'image/jpeg') {
+  if (!val) return null;
+  if (val.startsWith('data:')) return val;
+  const buf = resolvePortraitFileBuffer(val, expectedMime);
+  return `data:${expectedMime};base64,${buf.toString('base64')}`;
+}
+
 function decodeDataUriJpeg(dataUri) {
-  const m = dataUri.match(/^data:image\/jpeg;base64,(.+)$/);
-  if (!m) throw new Error('Expected data:image/jpeg;base64,... URI');
-  return Buffer.from(m[1], 'base64');
+  return resolvePortraitFileBuffer(dataUri, 'image/jpeg');
 }
 
 function buildProcessorHTML(entries, currentMaps, autoSave = false) {
@@ -868,8 +891,8 @@ function buildProcessorHTML(entries, currentMaps, autoSave = false) {
       },
       popout: entry.popout && entry.popout.enabled ? entry.popout : null,
       dataUrl: `data:${mimeForPath(abs)};base64,${b64}`,
-      prevFullUrl: currentMaps.photos[entry.key] || null,
-      prevHeadshotUrl: currentMaps.headshots[entry.key] || null,
+      prevFullUrl: resolvePortraitDataUri(currentMaps.photos[entry.key], 'image/jpeg'),
+      prevHeadshotUrl: resolvePortraitDataUri(currentMaps.headshots[entry.key], 'image/jpeg'),
     };
   });
 
@@ -2024,7 +2047,18 @@ function updatePortraitsFile(results, unlockKeys = new Set(), options = {}) {
     }
   }
 
-  const upsertMapEntries = (text, mapName, additions) => {
+  const writeStaticPortrait = (subdir, filename, dataUri, expectedMime) => {
+    const prefix = `data:${expectedMime};base64,`;
+    if (typeof dataUri !== 'string' || !dataUri.startsWith(prefix) || dataUri.includes('NaN') || dataUri.includes('undefined')) {
+      throw new Error(`Invalid portrait payload for ${subdir}/${filename}`);
+    }
+    const dir = path.join(PUBLIC_PORTRAITS_DIR, subdir);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, filename), Buffer.from(dataUri.slice(prefix.length), 'base64'));
+    return `/assets/portraits/${subdir}/${filename}`;
+  };
+
+  const upsertMapEntries = (text, mapName, additions, subdir) => {
     if (!additions || !Object.keys(additions).length) return text;
     const re = new RegExp(`(const\\s+${mapName}\\s*=\\s*\\{)([\\s\\S]*?)(\\n\\};)`);
     const match = text.match(re);
@@ -2041,11 +2075,9 @@ function updatePortraitsFile(results, unlockKeys = new Set(), options = {}) {
       }
     }
     for (const [k, val] of Object.entries(additions)) {
-      if (typeof val !== 'string' || !val.startsWith('data:image/') || val.includes('NaN') || val.includes('undefined')) {
-        throw new Error(`Invalid portrait payload for ${mapName}.${k}`);
-      }
+      const urlPath = writeStaticPortrait(subdir, `${k}.jpg`, val, 'image/jpeg');
       if (!entryMap.has(k)) orderedKeys.push(k);
-      entryMap.set(k, `  ${k}: '${val}',`);
+      entryMap.set(k, `  ${k}: '${urlPath}',`);
     }
     const rebuilt = orderedKeys.map((k) => entryMap.get(k)).join('\n');
     return text.replace(re, `$1\n${rebuilt}$3`);
@@ -2074,33 +2106,23 @@ function updatePortraitsFile(results, unlockKeys = new Set(), options = {}) {
       }
     }
     for (const [k, obj] of Object.entries(additions)) {
-      if (
-        !obj ||
-        typeof obj.base !== 'string' ||
-        !obj.base.startsWith('data:image/webp;base64,') ||
-        typeof obj.overhang !== 'string' ||
-        !obj.overhang.startsWith('data:image/webp;base64,') ||
-        obj.base.includes('NaN') ||
-        obj.base.includes('undefined') ||
-        obj.overhang.includes('NaN') ||
-        obj.overhang.includes('undefined')
-      ) {
-        throw new Error(`Invalid pop-out payload for FIGHTER_POPOUTS.${k}`);
-      }
+      if (!obj) throw new Error(`Invalid pop-out payload for FIGHTER_POPOUTS.${k}`);
+      const baseUrl = writeStaticPortrait('popouts', `${k}_base.webp`, obj.base, 'image/webp');
+      const overhangUrl = writeStaticPortrait('popouts', `${k}_overhang.webp`, obj.overhang, 'image/webp');
       const panX = typeof obj.panX === 'string' ? obj.panX : '0%';
       const zoomHeight = typeof obj.zoomHeight === 'string' ? obj.zoomHeight : '114%';
       if (!entryMap.has(k)) orderedKeys.push(k);
       entryMap.set(
         k,
-        `  ${k}: { base: '${obj.base}', overhang: '${obj.overhang}', panX: '${panX}', zoomHeight: '${zoomHeight}' },`
+        `  ${k}: { base: '${baseUrl}', overhang: '${overhangUrl}', panX: '${panX}', zoomHeight: '${zoomHeight}' },`
       );
     }
     const rebuilt = orderedKeys.map((k) => entryMap.get(k)).join('\n');
     return out.replace(re, `$1\n${rebuilt}$3`);
   };
 
-  next = upsertMapEntries(next, 'FIGHTER_PHOTOS', results.photos);
-  next = upsertMapEntries(next, 'FIGHTER_HEADSHOTS', results.headshots);
+  next = upsertMapEntries(next, 'FIGHTER_PHOTOS', results.photos, 'photos');
+  next = upsertMapEntries(next, 'FIGHTER_HEADSHOTS', results.headshots, 'headshots');
   next = upsertPopoutEntries(next, results.popouts);
   new vm.Script(next, { filename: 'portraits.js' });
   fs.writeFileSync(PORTRAITS_FILE, next, 'utf8');
@@ -2112,11 +2134,11 @@ function updatePortraitsFile(results, unlockKeys = new Set(), options = {}) {
       if (unlockKeys.has(k)) {
         manifest.fighters[k].locked = false;
       }
-      if (maps.photos[k]) manifest.fighters[k].fullHash = sha256(maps.photos[k]);
-      if (maps.headshots[k]) manifest.fighters[k].headshotHash = sha256(maps.headshots[k]);
+      if (maps.photos[k]) manifest.fighters[k].fullHash = sha256(resolvePortraitDataUri(maps.photos[k], 'image/jpeg'));
+      if (maps.headshots[k]) manifest.fighters[k].headshotHash = sha256(resolvePortraitDataUri(maps.headshots[k], 'image/jpeg'));
       if (maps.popouts[k] && manifest.fighters[k].popout) {
-        manifest.fighters[k].popout.baseHash = sha256(maps.popouts[k].base);
-        manifest.fighters[k].popout.overhangHash = sha256(maps.popouts[k].overhang);
+        manifest.fighters[k].popout.baseHash = sha256(resolvePortraitDataUri(maps.popouts[k].base, 'image/webp'));
+        manifest.fighters[k].popout.overhangHash = sha256(resolvePortraitDataUri(maps.popouts[k].overhang, 'image/webp'));
       }
     }
     saveManifest(manifest, DEFAULT_MANIFEST_FILE);
@@ -2223,8 +2245,8 @@ function runAudit(outDir, compareRef) {
       const prevHsBuf = decodeDataUriJpeg(prevMaps.headshots[key]);
       prevFullBytes = prevFullBuf.length;
       prevHsBytes = prevHsBuf.length;
-      fullChanged = sha256(headMaps.photos[key]) !== sha256(prevMaps.photos[key]);
-      headshotChanged = sha256(headMaps.headshots[key]) !== sha256(prevMaps.headshots[key]);
+      fullChanged = sha256(resolvePortraitDataUri(headMaps.photos[key], 'image/jpeg')) !== sha256(resolvePortraitDataUri(prevMaps.photos[key], 'image/jpeg'));
+      headshotChanged = sha256(resolvePortraitDataUri(headMaps.headshots[key], 'image/jpeg')) !== sha256(resolvePortraitDataUri(prevMaps.headshots[key], 'image/jpeg'));
       fs.writeFileSync(path.join(outDir, 'prev', `${key}_full.jpg`), prevFullBuf);
       fs.writeFileSync(path.join(outDir, 'prev', `${key}_headshot.jpg`), prevHsBuf);
     }

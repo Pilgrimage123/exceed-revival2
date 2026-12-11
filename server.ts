@@ -1,6 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -13,8 +14,25 @@ const publicDir = path.resolve(__dirname, 'public');
 const gameDir = path.resolve(__dirname, 'game');
 const buildScriptPath = path.resolve(__dirname, 'scripts', 'build-game.mjs');
 
+function isBundleStale(): boolean {
+  if (!fs.existsSync(htmlPath)) return true;
+  const bundleMtime = fs.statSync(htmlPath).mtimeMs;
+  if (fs.existsSync(buildScriptPath) && fs.statSync(buildScriptPath).mtimeMs > bundleMtime) {
+    return true;
+  }
+  for (const entry of fs.readdirSync(gameDir)) {
+    const full = path.join(gameDir, entry);
+    const stat = fs.statSync(full);
+    if (stat.isFile() && stat.mtimeMs > bundleMtime) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function ensureFreshGameBundle() {
   if (!fs.existsSync(gameDir) || !fs.existsSync(buildScriptPath)) return;
+  if (!isBundleStale()) return;
   execFileSync(process.execPath, [buildScriptPath], { stdio: 'inherit' });
 }
 
@@ -38,47 +56,108 @@ const MIME_TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
-function sendFile(filePath: string, method: string | undefined, res: http.ServerResponse) {
+const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg']);
+
+function pickEncoding(req: http.IncomingMessage, ext: string): 'br' | 'gzip' | null {
+  if (!COMPRESSIBLE_EXTS.has(ext)) return null;
+  const accept = String(req.headers['accept-encoding'] || '');
+  if (accept.includes('br')) return 'br';
+  if (accept.includes('gzip')) return 'gzip';
+  return null;
+}
+
+function sendFile(
+  filePath: string,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  cacheControl: string
+) {
   fs.stat(filePath, (err, stats) => {
     if (err || !stats.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not Found');
       return;
     }
+
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    res.writeHead(200, {
+    const etag = `W/"${stats.size}-${Math.trunc(stats.mtimeMs)}"`;
+    const encoding = pickEncoding(req, ext);
+
+    const headers: http.OutgoingHttpHeaders = {
       'Content-Type': contentType,
-      'Content-Length': stats.size,
-      'Cache-Control': 'no-cache',
-    });
-    if (method === 'HEAD') {
+      'Cache-Control': cacheControl,
+      ETag: etag,
+    };
+    if (COMPRESSIBLE_EXTS.has(ext)) {
+      headers.Vary = 'Accept-Encoding';
+    }
+
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, headers);
       res.end();
       return;
     }
+
+    if (encoding) {
+      headers['Content-Encoding'] = encoding;
+    } else {
+      headers['Content-Length'] = stats.size;
+    }
+
+    res.writeHead(200, headers);
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+
     const stream = fs.createReadStream(filePath);
-    stream.on('error', () => {
+    const onError = () => {
       if (!res.headersSent) {
         res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
       }
       res.end();
-    });
-    stream.pipe(res);
+    };
+    stream.on('error', onError);
+
+    if (encoding === 'br') {
+      const compressor = zlib.createBrotliCompress({
+        params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+      });
+      compressor.on('error', onError);
+      stream.pipe(compressor).pipe(res);
+    } else if (encoding === 'gzip') {
+      const compressor = zlib.createGzip({ level: 6 });
+      compressor.on('error', onError);
+      stream.pipe(compressor).pipe(res);
+    } else {
+      stream.pipe(res);
+    }
   });
 }
 
 const server = http.createServer((req, res) => {
   const rawUrl = req.url || '/';
-  const pathname = decodeURIComponent(rawUrl.split('?')[0] || '/');
+  let pathname = '/';
+  try {
+    pathname = decodeURIComponent(rawUrl.split('?')[0] || '/');
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Bad Request');
+    return;
+  }
 
   if (pathname === '/' || pathname === '/exceed_poc.html') {
-    sendFile(htmlPath, req.method, res);
+    sendFile(htmlPath, req, res, 'no-cache');
     return;
   }
 
   const candidatePath = path.resolve(publicDir, '.' + pathname);
   if (candidatePath.startsWith(publicDir + path.sep)) {
-    sendFile(candidatePath, req.method, res);
+    const cacheControl = pathname.startsWith('/assets/')
+      ? 'public, max-age=86400'
+      : 'no-cache';
+    sendFile(candidatePath, req, res, cacheControl);
     return;
   }
 
@@ -89,4 +168,3 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on http://0.0.0.0:${PORT}`);
 });
-

@@ -59,7 +59,11 @@ const json = JSON.stringify(dsl, (_key, value) => typeof value === 'function' ? 
 if (process.argv.includes('--stdout')) process.stdout.write(`${json}\n`);
 else {
   const out = path.join(root, 'native', 'generated', 'card-dsl.json');
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, `${json}\n`);
-  console.log(`Exported ${Object.keys(dsl.characters).length} fighters to ${path.relative(root, out)}`);
+  const nextContent = `${json}\n`;
+  const prevContent = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : null;
+  if (prevContent !== nextContent) {
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, nextContent);
+    console.log(`Exported ${Object.keys(dsl.characters).length} fighters to ${path.relative(root, out)}`);
+  }
 }
