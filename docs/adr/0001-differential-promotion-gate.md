@@ -3,7 +3,7 @@
 ## Status
 accepted
 
-Modern Native (IS-MCTS + CFR+) is intentionally stronger than Classic JS's 3-turn heuristic, so its chosen actions will legitimately differ from Classic JS. We therefore define the Differential Promotion Gate as zero mismatches against the JS rules oracle on rules transitions, action legality, Force payments, and belief probabilities, combined with zero illegal actions and positive win-rate against Classic Champion.
+Modern Native (IS-MCTS + CFR+) is intentionally stronger than Classic JS's 3-turn heuristic, so its chosen actions will legitimately differ from Classic JS. We therefore define the Differential Promotion Gate as zero mismatches against the JS **Rules Oracle** on rules transitions, action legality, Force payments, and belief probabilities, combined with zero illegal actions and passing the **Strength Benchmark** against frozen `ee69b4e` Classic Champion (`>= 52%` win rate, 95% confidence interval strictly above `50%`, and mean game length within `±10%`).
 
 ## Consequences
 

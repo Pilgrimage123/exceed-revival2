@@ -41,12 +41,24 @@ The per-fighter verification status (`verified` or `partial`) indicating whether
 _Avoid_: Fighter readiness, port status
 
 **Information Set**:
-The complete set of public game state plus a player's own private hand and known deck order, excluding all hidden opponent cards.
+The complete set of public game state plus a player's own private hand, unordered remaining own-deck card composition, and known deck top or bottom cards, excluding hidden own-deck order and all hidden opponent cards.
 _Avoid_: Game state, private state
 
 **Enemy CPU**:
-The opponent seat controlled by the AI at the selected difficulty tier.
-_Avoid_: Opponent AI, bot
+The opponent seat's decision-making at the selected **Difficulty Tier**, restricted to its own **Information Set**, and distinct from the **Trainer** and **Beginner Coach**, which may reuse its analysis but never act for a seat.
+_Avoid_: CPU AI, opponent AI, bot
+
+**Difficulty Tier**:
+A named strength setting of the **Enemy CPU** (Student, Warrior, Champion), where the top tier aims at expert-level play and lower tiers are weaker versions of the same policy rather than separate behaviours.
+_Avoid_: AI level, randomness setting
+
+**Rules Oracle**:
+The canonical reference rules engine that defines legal actions and state transitions; any secondary engine used for search or self-play must pass the **Differential Promotion Gate** with zero mismatches against it, prohibiting unverified heuristic rules copies.
+_Avoid_: Shadow evaluator, AI simulator, quick eval
+
+**Strength Benchmark**:
+A reproducible, checked-in self-play measurement of an **Enemy CPU** configuration's win rate against a fixed baseline across a fixed set of matchups and game counts.
+_Avoid_: Playtest feel, rating guess
 
 **Trainer**:
 The human-perspective advisory engine that evaluates positions at full-strength GTO strictly from the player's Information Set.

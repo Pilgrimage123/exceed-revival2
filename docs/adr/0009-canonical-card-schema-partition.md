@@ -1,7 +1,7 @@
 # Canonical 3-Bucket Card Schema Partition and Build-Time Validation
 
 ## Status
-accepted
+accepted (3-bucket schema validation retained; deferral of 41-fighter **Effect IR** compilation superseded by ADR-0013)
 
 We keep `game/cards.js` as vanilla JS with live closures in `hooks` and `boost.resolve` (preserving the zero-dependency single-file `exceed_poc.html` bundle without forcing a full 41-fighter **Effect IR** rewrite), while enforcing a strict 3-bucket card schema partition and build/test-time validator across all cards and fighters.
 
