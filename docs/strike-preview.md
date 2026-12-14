@@ -16,7 +16,7 @@ The **Strike Preview** system predicts the outcome of playing any candidate card
 
 ## 2. Phase-Ordered Rules Parity
 
-`SimulateStrikePreview.run` mirrors the exact resolution sequence of `Engine.prototype.resolveStrikeSteps` (`game/engine.js`) across all 41 fighters:
+`SimulateStrikePreview.run` mirrors the exact resolution sequence of `Engine.prototype.resolveStrikeSteps` (`game/engine.js`) across all 43 fighters:
 
 | Phase | Rules Modeled in `game/preview.js` | Key Character / Card Parity |
 |---|---|---|

@@ -75,6 +75,8 @@ export interface EnginePublicSnapshot {
   readonly overdriveKeys?: readonly string[];
   readonly revealedStrike?: readonly string[];
   readonly reshuffleUsed?: boolean;
+  readonly exceeded?: boolean;
+  readonly deusSummoned?: boolean;
   readonly astralInPlayOrHand?: boolean;
   readonly astralPending?: boolean;
   readonly astralState?: 'none' | 'out_of_play' | 'pending' | 'in_hand' | 'public';
@@ -223,15 +225,29 @@ export function createBeliefStateFromPublicSnapshot(
   const astralInHandOrPlay = !!snapshot.astralInPlayOrHand || snapshot.astralState === 'in_hand' || snapshot.astralState === 'public';
 
   // Account for out-of-play cards (Astral Heat / 0-copy summoned cards) unless already visible or in play
+  const totalZoneCards =
+    snapshot.handCount +
+    snapshot.deckCount +
+    snapshot.discardKeys.length +
+    snapshot.gaugeKeys.length +
+    snapshot.boostKeys.length +
+    (snapshot.sealedKeys ? snapshot.sealedKeys.length : 0) +
+    (snapshot.overdriveKeys ? snapshot.overdriveKeys.length : 0) +
+    (snapshot.revealedStrike ? snapshot.revealedStrike.length : 0);
+
   for (let i = 0; i < pool.size; i++) {
     const desc = pool.cards[i];
     const oopDefault = desc.totalCopies - desc.initialDeckCopies;
     if (oopDefault <= 0) continue;
     const alreadyPublic = state.getPublicCount(i);
-    if (desc.isAstral && astralInHandOrPlay) {
+    const summonedIntoPlay =
+      (desc.isAstral && astralInHandOrPlay) ||
+      (desc.key === 'hc_deus_ex_machina' &&
+        (alreadyPublic > 0 || totalZoneCards > pool.totalInitialDeckCopies));
+    if (summonedIntoPlay) {
       state.outOfPlay[i] = 0;
       if (alreadyPublic === 0) {
-        // Astral Heat enters hand publicly on Reshuffle -> EoT draw, so it is a known hand card.
+        // Astral Heat / Deus Ex Machina enters hand publicly, so it is a known hand card.
         state.knownHand[i] = 1;
       }
     } else {
@@ -276,6 +292,17 @@ export function createBeliefStateFromPublicSnapshot(
           state.excludedFromHand[idx] = 1;
           state.logWeights[idx] = 0;
         }
+      }
+      // If a card returned from discard/sealed/etc. invalidated stale exclusion hints, clear exclusions safely.
+      const unknown = state.computeUnknownPool();
+      let eligible = 0;
+      for (let i = 0; i < pool.size; i++) {
+        if (state.excludedFromHand[i] === 0) {
+          eligible += unknown[i];
+        }
+      }
+      if (eligible < state.getUnknownHandSlots()) {
+        state.excludedFromHand.fill(0);
       }
     }
     state.assertInvariants();

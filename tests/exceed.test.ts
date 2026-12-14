@@ -1991,6 +1991,129 @@ test('Confirmed multi-source rule, character, and card fixes (2026-12-09)', () =
   assert.equal(res.goldDwtsExRequires4Gauge, true);
 });
 
+test('Phase 0 deterministic seeded RNG, fallback AI purity, and canonical Engine.runHeadlessMatch across seasons', () => {
+  const { evalExpr } = loadGameSandbox();
+  const res = evalExpr<{
+    sameSeedIdenticalSummary: boolean;
+    sameSeedIdenticalHandsAndLogs: boolean;
+    differentSeedDiverges: boolean;
+    seededControllerDeterministic: boolean;
+    fallbackAiDeterministicWithoutMathRandom: boolean;
+    allMatchupsClean: boolean;
+    matchupsRun: number;
+  }>(`
+    (() => {
+      const m1 = Engine.runHeadlessMatch('ryu', 'ken', { seed: 4242, maxTurns: 90, difficulty: 'champion' });
+      const m2 = Engine.runHeadlessMatch('ryu', 'ken', { seed: 4242, maxTurns: 90, difficulty: 'champion' });
+      const m3 = Engine.runHeadlessMatch('ryu', 'ken', { seed: 9999, maxTurns: 90, difficulty: 'champion' });
+
+      const summary = (m) => JSON.stringify({
+        winner: m.winner,
+        reason: m.reason,
+        turns: m.turns,
+        rounds: m.rounds,
+        p1Life: m.p1Life,
+        p2Life: m.p2Life,
+        p1ReshuffleUsed: m.p1ReshuffleUsed,
+        p2ReshuffleUsed: m.p2ReshuffleUsed,
+        actionCounts: m.actionCounts,
+        illegalFallbacks: m.illegalFallbacks,
+      });
+
+      const handsAndLogs = (m) => JSON.stringify({
+        p1Hand: m.engine.P('p1').hand.map(c => c.uid),
+        p2Hand: m.engine.P('p2').hand.map(c => c.uid),
+        p1Pos: m.engine.P('p1').pos,
+        p2Pos: m.engine.P('p2').pos,
+        logs: m.engine.log.slice(0, 40).map(l => l.text || l),
+      });
+
+      const sameSeedIdenticalSummary = summary(m1) === summary(m2);
+      const sameSeedIdenticalHandsAndLogs = handsAndLogs(m1) === handsAndLogs(m2);
+      const differentSeedDiverges = summary(m1) !== summary(m3) || handsAndLogs(m1) !== handsAndLogs(m3);
+
+      // Seeded GameController produces identical opening state & AI mulligan without touching Math.random
+      const g1 = new GameController('sol', 'ky', 'warrior', { seed: 777 });
+      const g2 = new GameController('sol', 'ky', 'warrior', { seed: 777 });
+      g1.confirmMulligan();
+      g2.confirmMulligan();
+      const seededControllerDeterministic =
+        JSON.stringify(g1.human().hand.map(c => c.uid)) === JSON.stringify(g2.human().hand.map(c => c.uid)) &&
+        JSON.stringify(g1.ai().hand.map(c => c.uid)) === JSON.stringify(g2.ai().hand.map(c => c.uid));
+
+      // Verify the 4 AI helpers that used to default rng = Math.random never call Math.random when rng is omitted
+      const origRandom = Math.random;
+      let mathRandomCalls = 0;
+      Math.random = () => { mathRandomCalls++; return 0.123456; };
+      let fallbackAiDeterministicWithoutMathRandom = false;
+      try {
+        const eTest = new Engine('zato1', 'ky', { seed: 31337 });
+        const p = eTest.P('p1');
+        const o = eTest.P('p2');
+        const oppPub = publicInfoOf(o, eTest);
+        const spaceA = chooseEddieSpace({ spaces: [1, 2, 3, 4], opponentPos: 6, selfPos: 3, handRanges: [{ min: 1, max: 2 }] });
+        const spaceB = chooseEddieSpace({ spaces: [1, 2, 3, 4], opponentPos: 6, selfPos: 3, handRanges: [{ min: 1, max: 2 }] });
+        const cancelA = shouldAICancel({ player: p, oppPublic: oppPub, dist: 2, myBoostMods: {} });
+        const cancelB = shouldAICancel({ player: p, oppPublic: oppPub, dist: 2, myBoostMods: {} });
+        const jinEng = new Engine('jin', 'ryu', { seed: 31337 });
+        jinEng.draw(jinEng.P('p1'), 5);
+        jinEng.P('p1').pos = 3;
+        jinEng.P('p2').pos = 4;
+        const setOptA = shouldPaySetTimeOption({ player: jinEng.P('p1'), oppPublic: publicInfoOf(jinEng.P('p2'), jinEng), card: jinEng.P('p1').hand[0], isInitiator: true, boostMods: {} });
+        const setOptB = shouldPaySetTimeOption({ player: jinEng.P('p1'), oppPublic: publicInfoOf(jinEng.P('p2'), jinEng), card: jinEng.P('p1').hand[0], isInitiator: true, boostMods: {} });
+        const peeked = eTest.peekTopN(p, 3);
+        const dlA = chooseDeckLookAction({ player: p, oppPublic: oppPub, peeked, boostMods: {} });
+        const dlB = chooseDeckLookAction({ player: p, oppPublic: oppPub, peeked, boostMods: {} });
+        fallbackAiDeterministicWithoutMathRandom =
+          mathRandomCalls === 0 &&
+          spaceA === spaceB &&
+          cancelA === cancelB &&
+          JSON.stringify(setOptA) === JSON.stringify(setOptB) &&
+          JSON.stringify(dlA) === JSON.stringify(dlB);
+      } finally {
+        Math.random = origRandom;
+      }
+
+      // Multi-season canonical headless matches across SF, GGST, and BlazBlue
+      const matchups = [
+        ['ryu', 'ken'],
+        ['zato1', 'ky'],
+        ['sol', 'nagoriyuki'],
+        ['ragna', 'hakumen'],
+        ['cviper', 'axl'],
+        ['goldlewis', 'leo'],
+      ];
+      let allMatchupsClean = true;
+      for (let i = 0; i < matchups.length; i++) {
+        const [a, b] = matchups[i];
+        const m = Engine.runHeadlessMatch(a, b, { seed: 2026 + i, maxTurns: 90, difficulty: 'champion' });
+        if (!m || m.illegalFallbacks > 0 || !['ko', 'deckout', 'turn_cap'].includes(m.reason)) {
+          allMatchupsClean = false;
+        }
+      }
+
+      return {
+        sameSeedIdenticalSummary,
+        sameSeedIdenticalHandsAndLogs,
+        differentSeedDiverges,
+        seededControllerDeterministic,
+        fallbackAiDeterministicWithoutMathRandom,
+        allMatchupsClean,
+        matchupsRun: matchups.length,
+      };
+    })()
+  `);
+
+  assert.equal(res.sameSeedIdenticalSummary, true, 'Identical seeds must produce identical match summary');
+  assert.equal(res.sameSeedIdenticalHandsAndLogs, true, 'Identical seeds must produce identical final state and logs');
+  assert.equal(res.differentSeedDiverges, true, 'Different seeds must diverge');
+  assert.equal(res.seededControllerDeterministic, true, 'GameController with identical seeds must produce deterministic opening hands');
+  assert.equal(res.fallbackAiDeterministicWithoutMathRandom, true, 'AI helpers with omitted rng must be deterministic and never call Math.random');
+  assert.equal(res.allMatchupsClean, true, 'All multi-season Engine.runHeadlessMatch games should run with zero illegalFallbacks');
+  assert.equal(res.matchupsRun, 6);
+});
+
+
 
 
 

@@ -1525,7 +1525,8 @@ const DAN = [
         const n = Math.min(3, ctx.attacker.hand.length);
         if (n > 0) {
           for (let i = 0; i < n; i++) {
-            const c = ctx.attacker.hand[Math.floor(Math.random() * ctx.attacker.hand.length)];
+            const rFn = (ctx.engine && typeof ctx.engine.rng === 'function') ? ctx.engine.rng : Math.random;
+            const c = ctx.attacker.hand[Math.floor(rFn() * ctx.attacker.hand.length)];
             ctx.engine.discardFromHand(ctx.attacker, c.uid);
           }
           ctx.engine.pullTowardWithoutPassing(ctx.defender, ctx.attacker, n);
@@ -6181,6 +6182,7 @@ const CHARACTERS = {
         }
         player.hand.push(card);
       }
+      player._deusSummoned = true;
       player.revertPending = true;
       engine.logMsg(`${player.name} takes Deus Ex Machina in hand and will Revert after this Strike.`);
       return { mayStrike: true };

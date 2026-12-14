@@ -1,0 +1,532 @@
+/**
+ * Exceed Fighting System — Layer 2: Shared Deterministic Strike Yield Micro-Policy
+ *
+ * Unifies all `*resolveStrikeSteps` generator yields under ONE deterministic,
+ * zero-coin-flip micro-policy evaluated on Phi_0(s'):
+ *   1. optional_retreat
+ *   2. grasp_move
+ *   3. block_force
+ *   4. optional_force_spend_pow
+ *   5. optional_gauge_spend
+ *   6. hadoken_recycle
+ *   7. sustain_choice
+ *   8. sustain_choice_paid
+ *   9. place_eddie (Zato-1 Normals After)
+ *  10. may_exceed_choice (Leo Whitefang Stun Exceed)
+ *  11. named_choice_effect (Millia, Chipp, Platinum, Happy Chaos)
+ *
+ * Used identically inside headless Layer 2 matrix cells and live Enemy CPU prompts.
+ */
+
+import { canCardReachAtDist, scoreContinuousBoostCard } from './evaluator.ts';
+import type {
+  Layer2CardInstance,
+  Layer2EngineInstance,
+  Layer2EnginePlayer,
+  StrikeYieldRequest,
+} from './types.ts';
+
+function cardRetentionCost(
+  card: Layer2CardInstance,
+  player: Layer2EnginePlayer,
+  opponent: Layer2EnginePlayer,
+  dist: number,
+  inHand: boolean,
+  pairCounts: Map<string, number>,
+  charDef: Record<string, any> | undefined,
+): number {
+  const fv = card.type === 'ultra' ? 2 : 1;
+  if (!inHand) {
+    // Protect Continuous Boosts in Gauge for armory fighters (e.g., Jack-O)
+    const isArmoryBoost = !!(charDef && charDef.gaugeIsBoostArmory && card.boost && card.boost.continuous);
+    return (fv === 2 ? 1.35 : 0.85) + (isArmoryBoost ? 1.25 : 0);
+  }
+  let score = 0.7 + 0.14 * (card.pow || 0) + 0.08 * (card.spd || 0);
+  if (canCardReachAtDist(card, dist, player, opponent, charDef)) {
+    score += 0.55;
+  }
+  if ((pairCounts.get(card.key) || 0) >= 2 && !card.alwaysMiss) {
+    score += 0.6;
+  }
+  if (card.type === 'ultra') {
+    if (charDef && charDef.sealsUltras) {
+      // Keep Ultras in hand to Seal on Hit for +1 POW + Advantage
+      score += 1.05;
+    } else {
+      score += (card.gaugeCost || 0) <= player.gauge.length ? 0.9 : -0.15;
+    }
+  }
+  if (card.alwaysMiss) {
+    score -= 0.25;
+  }
+  return score;
+}
+
+/**
+ * Picks lowest-retention-cost Force UIDs achieving >= `needForce` across Hand & Gauge,
+ * preserving live in-range cards, EX pairs, Boost Armory Gauge, and Exceed Gauge floor when possible.
+ */
+export function selectCheapestForceUids(
+  engine: Layer2EngineInstance,
+  player: Layer2EnginePlayer,
+  opponent: Layer2EnginePlayer,
+  needForce: number,
+  charactersMap?: Record<string, any>,
+): { uids: string[]; totalForce: number; opportunityCost: number } {
+  if (needForce <= 0) return { uids: [], totalForce: 0, opportunityCost: 0 };
+  const dist = Math.abs(player.pos - opponent.pos);
+  const charDef = charactersMap ? charactersMap[player.characterKey] : undefined;
+  const pairCounts = new Map<string, number>();
+  for (const c of player.hand) {
+    pairCounts.set(c.key, (pairCounts.get(c.key) || 0) + 1);
+  }
+  const exceedCost = typeof engine.exceedCostFor === 'function' ? engine.exceedCostFor(player) : 3;
+  const protectGauge = !player.exceeded && exceedCost > 0 && player.gauge.length <= exceedCost;
+
+  interface Candidate {
+    uid: string;
+    fv: number;
+    cost: number;
+    costPerForce: number;
+  }
+
+  const candidates: Candidate[] = [];
+  for (const c of player.hand) {
+    const fv = engine.forceValueOfCard(c);
+    const cost = cardRetentionCost(c, player, opponent, dist, true, pairCounts, charDef);
+    candidates.push({ uid: c.uid, fv, cost, costPerForce: cost / fv });
+  }
+  for (const c of player.gauge) {
+    const fv = engine.forceValueOfCard(c);
+    const baseCost = cardRetentionCost(c, player, opponent, dist, false, pairCounts, charDef);
+    const cost = protectGauge ? baseCost + 0.65 : baseCost;
+    candidates.push({ uid: c.uid, fv, cost, costPerForce: cost / fv });
+  }
+
+  candidates.sort((a, b) => a.costPerForce - b.costPerForce || a.fv - b.fv || a.uid.localeCompare(b.uid));
+
+  const picked: string[] = [];
+  let forceSum = 0;
+  let oppCost = 0;
+  // Pass 1: exact fit without overspending 2-Force Ultras on a 1-Force remainder when 1-Force exists
+  for (const cand of candidates) {
+    if (forceSum + cand.fv > needForce) continue;
+    picked.push(cand.uid);
+    forceSum += cand.fv;
+    oppCost += cand.cost;
+    if (forceSum >= needForce) break;
+  }
+  // Pass 2: allow minimum overshoot if exact fit wasn't possible
+  if (forceSum < needForce) {
+    const used = new Set(picked);
+    for (const cand of candidates) {
+      if (used.has(cand.uid)) continue;
+      picked.push(cand.uid);
+      used.add(cand.uid);
+      forceSum += cand.fv;
+      oppCost += cand.cost;
+      if (forceSum >= needForce) break;
+    }
+  }
+  return { uids: picked, totalForce: forceSum, opportunityCost: oppCost };
+}
+
+function scoreBoardPosition(
+  myPos: number,
+  oppPos: number,
+  player: Layer2EnginePlayer,
+  opponent: Layer2EnginePlayer,
+  charactersMap?: Record<string, any>,
+): number {
+  const dist = Math.abs(myPos - oppPos);
+  const myChar = charactersMap ? charactersMap[player.characterKey] : undefined;
+  const oppAtCorner = oppPos === 0 || oppPos === 8;
+  const myAtCorner = myPos === 0 || myPos === 8;
+  const prefersEdge = !!(myChar && myChar.specialsUltrasStatModsIfAtEdge);
+
+  let score = 0;
+  // Corner differential: trapping opponent in corner is valuable, self corner is bad unless edge-preferring
+  if (oppAtCorner) score += 0.95;
+  if (myAtCorner) score += prefersEdge ? 0.85 : -0.85;
+  score += 0.35 * (1 - Math.abs(myPos - 4) / 4);
+
+  // Range fit for remaining hand cards (honoring Eddie, Axl, Nu-13, Jack-O, C. Viper modifiers)
+  let playable = 0;
+  let inRange = 0;
+  const gaugeLen = player.gauge.length;
+  const simOpp = oppPos === opponent.pos ? opponent : { ...opponent, pos: oppPos };
+  for (const c of player.hand) {
+    if (c.alwaysMiss || !c.range) continue;
+    if ((c.gaugeCost || 0) > gaugeLen) continue;
+    playable++;
+    if (canCardReachAtDist(c, dist, player, simOpp, myChar)) inRange++;
+  }
+  if (playable > 0) {
+    score += 1.25 * (inRange / playable);
+  }
+  return score;
+}
+
+function simulateSelfMove(
+  myPos: number,
+  oppPos: number,
+  direction: 'advance' | 'retreat',
+  amount: number,
+): number {
+  let pos = myPos;
+  const towardStep = oppPos > myPos ? 1 : -1;
+  const stepDir = direction === 'advance' ? towardStep : -towardStep;
+  for (let i = 0; i < amount; i++) {
+    let next = pos + stepDir;
+    if (direction === 'advance' && next === oppPos) {
+      next += stepDir;
+    }
+    if (next < 0 || next > 8) break;
+    if (next === oppPos) break;
+    pos = next;
+  }
+  return pos;
+}
+
+function simulatePushTarget(
+  defenderPos: number,
+  attackerPos: number,
+  direction: 'advance' | 'retreat',
+  amount: number,
+): number {
+  // 'advance' = pull defender toward attacker (passing through attacker if enough steps)
+  // 'retreat' = push defender away from attacker
+  let pos = defenderPos;
+  const towardStep = defenderPos > attackerPos ? -1 : 1;
+  const stepDir = direction === 'advance' ? towardStep : -towardStep;
+  for (let i = 0; i < amount; i++) {
+    let next = pos + stepDir;
+    if (next === attackerPos) {
+      next += stepDir;
+    }
+    if (next < 0 || next > 8) break;
+    pos = next;
+  }
+  return pos;
+}
+
+function scoreEddieSpace(
+  space: number,
+  player: Layer2EnginePlayer,
+  oppPos: number,
+  gaugeCount: number,
+): number {
+  const eddieDist = Math.abs(space - oppPos);
+  const keyCounts = new Map<string, number>();
+  for (const c of player.hand) {
+    if (c && c.type !== 'normal') keyCounts.set(c.key, (keyCounts.get(c.key) || 0) + 1);
+  }
+
+  let score = 0;
+  let matchingSpecials = 0;
+  for (const c of player.hand) {
+    if (!c || c.type === 'normal' || c.alwaysMiss || !c.range) continue;
+    const affordable = (c.gaugeCost || 0) <= gaugeCount;
+    if (eddieDist >= c.range[0] && eddieDist <= c.range[1]) {
+      matchingSpecials++;
+      let cardVal = 1.45 + 0.18 * (c.pow || 0) + 0.12 * (c.spd || 0);
+      if (c.type === 'ultra') cardVal += affordable ? 0.85 : -0.7;
+      if ((keyCounts.get(c.key) || 0) >= 2 && affordable) cardVal += 0.45;
+      if ((c as Record<string, any>).keepsEddieOnCleanup) cardVal += 0.35;
+      score += affordable ? cardVal : cardVal * 0.35;
+    }
+  }
+
+  // Baseline puppet pressure even when holding mostly Normals: Range 1-2 covers most Specials on future draws
+  if (eddieDist === 1 || eddieDist === 2) score += 0.95;
+  else if (eddieDist === 0 || eddieDist === 3) score += 0.55;
+  else score -= 0.15 * (eddieDist - 3);
+
+  // Slight tie-breaker favoring central puppet coverage (harder for opponent to escape)
+  score += 0.12 * (1 - Math.abs(space - 4) / 4);
+  if (matchingSpecials > 0) score += 0.35;
+  return score;
+}
+
+/**
+ * Shared deterministic micro-policy for all `*resolveStrikeSteps` generator yields.
+ * Never consumes randomness — guaranteed 100% deterministic for reproducible matrix cells
+ * and identical behavior between headless search and live Enemy CPU prompts.
+ */
+export function resolveStrikeYield(
+  engine: Layer2EngineInstance,
+  req: StrikeYieldRequest,
+  charactersMap?: Record<string, any>,
+): unknown {
+  const player = engine.P(req.playerId);
+  const opp = engine.P(engine.other(req.playerId));
+  const charDef = charactersMap ? charactersMap[player.characterKey] : undefined;
+
+  switch (req.type) {
+    case 'optional_retreat': {
+      // Rainwater "Before: You may Retreat 1." (range 2-4)
+      const amt = req.amount || 1;
+      const retDir = player.pos <= opp.pos ? -1 : 1;
+      const newPos = Math.max(0, Math.min(8, player.pos + retDir * amt));
+      const curDist = Math.abs(player.pos - opp.pos);
+      const newDist = Math.abs(newPos - opp.pos);
+      // Primary priority: ensure card connects (Rainwater is range 2-4); secondary: safer spacing
+      const curInBand = curDist >= 2 && curDist <= 4;
+      const newInBand = newDist >= 2 && newDist <= 4;
+      if (newInBand && !curInBand) return true;
+      if (!newInBand && curInBand) return false;
+      const curScore = scoreBoardPosition(player.pos, opp.pos, player, opp, charactersMap);
+      const newScore = scoreBoardPosition(newPos, opp.pos, player, opp, charactersMap);
+      return newScore > curScore;
+    }
+
+    case 'grasp_move': {
+      const mMin = req.min != null ? req.min : 1;
+      const mMax = req.max != null ? req.max : 2;
+      const dirs: ('advance' | 'retreat')[] = req.forceDirection
+        ? [req.forceDirection]
+        : ['retreat', 'advance'];
+      // Cards like Cammy's Gyro Drive Smasher reward pulling more spaces with +1 POW per space
+      const isPullPowCard = req.cardKey === 'gyro_drive_smasher';
+
+      let bestDir: 'advance' | 'retreat' = dirs[0];
+      let bestAmt = mMin;
+      let bestScore = -Infinity;
+
+      for (const dir of dirs) {
+        for (let amt = mMin; amt <= mMax; amt++) {
+          const newOppPos = simulatePushTarget(opp.pos, player.pos, dir, amt);
+          const actualMoved = Math.abs(newOppPos - opp.pos);
+          let sc = scoreBoardPosition(player.pos, newOppPos, player, opp, charactersMap);
+          if (isPullPowCard && dir === 'advance') {
+            sc += 1.45 * actualMoved;
+          }
+          if (sc > bestScore + 1e-9) {
+            bestScore = sc;
+            bestDir = dir;
+            bestAmt = amt;
+          }
+        }
+      }
+      return { direction: bestDir, amount: bestAmt };
+    }
+
+    case 'block_force': {
+      // Block / GG Block reactive Force-for-Armor: +2 ARM per Force spent
+      const maxForce = req.maxForce || 0;
+      if (maxForce <= 0 || req.ignoreArmor) {
+        return { uids: [] };
+      }
+      const rawPow = req.attackerPow || 0;
+      const baseArm = req.defenderArmBase || 0;
+      const grd = req.defenderGuard || 0;
+      const baseDmg = Math.max(0, rawPow - baseArm);
+      if (baseDmg <= 0) return { uids: [] };
+
+      const life = Math.max(1, player.life);
+      const hpSlope = 1.0 + 4.5 / (life + 4.0);
+      let bestForce = 0;
+      let bestNet = -Infinity;
+      let bestUids: string[] = [];
+
+      const capForce = Math.min(maxForce, Math.ceil(baseDmg / 2));
+      for (let f = 0; f <= capForce; f++) {
+        const dmgAfter = Math.max(0, rawPow - (baseArm + 2 * f));
+        const lethalPenalty = dmgAfter >= life ? -10_000 : 0;
+        const stunPenalty = dmgAfter > grd ? -1.8 : 0;
+        const hpTerm = -dmgAfter * hpSlope;
+        const { uids, opportunityCost } = selectCheapestForceUids(engine, player, opp, f, charactersMap);
+        const net = lethalPenalty + stunPenalty + hpTerm - opportunityCost;
+        if (net > bestNet + 1e-9) {
+          bestNet = net;
+          bestForce = f;
+          bestUids = uids;
+        }
+      }
+      return bestForce > 0 ? { uids: bestUids } : { uids: [] };
+    }
+
+    case 'optional_force_spend_pow': {
+      // C. Viper Temple Massage / Thunder Knuckle: spend 0..max Force for +powPerForce POW each
+      const maxSpend = req.max || 0;
+      if (maxSpend <= 0) return 0;
+      const currentPow = req.currentPow || 0;
+      const powPerForce = req.powPerForce || 1;
+      const defArm = req.defenderArm || 0;
+      const defGrd = req.defenderGrd || 0;
+      const defLife = Math.max(1, req.defenderLife || opp.life);
+      const stunImmune = !!req.defenderStunImmune;
+      const isFirst = !!req.isFirstActivation;
+      const oppHpSlope = 1.0 + 4.5 / (defLife + 4.0);
+
+      let bestSpend = 0;
+      let bestNet = -Infinity;
+
+      for (let f = 0; f <= maxSpend; f++) {
+        const dealt = Math.max(0, currentPow + f * powPerForce - defArm);
+        const lethalBonus = dealt >= defLife ? 10_000 : 0;
+        const stunBonus = isFirst && !stunImmune && dealt > defGrd ? 2.6 : 0;
+        const dmgVal = Math.min(dealt, defLife) * oppHpSlope;
+        const { opportunityCost } = selectCheapestForceUids(engine, player, opp, f, charactersMap);
+        const net = lethalBonus + stunBonus + dmgVal - opportunityCost;
+        if (net > bestNet + 1e-9) {
+          bestNet = net;
+          bestSpend = f;
+        }
+      }
+      return bestSpend;
+    }
+
+    case 'optional_gauge_spend': {
+      // Axl Bomber: Hit -> may spend N Gauge for Advantage
+      const amt = req.amount || 1;
+      const gauge = typeof engine.gaugeCount === 'function' ? engine.gaugeCount(player) : player.gauge.length;
+      if (gauge < amt) return false;
+      const exceedCost = typeof engine.exceedCostFor === 'function' ? engine.exceedCostFor(player) : 3;
+      const breaksExceed = !player.exceeded && exceedCost > 0 && gauge >= exceedCost && gauge - amt < exceedCost;
+      const gaugeCostVal = amt * 0.65 + (breaksExceed ? 0.95 : 0);
+      const advBenefit = req.grantsAdvantage ? 1.55 + (opp.life <= 8 ? 0.7 : 0) : 0.6;
+      return advBenefit > gaugeCostVal;
+    }
+
+    case 'hadoken_recycle': {
+      // Ryu Hadoken After: if hit, return Hadoken to top of deck and move top discard to Gauge.
+      const discardCount = req.discardCount != null ? req.discardCount : player.discard.length;
+      if (player.reshuffleUsed && player.deck.length <= 4) return true;
+      if (discardCount >= 1) return true;
+      const dist = Math.abs(player.pos - opp.pos);
+      return dist >= 3 && player.deck.length <= 6;
+    }
+
+    case 'sustain_choice': {
+      // Free sustain of an active continuous boost: sustain whenever boost has non-negative value
+      const entry = player.boostsInPlay.find((b) => b.card.key === req.cardKey || b.card.name === req.cardName);
+      if (!entry) return true;
+      return scoreContinuousBoostCard(entry.card) >= 0;
+    }
+
+    case 'sustain_choice_paid': {
+      const cost = req.cost || 1;
+      const entry = player.boostsInPlay.find((b) => b.card.key === req.cardKey || b.card.name === req.cardName);
+      const boostVal = entry ? scoreContinuousBoostCard(entry.card) : 1.0;
+      if (boostVal <= 0) return false;
+      if (req.currency === 'gauge') {
+        const gauge = typeof engine.gaugeCount === 'function' ? engine.gaugeCount(player) : player.gauge.length;
+        const exceedCost = typeof engine.exceedCostFor === 'function' ? engine.exceedCostFor(player) : 3;
+        const breaksExceed = !player.exceeded && exceedCost > 0 && gauge >= exceedCost && gauge - cost < exceedCost;
+        const totalCost = cost * 0.65 + (breaksExceed ? 0.95 : 0);
+        return boostVal > totalCost;
+      }
+      // Force cost sustain
+      const { opportunityCost } = selectCheapestForceUids(engine, player, opp, cost, charactersMap);
+      return boostVal > opportunityCost;
+    }
+
+    case 'place_eddie': {
+      // Zato-1 Normals After: place Eddie in a legal space (range of Normal, or any space if Exceeded)
+      const spaces = Array.isArray(req.spaces) ? req.spaces : [];
+      if (spaces.length === 0) return null;
+      const oppPos = req.opponentPos != null ? req.opponentPos : opp.pos;
+      const gaugeCount = typeof engine.gaugeCount === 'function' ? engine.gaugeCount(player) : player.gauge.length;
+
+      let bestSpace: number | null = spaces[0];
+      let bestScore = -Infinity;
+      for (const sp of spaces) {
+        const sc = scoreEddieSpace(sp, player, oppPos, gaugeCount);
+        if (sc > bestScore + 1e-9) {
+          bestScore = sc;
+          bestSpace = sp;
+        }
+      }
+
+      // If Eddie is already in play at a strictly superior space, keep current placement
+      const curPos = req.currentPos != null ? req.currentPos : player.eddiePos;
+      if (curPos != null) {
+        const curScore = scoreEddieSpace(curPos, player, oppPos, gaugeCount);
+        if (curScore > bestScore + 0.15) return null;
+      }
+      return bestSpace;
+    }
+
+    case 'may_exceed_choice': {
+      // Free 0-Gauge Exceed (e.g., Leo Whitefang Innate on Stun)
+      if (charDef && charDef.exceedIsPenalty) return false;
+      return true;
+    }
+
+    case 'named_choice_effect': {
+      // Generic declarative handler for Millia, Chipp, Platinum, Happy Chaos, etc.
+      const options = Array.isArray(req.options) ? req.options : [];
+      if (options.length === 0) return null;
+
+      const curPosScore = scoreBoardPosition(player.pos, opp.pos, player, opp, charactersMap);
+      const maxHand = typeof engine.getMaxHandSize === 'function' ? engine.getMaxHandSize(player.characterKey) : 7;
+      // Infer 2-step vs 1-step movement declaratively from option set (Millia has draw/adv/ret 2; Chipp has adv/ret 1)
+      const moveSteps = options.some((o) => o.key === 'draw') ? 2 : 1;
+
+      let bestKey: string | null = req.allowDecline ? null : options[0].key;
+      let bestScore = req.allowDecline ? 0 : -Infinity;
+
+      for (const opt of options) {
+        let sc = -Infinity;
+        if (opt.key === 'advantage') {
+          // Extra turn / Advantage is almost always top value, especially when pressing lethal or holding attacks
+          const dist = Math.abs(player.pos - opp.pos);
+          const hasReach = player.hand.some(
+            (c) => (c.gaugeCost || 0) <= player.gauge.length && canCardReachAtDist(c, dist, player, opp, charDef),
+          );
+          sc = 2.35 + (hasReach ? 0.65 : 0) + (opp.life <= 10 ? 0.75 : 0);
+        } else if (opt.key === 'draw') {
+          if (player.reshuffleUsed && player.deck.length <= 2) {
+            sc = -5.0; // Cycle-1 self-mill guard
+          } else {
+            sc = player.hand.length <= 3 ? 1.85 : player.hand.length >= maxHand ? 0.2 : 1.3;
+          }
+        } else if (opt.key === 'advance' || opt.key === 'retreat') {
+          const nextPos = simulateSelfMove(player.pos, opp.pos, opt.key, moveSteps);
+          const nextScore = scoreBoardPosition(nextPos, opp.pos, player, opp, charactersMap);
+          sc = nextScore - curPosScore;
+          // Mild preference for retreating when critically low HP and out of lethal range
+          if (opt.key === 'retreat' && player.life <= 7 && Math.abs(nextPos - opp.pos) > Math.abs(player.pos - opp.pos)) {
+            sc += 0.45;
+          }
+        } else if (opt.key === 'reveal') {
+          // Platinum Cleanup: reveal top deck -> play Continuous Boost & sustain
+          if (player.reshuffleUsed && player.deck.length <= 2) {
+            sc = -4.0;
+          } else {
+            sc = 1.65;
+          }
+        } else if (opt.key === 'seal') {
+          // Happy Chaos Innate Hit: seal Ultra from hand for +1 POW and Advantage
+          const ultra = player.hand.find((c) => c.type === 'ultra');
+          if (!ultra) {
+            sc = -5.0;
+          } else {
+            const gauge = typeof engine.gaugeCount === 'function' ? engine.gaugeCount(player) : player.gauge.length;
+            const ultraAffordable = (ultra.gaugeCost || 0) <= gauge;
+            // +1 POW + Advantage is huge tempo unless we are down to our very last card and can't capitalize
+            sc = 2.2 + (opp.life <= 8 ? 1.1 : 0) - (ultraAffordable && player.hand.length <= 1 ? 1.4 : 0);
+          }
+        } else {
+          // Boost UID sustain choice (e.g., Platinum Exceed sustain one Continuous Boost)
+          const boostEntry = player.boostsInPlay.find((b) => b && b.card && b.card.uid === opt.key);
+          if (boostEntry) {
+            sc = scoreContinuousBoostCard(boostEntry.card);
+          } else {
+            sc = 0.25;
+          }
+        }
+
+        if (sc > bestScore + 1e-9) {
+          bestScore = sc;
+          bestKey = opt.key;
+        }
+      }
+      return bestKey;
+    }
+
+    default:
+      return false;
+  }
+}

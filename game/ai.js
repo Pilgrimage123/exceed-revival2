@@ -15,6 +15,19 @@ function publicInfoOf(player, engine = null) {
   return Engine.buildPublicPlayer(player, false, engine);
 }
 
+function _fallbackAiRng(seed = 0x517cc1b7) {
+  if (typeof Engine !== 'undefined' && typeof Engine.createRng === 'function') {
+    return Engine.createRng(seed);
+  }
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 // How consistent is a candidate hand with what this player has actually been DOING?
 //
 // The hand sampler draws uniformly from everything not visibly out of the opponent's
@@ -3805,9 +3818,10 @@ function chooseSelfBoostToDiscard({ player, dist, oppPublic = null, boostMods = 
 // tie-broken toward standing next to the opponent (which keeps the short-range cards
 // live even after they move a space, and is where the printed ranges cluster).
 // Returns null when there is nothing to choose from; callers treat that as declining.
-function chooseEddieSpace({ spaces, opponentPos, selfPos, handRanges, rng = Math.random, randomness = 0 }) {
+function chooseEddieSpace({ spaces, opponentPos, selfPos, handRanges, rng = null, randomness = 0 }) {
+  const effRng = typeof rng === 'function' ? rng : _fallbackAiRng();
   if (!spaces || spaces.length === 0) return null;
-  if (randomness > 0 && rng() < randomness) return spaces[Math.floor(rng() * spaces.length)];
+  if (randomness > 0 && effRng() < randomness) return spaces[Math.floor(effRng() * spaces.length)];
   const ranges = handRanges || [];
   let best = null;
   for (const space of spaces) {
@@ -4541,7 +4555,8 @@ function chooseChangeCardsUids(player, count, dist = null, boostMods = null, opp
 // Honors a planner-generated `cancelPlan`, always cancels if the post-boost board has
 // `certainLethal`, and otherwise weighs immediate Strike EV + Cancel character bonuses
 // (Sol's +POW, Ky's Cancel movement, Chipp's Exceed draw) against Gauge opportunity cost.
-function shouldAICancel({ player, oppPublic, boostCard, cancelPlan = null, dist = null, myBoostMods = null, rng = Math.random }) {
+function shouldAICancel({ player, oppPublic, boostCard, cancelPlan = null, dist = null, myBoostMods = null, rng = null }) {
+  const effRng = typeof rng === 'function' ? rng : _fallbackAiRng();
   const gaugeCount = (player.gauge || []).length;
   if (!boostCard || !boostCard.boost || !boostCard.boost.cancelable || gaugeCount < 1) return false;
   if (cancelPlan && cancelPlan.followUp) return true;
@@ -4549,7 +4564,7 @@ function shouldAICancel({ player, oppPublic, boostCard, cancelPlan = null, dist 
   const d = dist != null ? dist : (oppPublic ? Math.abs(player.pos - oppPublic.pos) : 1);
   const mods = myBoostMods || boostModsFromKeys((player.boostsInPlay || []).map(b => b.card ? b.card.key : b));
   const ob = oppPublic ? boostModsFromKeys(oppPublic.boostKeys) : boostModsFromKeys([]);
-  if (oppPublic && certainLethal({ mePublicFull: player, oppPublic, dist: d, myBoostMods: mods, rng })) {
+  if (oppPublic && certainLethal({ mePublicFull: player, oppPublic, dist: d, myBoostMods: mods, rng: effRng })) {
     return true;
   }
   const exceedCost = char.exceedCost != null ? char.exceedCost : 2;
@@ -6697,7 +6712,8 @@ function isNativeActionLegal(action, me, opp, canExceed) {
 
 // ---------------- P1 Secondary Boost, Set-Time Option, and Deck-Look Valuation Helpers ----------------
 
-function shouldPaySetTimeOption({ player, oppPublic, card, isInitiator, boostMods = null, rng = Math.random }) {
+function shouldPaySetTimeOption({ player, oppPublic, card, isInitiator, boostMods = null, rng = null }) {
+  const effRng = typeof rng === 'function' ? rng : _fallbackAiRng();
   if (!player || !card || card.alwaysMiss) return { pay: false, forceUids: null, netGain: -Infinity };
   const eff = simulateSetTimeOptionEffects(player.characterKey, player.exceeded, card, isInitiator);
   if (!eff) return { pay: false, forceUids: null, netGain: -Infinity };
@@ -6735,7 +6751,7 @@ function shouldPaySetTimeOption({ player, oppPublic, card, isInitiator, boostMod
 
   const mb = boostMods || boostModsFromKeys((player.boostsInPlay || []).map(b => b.card ? b.card.key : b));
   const ob = boostModsFromKeys((oppPublic && oppPublic.boostKeys) || []);
-  const answers = oppPublic ? buildOpponentAnswerSet(oppPublic, rng, 20, 8) : [];
+  const answers = oppPublic ? buildOpponentAnswerSet(oppPublic, effRng, 20, 8) : [];
   const oppCards = answers.length
     ? answers
     : [{ card: { key: 'sweep', name: 'Sweep', type: 'normal', range: [1, 3], pow: 5, spd: 2, arm: 0, grd: 4 }, prior: 1 }];
@@ -6981,14 +6997,15 @@ function chooseOptionalBoostForceSpend({ player, oppPublic, card, baseForceUids 
   return bestUids;
 }
 
-function chooseDeckLookAction({ player, oppPublic, peeked, boostMods = null, rng = Math.random }) {
+function chooseDeckLookAction({ player, oppPublic, peeked, boostMods = null, rng = null }) {
+  const effRng = typeof rng === 'function' ? rng : _fallbackAiRng();
   if (!peeked || !peeked.length) return { chosenUid: null, mode: null };
   const dist = oppPublic ? Math.abs(player.pos - oppPublic.pos) : 3;
   const mb = boostMods || boostModsFromKeys((player.boostsInPlay || []).map(b => b.card ? b.card.key : b));
   const ob = boostModsFromKeys((oppPublic && oppPublic.boostKeys) || []);
   const myGauge = (player.gauge || []).length;
   const oppGauge = (oppPublic && oppPublic.gaugeKeys ? oppPublic.gaugeKeys.length : 0);
-  const answers = oppPublic ? buildOpponentAnswerSet(oppPublic, rng, 18, 8) : [];
+  const answers = oppPublic ? buildOpponentAnswerSet(oppPublic, effRng, 18, 8) : [];
   const oppCards = answers.length
     ? answers
     : [{ card: { key: 'sweep', name: 'Sweep', type: 'normal', range: [1, 3], pow: 5, spd: 2, arm: 0, grd: 4 }, prior: 1 }];

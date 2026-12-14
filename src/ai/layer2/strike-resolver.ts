@@ -1,0 +1,1363 @@
+/**
+ * Exceed Fighting System — Layer 2: Factored Strike Matrix Builder & Resolver (Milestone 2)
+ *
+ * Bridges Layer 1 (`CompiledBeliefModel`) + Headless Rules Oracle (`Engine.fromInformationSet`
+ * + `cloneForSearch`) + Shared Yield Policy (`resolveStrikeYield`) + Zero-Sum CFR+ Kernels
+ * (`solveHarsanyiCfrPlus`, `solveWaterFillCfrPlus`) with a combat-complete per-turn
+ * transposition cache and exact stochastic Wild Swing expectations.
+ */
+
+import {
+  CompiledBeliefModel,
+  buildCardPoolFromRawData,
+  createBeliefStateFromPublicSnapshot,
+  queryCardProbabilities,
+} from '../layer1/index.ts';
+import type { EngineGlobals, InformationSetSnapshot } from '../worker/protocol.ts';
+import {
+  type HarsanyiTypeSpec,
+  pruneStrictlyDominatedRows,
+  solveHarsanyiCfrPlus,
+  solveWaterFillCfrPlus,
+} from './cfr.ts';
+import {
+  canCardReachAtDistWithSetOption,
+  computePostBeforeDist,
+  evaluateNormalizedUtility,
+  evaluatePostStrikeState,
+} from './evaluator.ts';
+import type {
+  EquilibriumActionEntry,
+  EquilibriumResult,
+  Layer2CardInstance,
+  Layer2EngineInstance,
+  Layer2EnginePlayer,
+  StrikeAction,
+  StrikeSolveMode,
+  StrikeSolveOptions,
+  StrikeTranspositionCacheLike,
+} from './types.ts';
+import { resolveStrikeYield, selectCheapestForceUids } from './yield-policy.ts';
+
+/** Bounded LRU transposition cache for per-turn Strike cells and equilibrium results. */
+export class StrikeTranspositionCache implements StrikeTranspositionCacheLike {
+  private readonly maxCells: number;
+  private readonly maxEqs: number;
+  private readonly cells = new Map<string, number>();
+  private readonly eqs = new Map<string, Omit<EquilibriumResult, 'chosenAction' | 'chosenIndex' | 'cacheHit'>>();
+
+  constructor(maxCells = 16_384, maxEqs = 4_096) {
+    this.maxCells = maxCells;
+    this.maxEqs = maxEqs;
+  }
+
+  get cellSize(): number {
+    return this.cells.size;
+  }
+
+  get eqSize(): number {
+    return this.eqs.size;
+  }
+
+  getCell(key: string): number | undefined {
+    const v = this.cells.get(key);
+    if (v !== undefined) {
+      this.cells.delete(key);
+      this.cells.set(key, v);
+    }
+    return v;
+  }
+
+  setCell(key: string, value: number): void {
+    if (this.cells.has(key)) {
+      this.cells.delete(key);
+    } else if (this.cells.size >= this.maxCells) {
+      const oldest = this.cells.keys().next().value;
+      if (oldest !== undefined) this.cells.delete(oldest);
+    }
+    this.cells.set(key, value);
+  }
+
+  getEquilibrium(key: string) {
+    const v = this.eqs.get(key);
+    if (v !== undefined) {
+      this.eqs.delete(key);
+      this.eqs.set(key, v);
+    }
+    return v;
+  }
+
+  setEquilibrium(key: string, value: Omit<EquilibriumResult, 'chosenAction' | 'chosenIndex' | 'cacheHit'>): void {
+    if (this.eqs.has(key)) {
+      this.eqs.delete(key);
+    } else if (this.eqs.size >= this.maxEqs) {
+      const oldest = this.eqs.keys().next().value;
+      if (oldest !== undefined) this.eqs.delete(oldest);
+    }
+    this.eqs.set(key, value);
+  }
+
+  clear(): void {
+    this.cells.clear();
+    this.eqs.clear();
+  }
+}
+
+export function makeStrikeActionId(a: Omit<StrikeAction, 'id'>): string {
+  const base = a.kind === 'wild_swing' ? 'ws' : `${a.kind}:${a.cardKey}`;
+  const flags =
+    (a.spendCrit ? '+c' : '') +
+    (a.faceUp ? '+f' : '') +
+    (a.spendSetTimeOption ? '+o' : '');
+  return base + flags;
+}
+
+function makeAction(spec: Omit<StrikeAction, 'id'>): StrikeAction {
+  return { ...spec, id: makeStrikeActionId(spec) };
+}
+
+function cardHasMechanicalCritical(
+  card: Layer2CardInstance,
+  charDef: Record<string, any> | undefined,
+  oppCharDef: Record<string, any> | undefined,
+  fromWildSwing: boolean,
+): boolean {
+  if (card.critical != null) return true;
+  if (charDef && (charDef.criticalStatMods || charDef.criticalHook || charDef.criticalRange1Bonus)) return true;
+  if (oppCharDef && oppCharDef.mutualCriticalGrant) return true;
+  if (fromWildSwing && charDef && (charDef.wildSwingCritical || charDef.wildSwingCriticalStatMods)) return true;
+  return false;
+}
+
+function canPlayerWildSwing(player: Layer2EnginePlayer): boolean {
+  return player.deck.length > 0 || (!player.reshuffleUsed && player.discard.length > 0);
+}
+
+function bucketLife(life: number): number {
+  if (life <= 12) return Math.max(0, life);
+  return 12 + Math.floor((life - 12) / 2) * 2;
+}
+
+function boostModSignature(player: Layer2EnginePlayer): string {
+  if (!player.boostsInPlay || player.boostsInPlay.length === 0) return '-';
+  return player.boostsInPlay
+    .map((b) => b.card.key)
+    .sort()
+    .join(',');
+}
+
+function buildCombatPrefix(
+  engine: Layer2EngineInstance,
+  actorId: 'p1' | 'p2',
+  initiatorId: 'p1' | 'p2',
+): string {
+  const me = engine.P(actorId);
+  const opp = engine.P(engine.other(actorId));
+  return [
+    initiatorId === actorId ? 'I' : 'D',
+    me.characterKey,
+    opp.characterKey,
+    me.pos,
+    opp.pos,
+    me.eddiePos ?? -1,
+    opp.eddiePos ?? -1,
+    me.exceeded ? 1 : 0,
+    opp.exceeded ? 1 : 0,
+    boostModSignature(me),
+    boostModSignature(opp),
+    bucketLife(me.life),
+    bucketLife(opp.life),
+    me.gauge.length,
+    opp.gauge.length,
+    me.hand.length,
+    opp.hand.length,
+    me.reshuffleUsed ? 1 : 0,
+    opp.reshuffleUsed ? 1 : 0,
+  ].join('|');
+}
+
+/**
+ * Enumerates factored legal Strike actions for the AI actor (Trap 2 guardrail):
+ *   (single | ex | wild_swing) x binary pre-reveal commitments (spendCrit, faceUp, spendSetTimeOption)
+ *   only when legal and mechanically non-no-op.
+ */
+export function enumerateActorStrikeActions(
+  engine: Layer2EngineInstance,
+  actorId: 'p1' | 'p2',
+  initiatorId: 'p1' | 'p2',
+  globals: EngineGlobals,
+  opts: {
+    activeReadingKey?: string | null;
+    pendingFreeCritical?: boolean;
+  } = {},
+): StrikeAction[] {
+  const player = engine.P(actorId);
+  const opp = engine.P(engine.other(actorId));
+  const isInitiator = actorId === initiatorId;
+  const charDef = globals.CHARACTERS[player.characterKey] as Record<string, any> | undefined;
+  const oppCharDef = globals.CHARACTERS[opp.characterKey] as Record<string, any> | undefined;
+
+  // Forced Wild Swing (e.g., opponent initiated with GG Focus boost)
+  if (!isInitiator && engine.mustWildSwing(opp, player)) {
+    return [
+      makeAction({
+        kind: 'wild_swing',
+        cardKey: null,
+        gaugeCost: 0,
+        cardsCommitted: 0,
+        spendCrit: false,
+        faceUp: false,
+        spendSetTimeOption: false,
+      }),
+    ];
+  }
+
+  const gaugeCount = engine.gaugeCount(player);
+  const canPayCrit = engine.canPayCritical(player);
+  const canFaceUpFn = charDef && typeof charDef.canGoFaceUp === 'function' ? charDef.canGoFaceUp : null;
+
+  // Group hand cards by key
+  const byKey = new Map<string, Layer2CardInstance[]>();
+  for (const c of player.hand) {
+    const arr = byKey.get(c.key);
+    if (arr) arr.push(c);
+    else byKey.set(c.key, [c]);
+  }
+
+  // Focus Reading constraint when defender holds the named key
+  const readingKey = !isInitiator && opts.activeReadingKey ? opts.activeReadingKey : null;
+  const forcedReadingCopies = readingKey ? byKey.get(readingKey) : undefined;
+  const restrictToReading = !!(forcedReadingCopies && forcedReadingCopies.length > 0);
+
+  const actions: StrikeAction[] = [];
+
+  const emitVariants = (kind: 'single' | 'ex', card: Layer2CardInstance, cardsCommitted: 1 | 2) => {
+    const baseGauge = card.gaugeCost || 0;
+    if (baseGauge > gaugeCount) return;
+    if (!engine.isValidStrikeCard(player, card)) return;
+
+    const freeCrit = !!(opts.pendingFreeCritical || engine.hasFreeCriticalBoost(player, card));
+    const hasCrit = cardHasMechanicalCritical(card, charDef, oppCharDef, false);
+    const critOptions: boolean[] = [false];
+    if (hasCrit && (freeCrit || (canPayCrit && gaugeCount >= baseGauge + 1))) {
+      if (freeCrit) {
+        // Free Critical strictly dominates not taking free Critical
+        critOptions.length = 0;
+        critOptions.push(true);
+      } else {
+        critOptions.push(true);
+      }
+    }
+
+    const faceUpOptions: boolean[] = canFaceUpFn && canFaceUpFn(card) ? [false, true] : [false];
+
+    const setOptOffer = engine.setTimeOptionFor(player, card, isInitiator);
+    const setOptOptions: boolean[] = [false];
+    if (setOptOffer) {
+      const optCost = setOptOffer.cost || {};
+      const gaugeOk = !optCost.gauge || gaugeCount >= baseGauge + optCost.gauge;
+      // Ensure force cost can still be paid after committing card(s)
+      let remForce = 0;
+      let skipped = 0;
+      for (const hc of player.hand) {
+        if (hc.key === card.key && skipped < cardsCommitted) {
+          skipped++;
+          continue;
+        }
+        remForce += engine.forceValueOfCard(hc);
+      }
+      for (const gc of player.gauge) remForce += engine.forceValueOfCard(gc);
+      const forceOk = !optCost.force || remForce >= optCost.force;
+      if (gaugeOk && forceOk) {
+        setOptOptions.push(true);
+      }
+    }
+
+    for (const spendCrit of critOptions) {
+      const critCost = spendCrit && !freeCrit ? 1 : 0;
+      for (const faceUp of faceUpOptions) {
+        for (const spendSetTimeOption of setOptOptions) {
+          const optGauge = spendSetTimeOption && setOptOffer?.cost?.gauge ? setOptOffer.cost.gauge : 0;
+          if (baseGauge + critCost + optGauge > gaugeCount) continue;
+          actions.push(
+            makeAction({
+              kind,
+              cardKey: card.key,
+              gaugeCost: baseGauge + critCost + optGauge,
+              cardsCommitted,
+              spendCrit,
+              faceUp,
+              spendSetTimeOption,
+            }),
+          );
+        }
+      }
+    }
+  };
+
+  for (const [key, copies] of byKey.entries()) {
+    if (restrictToReading && key !== readingKey) continue;
+    const sample = copies[0];
+    emitVariants('single', sample, 1);
+    const allowEx = copies.length >= 2 && (!restrictToReading || player.hand.length >= 3);
+    if (allowEx) {
+      emitVariants('ex', sample, 2);
+    }
+  }
+
+  // Wild Swing (omitted only if forced to play a specific Reading card from hand)
+  if (!restrictToReading && canPlayerWildSwing(player)) {
+    actions.push(
+      makeAction({
+        kind: 'wild_swing',
+        cardKey: null,
+        gaugeCost: 0,
+        cardsCommitted: 0,
+        spendCrit: false,
+        faceUp: false,
+        spendSetTimeOption: false,
+      }),
+    );
+    const hasCritMechanic = !!(
+      charDef?.wildSwingCritical ||
+      charDef?.wildSwingCriticalStatMods ||
+      oppCharDef?.mutualCriticalGrant
+    );
+    if (canPayCrit && gaugeCount >= 1 && hasCritMechanic) {
+      actions.push(
+        makeAction({
+          kind: 'wild_swing',
+          cardKey: null,
+          gaugeCost: 1,
+          cardsCommitted: 0,
+          spendCrit: true,
+          faceUp: false,
+          spendSetTimeOption: false,
+        }),
+      );
+    }
+  }
+
+  // Fallback safety: if hand has only unaffordable Ultras and deck can wild swing, ensure non-empty
+  if (actions.length === 0) {
+    actions.push(
+      makeAction({
+        kind: 'wild_swing',
+        cardKey: null,
+        gaugeCost: 0,
+        cardsCommitted: 0,
+        spendCrit: false,
+        faceUp: false,
+        spendSetTimeOption: false,
+      }),
+    );
+  }
+
+  return actions;
+}
+
+interface OpponentCandidateSpec {
+  readonly action: StrikeAction;
+  readonly cap: number;
+  readonly familyKey: string;
+}
+
+/**
+ * Enumerates opponent Strike candidates strictly from Layer 1's CompiledBeliefModel
+ * without reading any hidden opponent hand contents.
+ */
+function enumerateOpponentCandidates(
+  engine: Layer2EngineInstance,
+  oppId: 'p1' | 'p2',
+  initiatorId: 'p1' | 'p2',
+  compiledBelief: CompiledBeliefModel,
+  globals: EngineGlobals,
+  opts: {
+    mode: StrikeSolveMode;
+    oppKnownFaceUpKey?: string | null;
+    oppKnownFaceUpEx?: boolean;
+  },
+): {
+  candidates: OpponentCandidateSpec[];
+  familyIds: number[];
+  familyCaps: number[];
+  wildSwingIndex: number;
+} {
+  const opp = engine.P(oppId);
+  const actor = engine.P(engine.other(oppId));
+  const oppIsInitiator = oppId === initiatorId;
+  const oppChar = globals.CHARACTERS[opp.characterKey] as Record<string, any> | undefined;
+  const actorChar = globals.CHARACTERS[actor.characterKey] as Record<string, any> | undefined;
+  const pool = compiledBelief.state.pool;
+
+  // Case 1: Opponent's attack is already known face-up (e.g., actor defending against face-up attack)
+  if (opts.oppKnownFaceUpKey && pool.hasKey(opts.oppKnownFaceUpKey)) {
+    const desc = pool.getByKey(opts.oppKnownFaceUpKey);
+    const kind = opts.oppKnownFaceUpEx ? 'ex' : 'single';
+    const act = makeAction({
+      kind,
+      cardKey: desc.key,
+      gaugeCost: desc.gaugeCost,
+      cardsCommitted: kind === 'ex' ? 2 : 1,
+      spendCrit: false,
+      faceUp: true,
+      spendSetTimeOption: false,
+    });
+    return {
+      candidates: [{ action: act, cap: 1.0, familyKey: desc.key }],
+      familyIds: [0],
+      familyCaps: [1.0],
+      wildSwingIndex: -1,
+    };
+  }
+
+  // Case 2: Actor initiated with GG Focus boost -> opponent MUST Wild Swing
+  if (!oppIsInitiator && engine.mustWildSwing(actor, opp)) {
+    const ws = makeAction({
+      kind: 'wild_swing',
+      cardKey: null,
+      gaugeCost: 0,
+      cardsCommitted: 0,
+      spendCrit: false,
+      faceUp: false,
+      spendSetTimeOption: false,
+    });
+    return {
+      candidates: [{ action: ws, cap: 1.0, familyKey: '__ws__' }],
+      familyIds: [0],
+      familyCaps: [1.0],
+      wildSwingIndex: 0,
+    };
+  }
+
+  const gaugeCount = engine.gaugeCount(opp);
+  const canPayCrit = engine.canPayCritical(opp);
+  const candidates: OpponentCandidateSpec[] = [];
+  const familyIndexByKey = new Map<string, number>();
+  const familyIds: number[] = [];
+  const familyCaps: number[] = [];
+
+  const registerFamily = (key: string, cap: number): number => {
+    let idx = familyIndexByKey.get(key);
+    if (idx === undefined) {
+      idx = familyCaps.length;
+      familyIndexByKey.set(key, idx);
+      familyCaps.push(cap);
+    }
+    return idx;
+  };
+
+  for (let i = 0; i < pool.size; i++) {
+    const desc = pool.cards[i];
+    if (desc.gaugeCost > gaugeCount) continue;
+
+    // Build a probe instance to validate character invalidStrikeCard / critical clauses
+    const probeCard = (globals.Engine as unknown as {
+      createCardInstance: (charKey: string, cardKey: string, uidFn?: () => string) => Layer2CardInstance;
+    }).createCardInstance(opp.characterKey, desc.key);
+    if (!engine.isValidStrikeCard(opp, probeCard)) continue;
+
+    const breakdown = compiledBelief.queryCardIndex(i);
+    if (breakdown.probAtLeastOne <= 1e-9) continue;
+
+    const famIdx = registerFamily(desc.key, breakdown.probAtLeastOne);
+    const hasCrit =
+      opts.mode === 'harsanyi' &&
+      canPayCrit &&
+      gaugeCount >= desc.gaugeCost + 1 &&
+      cardHasMechanicalCritical(probeCard, oppChar, actorChar, false);
+
+    // Single-card column
+    candidates.push({
+      action: makeAction({
+        kind: 'single',
+        cardKey: desc.key,
+        gaugeCost: desc.gaugeCost,
+        cardsCommitted: 1,
+        spendCrit: false,
+        faceUp: false,
+        spendSetTimeOption: false,
+      }),
+      cap: breakdown.probAtLeastOne,
+      familyKey: desc.key,
+    });
+    familyIds.push(famIdx);
+
+    if (hasCrit) {
+      candidates.push({
+        action: makeAction({
+          kind: 'single',
+          cardKey: desc.key,
+          gaugeCost: desc.gaugeCost + 1,
+          cardsCommitted: 1,
+          spendCrit: true,
+          faceUp: false,
+          spendSetTimeOption: false,
+        }),
+        cap: breakdown.probAtLeastOne,
+        familyKey: desc.key,
+      });
+      familyIds.push(famIdx);
+    }
+
+    // EX column when P(H_c >= 2) > 0
+    if (breakdown.probExReady > 1e-9) {
+      candidates.push({
+        action: makeAction({
+          kind: 'ex',
+          cardKey: desc.key,
+          gaugeCost: desc.gaugeCost,
+          cardsCommitted: 2,
+          spendCrit: false,
+          faceUp: false,
+          spendSetTimeOption: false,
+        }),
+        cap: breakdown.probExReady,
+        familyKey: desc.key,
+      });
+      familyIds.push(famIdx);
+
+      if (hasCrit) {
+        candidates.push({
+          action: makeAction({
+            kind: 'ex',
+            cardKey: desc.key,
+            gaugeCost: desc.gaugeCost + 1,
+            cardsCommitted: 2,
+            spendCrit: true,
+            faceUp: false,
+            spendSetTimeOption: false,
+          }),
+          cap: breakdown.probExReady,
+          familyKey: desc.key,
+        });
+        familyIds.push(famIdx);
+      }
+    }
+  }
+
+  let wildSwingIndex = -1;
+  if (canPlayerWildSwing(opp) || candidates.length === 0) {
+    wildSwingIndex = candidates.length;
+    const wsFam = registerFamily('__ws__', 1.0);
+    candidates.push({
+      action: makeAction({
+        kind: 'wild_swing',
+        cardKey: null,
+        gaugeCost: 0,
+        cardsCommitted: 0,
+        spendCrit: false,
+        faceUp: false,
+        spendSetTimeOption: false,
+      }),
+      cap: 1.0,
+      familyKey: '__ws__',
+    });
+    familyIds.push(wsFam);
+  }
+
+  return { candidates, familyIds, familyCaps, wildSwingIndex };
+}
+
+/**
+ * Ensures `player.hand` contains at least `count` copies of `cardKey` without changing
+ * `player.hand.length` (swapping placeholder cards for virtual opponent candidate evaluation).
+ */
+function ensureVirtualCardCopiesInHand(
+  engine: Layer2EngineInstance,
+  player: Layer2EnginePlayer,
+  cardKey: string,
+  count: 1 | 2,
+  globals: EngineGlobals,
+): Layer2CardInstance[] {
+  const matching = player.hand.filter((c) => c.key === cardKey);
+  if (matching.length >= count) {
+    return matching.slice(0, count);
+  }
+  const createCard = (globals.Engine as unknown as {
+    createCardInstance: (charKey: string, key: string, uidFn?: () => string) => Layer2CardInstance;
+  }).createCardInstance;
+
+  let needed = count - matching.length;
+  let synthSeq = 1;
+  for (let i = 0; i < player.hand.length && needed > 0; i++) {
+    if (player.hand[i].key === cardKey) continue;
+    const inst = createCard(player.characterKey, cardKey, () => `v_${player.id}_${cardKey}_${synthSeq++}`);
+    player.hand[i] = inst;
+    matching.push(inst);
+    needed--;
+  }
+  while (needed > 0) {
+    const inst = createCard(player.characterKey, cardKey, () => `v_${player.id}_${cardKey}_${synthSeq++}`);
+    player.hand.push(inst);
+    matching.push(inst);
+    needed--;
+  }
+  return matching.slice(0, count);
+}
+
+function commitConcreteAction(
+  sim: Layer2EngineInstance,
+  playerId: 'p1' | 'p2',
+  action: StrikeAction,
+  isInitiator: boolean,
+  isVirtualSide: boolean,
+  globals: EngineGlobals,
+  pendingFreeCritical: boolean,
+  fromWildSwing = false,
+): { card: Layer2CardInstance; fromWildSwing: boolean; exSecondCard?: Layer2CardInstance; faceUp?: boolean; criticalPaid?: boolean } | null {
+  const player = sim.P(playerId);
+  const opp = sim.P(sim.other(playerId));
+  if (!action.cardKey) return null;
+
+  let sel: { card: Layer2CardInstance; fromWildSwing: boolean; exSecondCard?: Layer2CardInstance; faceUp?: boolean; criticalPaid?: boolean } | null;
+  if (fromWildSwing) {
+    const deckIdx = player.deck.findIndex((c) => c.key === action.cardKey);
+    let card: Layer2CardInstance;
+    if (deckIdx !== -1) {
+      [card] = player.deck.splice(deckIdx, 1);
+    } else {
+      const createCard = (globals.Engine as unknown as {
+        createCardInstance: (charKey: string, key: string, uidFn?: () => string) => Layer2CardInstance;
+      }).createCardInstance;
+      card = createCard(player.characterKey, action.cardKey, () => `ws_${player.id}_${action.cardKey}`);
+    }
+    if (!sim.isValidStrikeCard(player, card)) return null;
+    sel = { card, fromWildSwing: true };
+  } else {
+    const neededCopies: 1 | 2 = action.kind === 'ex' ? 2 : 1;
+    let copies: Layer2CardInstance[];
+    if (isVirtualSide) {
+      copies = ensureVirtualCardCopiesInHand(sim, player, action.cardKey, neededCopies, globals);
+    } else {
+      copies = player.hand.filter((c) => c.key === action.cardKey);
+      if (copies.length < neededCopies) {
+        copies = ensureVirtualCardCopiesInHand(sim, player, action.cardKey, neededCopies, globals);
+      }
+    }
+
+    const choice =
+      action.kind === 'ex'
+        ? { type: 'ex', uid1: copies[0].uid, uid2: copies[1].uid }
+        : { type: 'hand', uid: copies[0].uid };
+
+    sel = sim.resolveStrikeCardSelection(player, choice);
+    if (!sel) return null;
+  }
+
+  if (action.spendSetTimeOption) {
+    const offer = sim.setTimeOptionFor(player, sel.card, isInitiator);
+    const fCost = offer && offer.cost && offer.cost.force ? offer.cost.force : 0;
+    const chosenUids =
+      fCost > 0
+        ? selectCheapestForceUids(sim, player, opp, fCost, globals.CHARACTERS).uids
+        : null;
+    sim.applySetTimeOption(player, opp, sel.card, chosenUids);
+  }
+  if (action.faceUp) {
+    sel.faceUp = true;
+    sim.setFaceUpThisStrike(player, true);
+  }
+  if (action.spendCrit) {
+    const freeCrit = pendingFreeCritical || sim.hasFreeCriticalBoost(player, sel.card);
+    if (!freeCrit && sim.canPayCritical(player)) {
+      const spent = sim.spendGauge(player, 1);
+      player.discard.push(...spent);
+    }
+    sel.criticalPaid = true;
+  } else {
+    sel.criticalPaid = false;
+  }
+  return sel;
+}
+
+/**
+ * Evaluates a single concrete non-Wild-Swing Strike pair (actorAction vs oppAction)
+ * on a fresh silent clone of `baseEngine`, driving all 8 generator yields via
+ * the shared deterministic `resolveStrikeYield` micro-policy and scoring with Phi_0(s').
+ */
+function evaluateConcreteCell(
+  baseEngine: Layer2EngineInstance,
+  actorId: 'p1' | 'p2',
+  initiatorId: 'p1' | 'p2',
+  actorAction: StrikeAction,
+  oppAction: StrikeAction,
+  globals: EngineGlobals,
+  pendingFreeCritical: boolean,
+  cellSeed: number,
+  useAnalyticBaseline = false,
+  actorFromWildSwing = false,
+  oppFromWildSwing = false,
+): number {
+  const sim = baseEngine.cloneForSearch({ seed: cellSeed });
+  const oppId = sim.other(actorId);
+  const actorIsInit = actorId === initiatorId;
+
+  const actorSel = commitConcreteAction(
+    sim,
+    actorId,
+    actorAction,
+    actorIsInit,
+    false,
+    globals,
+    pendingFreeCritical,
+    actorFromWildSwing,
+  );
+  const oppSel = commitConcreteAction(
+    sim,
+    oppId,
+    oppAction,
+    !actorIsInit,
+    true,
+    globals,
+    false,
+    oppFromWildSwing,
+  );
+  if (!actorSel || !oppSel) {
+    return evaluatePostStrikeState(sim, actorId, sim.active, globals.CHARACTERS, undefined, { useAnalyticBaseline });
+  }
+
+  const attackerSel = actorIsInit ? actorSel : oppSel;
+  const defenderSel = actorIsInit ? oppSel : actorSel;
+  const gaugePay: Record<string, boolean> = {
+    [actorId]: !!actorSel.criticalPaid,
+    [oppId]: !!oppSel.criticalPaid,
+  };
+
+  const res = sim.runStrikeAuto(
+    { initiator: initiatorId, attackerSel, defenderSel, gaugePay },
+    (req) => resolveStrikeYield(sim, req, globals.CHARACTERS),
+  );
+  const nextActive = res && res.nextActive ? res.nextActive : sim.other(initiatorId);
+  return evaluatePostStrikeState(sim, actorId, nextActive, globals.CHARACTERS, undefined, { useAnalyticBaseline });
+}
+
+/**
+ * Computes exact legal Wild Swing top-of-deck probability distribution for the actor's
+ * own known deck (respecting knownDeckTop, empty-deck reshuffle, and invalid/unaffordable flips).
+ */
+function computeActorWildSwingDist(
+  engine: Layer2EngineInstance,
+  actorId: 'p1' | 'p2',
+): { dist: Map<string, number>; expectedInvalidFlips: number; fromKnownDeckTop: boolean } {
+  const player = engine.P(actorId);
+  const gaugeCount = engine.gaugeCount(player);
+  const sourceCards =
+    player.deck.length > 0
+      ? player.deck
+      : !player.reshuffleUsed
+        ? player.discard
+        : [];
+
+  if (sourceCards.length === 0) {
+    return { dist: new Map(), expectedInvalidFlips: 0, fromKnownDeckTop: false };
+  }
+
+  // If actor's top of deck is known (top is at end of knownDeckTop array)
+  if (player.deck.length > 0 && player.knownDeckTop.length > 0) {
+    const topKey = player.knownDeckTop[player.knownDeckTop.length - 1];
+    const topCard = player.deck.find((c) => c.key === topKey);
+    if (topCard && engine.isValidStrikeCard(player, topCard) && (topCard.gaugeCost || 0) <= gaugeCount) {
+      return { dist: new Map([[topKey, 1.0]]), expectedInvalidFlips: 0, fromKnownDeckTop: true };
+    }
+  }
+
+  const legalCounts = new Map<string, number>();
+  let legalTotal = 0;
+  let invalidTotal = 0;
+  for (const c of sourceCards) {
+    if (engine.isValidStrikeCard(player, c) && (c.gaugeCost || 0) <= gaugeCount) {
+      legalCounts.set(c.key, (legalCounts.get(c.key) || 0) + 1);
+      legalTotal++;
+    } else {
+      invalidTotal++;
+    }
+  }
+
+  const dist = new Map<string, number>();
+  if (legalTotal > 0) {
+    for (const [k, cnt] of legalCounts.entries()) {
+      dist.set(k, cnt / legalTotal);
+    }
+  }
+  const expectedInvalidFlips = legalTotal > 0 ? invalidTotal / legalTotal : 0;
+  return { dist, expectedInvalidFlips, fromKnownDeckTop: false };
+}
+
+/**
+ * Computes opponent legal Wild Swing top-of-deck distribution from Layer 1 exact marginals.
+ */
+function computeOppWildSwingDistFromBelief(
+  engine: Layer2EngineInstance,
+  oppId: 'p1' | 'p2',
+  compiledBelief: CompiledBeliefModel,
+  globals: EngineGlobals,
+): Map<string, number> {
+  const opp = engine.P(oppId);
+  const gaugeCount = engine.gaugeCount(opp);
+  const pool = compiledBelief.state.pool;
+  const createCard = (globals.Engine as unknown as {
+    createCardInstance: (charKey: string, key: string) => Layer2CardInstance;
+  }).createCardInstance;
+
+  const raw = new Map<string, number>();
+  let sum = 0;
+  for (let i = 0; i < pool.size; i++) {
+    const desc = pool.cards[i];
+    if (desc.gaugeCost > gaugeCount) continue;
+    const probe = createCard(opp.characterKey, desc.key);
+    if (!engine.isValidStrikeCard(opp, probe)) continue;
+    const pTop = queryCardProbabilities(compiledBelief.state, desc.key, compiledBelief).bayesian.probTopOfDeck;
+    if (pTop > 1e-9) {
+      raw.set(desc.key, pTop);
+      sum += pTop;
+    }
+  }
+  const dist = new Map<string, number>();
+  if (sum > 1e-12) {
+    for (const [k, p] of raw.entries()) dist.set(k, p / sum);
+  }
+  return dist;
+}
+
+function sampleIndexFromDistribution(probs: readonly number[], rng: () => number): number {
+  const r = rng();
+  let acc = 0;
+  for (let i = 0; i < probs.length; i++) {
+    acc += probs[i];
+    if (r <= acc) return i;
+  }
+  return Math.max(0, probs.length - 1);
+}
+
+function normalizeOpponentSnapshotForStrike(
+  oppPool: ReturnType<typeof buildCardPoolFromRawData>,
+  oppSnap: InformationSetSnapshot['opponent'],
+  oppKnownFaceUpKey?: string | null,
+  oppKnownFaceUpEx?: boolean,
+): InformationSetSnapshot['opponent'] & { revealedStrike?: readonly string[] } {
+  const astralInHandOrPlay = oppSnap.astralState === 'in_hand' || oppSnap.astralState === 'public';
+  let expectedPoolCards = 0;
+  const publicCounts = new Map<string, number>();
+  const bump = (keys?: readonly string[]) => {
+    if (!keys) return;
+    for (const k of keys) publicCounts.set(k, (publicCounts.get(k) || 0) + 1);
+  };
+  bump(oppSnap.discardKeys);
+  bump(oppSnap.gaugeKeys);
+  bump(oppSnap.boostKeys);
+  bump(oppSnap.sealedKeys);
+  bump(oppSnap.overdriveKeys);
+
+  for (let i = 0; i < oppPool.size; i++) {
+    const desc = oppPool.cards[i];
+    const pub = publicCounts.get(desc.key) || 0;
+    const oopDefault = desc.totalCopies - desc.initialDeckCopies;
+    let oop = 0;
+    if (oopDefault > 0) {
+      const summonedIntoPlay =
+        (desc.isAstral && astralInHandOrPlay) ||
+        (desc.key === 'hc_deus_ex_machina' &&
+          (!!oppSnap.deusSummoned || !!oppSnap.exceeded || oppKnownFaceUpKey === 'hc_deus_ex_machina'));
+      oop = summonedIntoPlay ? 0 : Math.max(0, oopDefault - pub);
+    }
+    expectedPoolCards += Math.max(0, desc.totalCopies - pub - oop);
+  }
+
+  let deficit = expectedPoolCards - (oppSnap.handCount + oppSnap.deckCount);
+  if (deficit <= 0) return oppSnap;
+
+  const revealedStrike: string[] = [];
+  if (oppKnownFaceUpKey && oppPool.hasKey(oppKnownFaceUpKey)) {
+    const copies = oppKnownFaceUpEx && deficit >= 2 ? 2 : 1;
+    for (let i = 0; i < copies; i++) revealedStrike.push(oppKnownFaceUpKey);
+    deficit -= copies;
+  }
+
+  const adjustedHandCount = oppSnap.handCount + Math.max(0, deficit);
+  const rev =
+    oppSnap.revealedHand && oppSnap.revealedHand.handCount === adjustedHandCount
+      ? oppSnap.revealedHand
+      : null;
+
+  return {
+    ...oppSnap,
+    handCount: adjustedHandCount,
+    revealedHand: rev,
+    ...(revealedStrike.length > 0 ? { revealedStrike } : {}),
+  };
+}
+
+/**
+ * Main Layer 2 Strike Resolver entry point.
+ *
+ * Reconstructs a silent headless Engine strictly from `infoSet` (zero hidden-hand leaks),
+ * compiles Layer 1 exact belief state, enumerates factored actions, builds the zero-sum
+ * payoff matrix with exact Wild Swing expectations and transposition caching, prunes strictly
+ * dominated rows, solves via Harsanyi CFR+ or Water-Filling CFR+, and samples a concrete StrikeAction.
+ */
+export function solveStrike(
+  infoSet: InformationSetSnapshot,
+  globals: EngineGlobals,
+  opts: StrikeSolveOptions = {},
+): EquilibriumResult {
+  const mode: StrikeSolveMode = opts.mode ?? 'harsanyi';
+  const seed = opts.seed != null ? opts.seed >>> 0 : 1;
+  const rng = globals.Engine.createRng(seed);
+  const actorId: 'p1' | 'p2' = infoSet.actor.id === 'p2' ? 'p2' : 'p1';
+  const oppId: 'p1' | 'p2' = actorId === 'p1' ? 'p2' : 'p1';
+  const actorInitiates =
+    opts.actorInitiates != null ? opts.actorInitiates : infoSet.activePlayer === 'actor';
+  const initiatorId: 'p1' | 'p2' = actorInitiates ? actorId : oppId;
+
+  // 1. Compile Layer 1 exact belief model for the opponent (accounting for face-down/face-up committed Strike cards)
+  const oppChar = globals.CHARACTERS[infoSet.opponent.characterKey];
+  if (!oppChar) {
+    throw new Error(`Unknown opponent characterKey: ${infoSet.opponent.characterKey}`);
+  }
+  const oppPool = buildCardPoolFromRawData(oppChar, globals.NORMALS);
+  const normOppSnap = normalizeOpponentSnapshotForStrike(
+    oppPool,
+    infoSet.opponent,
+    opts.oppKnownFaceUpKey,
+    opts.oppKnownFaceUpEx,
+  );
+  const effectiveInfoSet: InformationSetSnapshot =
+    normOppSnap === infoSet.opponent ? infoSet : { ...infoSet, opponent: normOppSnap };
+
+  // 2. Reconstruct silent headless Engine strictly from normalized InformationSet
+  const baseEngine = globals.Engine.fromInformationSet(effectiveInfoSet, null, { seed }) as unknown as Layer2EngineInstance;
+
+  const oppBelief = createBeliefStateFromPublicSnapshot(oppPool, normOppSnap);
+  const compiledBelief = new CompiledBeliefModel(oppBelief, false);
+
+  // 3. Enumerate factored AI actions & belief-grounded opponent candidates
+  const actorActions = enumerateActorStrikeActions(baseEngine, actorId, initiatorId, globals, {
+    activeReadingKey: opts.activeReadingKey,
+    pendingFreeCritical: opts.pendingFreeCritical,
+  });
+
+  const { candidates: oppCandidates, familyIds, familyCaps, wildSwingIndex } = enumerateOpponentCandidates(
+    baseEngine,
+    oppId,
+    initiatorId,
+    compiledBelief,
+    globals,
+    {
+      mode,
+      oppKnownFaceUpKey: opts.oppKnownFaceUpKey,
+      oppKnownFaceUpEx: opts.oppKnownFaceUpEx,
+    },
+  );
+  const oppActions = oppCandidates.map((c) => c.action);
+
+  const cache = opts.cache || new StrikeTranspositionCache();
+  const combatPrefix = buildCombatPrefix(baseEngine, actorId, initiatorId);
+
+  const useAnalyticBaseline = !!opts.useAnalyticBaseline;
+
+  // Check Equilibrium-level transposition cache
+  const beliefSig = oppCandidates.map((c) => `${c.action.id}:${Math.round(c.cap * 100)}`).join(',');
+  const eqCacheKey = [
+    mode,
+    useAnalyticBaseline ? 'ana' : 'cal',
+    opts.fastWildSwing ? 'fws' : 'ews',
+    combatPrefix,
+    actorActions.map((a) => a.id).join(','),
+    beliefSig,
+    opts.exploitLambda ?? 0,
+    opts.activeReadingKey ?? '',
+    opts.oppKnownFaceUpKey ?? '',
+  ].join('#');
+
+  const cachedEq = cache.getEquilibrium(eqCacheKey);
+  if (cachedEq) {
+    const chosenIndex = sampleIndexFromDistribution(cachedEq.strategy, rng);
+    return {
+      ...cachedEq,
+      chosenIndex,
+      chosenAction: cachedEq.actions[chosenIndex],
+      cacheHit: true,
+    };
+  }
+
+  // Fast-path when AI has only 1 legal action (e.g., forced Wild Swing)
+  let cellEvalCount = 0;
+  let cellCacheHits = 0;
+  const cellEvalPrefix = useAnalyticBaseline ? 'ana|' : 'cal|';
+
+  const evalCachedConcrete = (
+    aAct: StrikeAction,
+    oAct: StrikeAction,
+    aFromWs = false,
+    oFromWs = false,
+  ): number => {
+    const cKey = `${cellEvalPrefix}${combatPrefix}|${aFromWs ? 'W' : 'H'}:${aAct.id}|${oFromWs ? 'W' : 'H'}:${oAct.id}`;
+    const hit = cache.getCell(cKey);
+    if (hit !== undefined) {
+      cellCacheHits++;
+      return hit;
+    }
+    cellEvalCount++;
+    const val = evaluateConcreteCell(
+      baseEngine,
+      actorId,
+      initiatorId,
+      aAct,
+      oAct,
+      globals,
+      !!opts.pendingFreeCritical,
+      seed + cellEvalCount * 17,
+      useAnalyticBaseline,
+      aFromWs,
+      oFromWs,
+    );
+    cache.setCell(cKey, val);
+    return val;
+  };
+
+  // Precompute legal Wild Swing distributions
+  const capDistTopK = (dist: Map<string, number>, k: number): Map<string, number> => {
+    if (dist.size <= k) return dist;
+    const entries = [...dist.entries()].sort((a, b) => b[1] - a[1]).slice(0, k);
+    let sum = 0;
+    for (const [, p] of entries) sum += p;
+    const out = new Map<string, number>();
+    const inv = sum > 0 ? 1 / sum : 1 / entries.length;
+    for (const [key, p] of entries) out.set(key, p * inv);
+    return out;
+  };
+  const rawActorWs = computeActorWildSwingDist(baseEngine, actorId);
+  const rawOppWsDist = computeOppWildSwingDistFromBelief(baseEngine, oppId, compiledBelief, globals);
+  const actorWs = opts.fastWildSwing
+    ? {
+        dist: capDistTopK(rawActorWs.dist, 4),
+        expectedInvalidFlips: rawActorWs.expectedInvalidFlips,
+        fromKnownDeckTop: rawActorWs.fromKnownDeckTop,
+      }
+    : rawActorWs;
+  const oppWsDist = opts.fastWildSwing ? capDistTopK(rawOppWsDist, 4) : rawOppWsDist;
+
+  const actorPlayer = baseEngine.P(actorId);
+  const actorCharDef = globals.CHARACTERS[actorPlayer.characterKey] as Record<string, any> | undefined;
+
+  // Initiator alwaysMiss discipline & live hand check: do not initiate into Block (EX) when holding a live in-range attack
+  const actorAlwaysMissKeys = new Set<string>();
+  let hasInRangeLiveHandCard = false;
+  const oppPlayer = baseEngine.P(oppId);
+  if (actorInitiates) {
+    const dist = Math.abs(actorPlayer.pos - oppPlayer.pos);
+    const actorGauge = baseEngine.gaugeCount(actorPlayer);
+    let totalForceAll = 0;
+    for (const c of actorPlayer.hand) totalForceAll += baseEngine.forceValueOfCard(c);
+    for (const c of actorPlayer.gauge) totalForceAll += baseEngine.forceValueOfCard(c);
+    for (const c of actorPlayer.hand) {
+      if (!c) continue;
+      if (c.alwaysMiss) {
+        actorAlwaysMissKeys.add(c.key);
+      } else if (baseEngine.isValidStrikeCard(actorPlayer, c) && (c.gaugeCost || 0) <= actorGauge) {
+        const remForce = totalForceAll - baseEngine.forceValueOfCard(c);
+        let reaches = canCardReachAtDistWithSetOption(
+          c,
+          dist,
+          actorPlayer,
+          oppPlayer,
+          actorCharDef,
+          remForce,
+          actorGauge,
+          true,
+        );
+        if (!reaches) {
+          const dBefore = computePostBeforeDist(c, dist, actorPlayer, actorCharDef);
+          if (dBefore != null) {
+            reaches = canCardReachAtDistWithSetOption(
+              c,
+              dBefore,
+              actorPlayer,
+              oppPlayer,
+              actorCharDef,
+              remForce,
+              actorGauge,
+              true,
+            );
+          }
+        }
+        if (reaches) hasInRangeLiveHandCard = true;
+      }
+    }
+  }
+  const initiatorAlwaysMissPenalty = 2.0;
+
+  // Calibrated Wild Swing reluctance margin (mirrors Classic's takeLMargin in Phi_post scale)
+  const hasWsSynergy = !!(
+    actorCharDef &&
+    ((actorCharDef.wildSwingStatMods && actorPlayer.exceeded) ||
+      actorCharDef.wildSwingCritical ||
+      actorCharDef.wildSwingCriticalStatMods)
+  );
+  let wsMargin = 0;
+  if (actorWs.fromKnownDeckTop) {
+    wsMargin = 0.1;
+  } else if (hasWsSynergy) {
+    wsMargin = actorInitiates ? (hasInRangeLiveHandCard ? 3.5 : 0.65) : 0.25;
+  } else if (actorInitiates) {
+    wsMargin = hasInRangeLiveHandCard ? 8.5 : 2.2;
+    if (hasInRangeLiveHandCard && oppPlayer.life <= 8) {
+      wsMargin += 8.0;
+    }
+  } else {
+    wsMargin = 0.95 + (actorPlayer.hand.length >= 5 ? 0.3 : 0);
+  }
+  if (actorPlayer.reshuffleUsed && actorPlayer.deck.length <= 5) {
+    wsMargin += 1.1 * (6 - actorPlayer.deck.length);
+  }
+  const wsDiscardPenalty =
+    actorWs.expectedInvalidFlips * (actorPlayer.reshuffleUsed ? 2.2 : 0.85);
+  const wsTotalPenalty = wsMargin + wsDiscardPenalty;
+
+  const singleActionOf = (cardKey: string, spendCrit = false): StrikeAction =>
+    makeAction({
+      kind: 'single',
+      cardKey,
+      gaugeCost: spendCrit ? 1 : 0,
+      cardsCommitted: 1,
+      spendCrit,
+      faceUp: false,
+      spendSetTimeOption: false,
+    });
+
+  // Helper: evaluate any (actorAction, concreteOppAction) including actor Wild Swing expectation
+  const evalActorVsConcreteOpp = (
+    aAct: StrikeAction,
+    concreteOpp: StrikeAction,
+    oFromWs = false,
+  ): number => {
+    if (aAct.kind !== 'wild_swing') {
+      const val = evalCachedConcrete(aAct, concreteOpp, false, oFromWs);
+      if (actorInitiates && hasInRangeLiveHandCard && aAct.cardKey && actorAlwaysMissKeys.has(aAct.cardKey)) {
+        return val - initiatorAlwaysMissPenalty;
+      }
+      return val;
+    }
+    if (actorWs.dist.size === 0) {
+      return -10_000;
+    }
+    let exp = 0;
+    for (const [cardKey, prob] of actorWs.dist.entries()) {
+      exp += prob * evalCachedConcrete(singleActionOf(cardKey, !!aAct.spendCrit), concreteOpp, true, oFromWs);
+    }
+    return exp - wsTotalPenalty;
+  };
+
+  // 4. Build N x M zero-sum payoff matrix U
+  const N = actorActions.length;
+  const M = oppActions.length;
+  const payoffs: number[][] = Array.from({ length: N }, () => new Array<number>(M).fill(0));
+
+  // Pre-evaluate non-WS columns first, then compute WS column as exact expectation over oppWsDist
+  for (let i = 0; i < N; i++) {
+    const aAct = actorActions[i];
+    for (let j = 0; j < M; j++) {
+      const oAct = oppActions[j];
+      if (oAct.kind === 'wild_swing') continue;
+      payoffs[i][j] = evalActorVsConcreteOpp(aAct, oAct, false);
+    }
+  }
+
+  if (wildSwingIndex >= 0) {
+    for (let i = 0; i < N; i++) {
+      const aAct = actorActions[i];
+      if (oppWsDist.size === 0) {
+        payoffs[i][wildSwingIndex] = 10_000;
+      } else {
+        let exp = 0;
+        for (const [oppCardKey, prob] of oppWsDist.entries()) {
+          exp += prob * evalActorVsConcreteOpp(aAct, singleActionOf(oppCardKey), true);
+        }
+        payoffs[i][wildSwingIndex] = exp;
+      }
+    }
+  }
+
+  // 5. Strict AI Row Dominance Pruning (preserving type-safe opponent columns)
+  const { keptRowIndices, reducedPayoffs, prunedCount } = pruneStrictlyDominatedRows(payoffs);
+
+  // Build optional empirical opponent prior vector aligned to oppActions
+  let oppPriorVec: number[] | null = null;
+  if (opts.opponentPriorByKey && (opts.exploitLambda ?? 0) > 0) {
+    oppPriorVec = oppActions.map((a) => {
+      const byId = opts.opponentPriorByKey![a.id];
+      if (byId != null) return byId;
+      if (a.cardKey && opts.opponentPriorByKey![a.cardKey] != null) {
+        return opts.opponentPriorByKey![a.cardKey];
+      }
+      return 0.05;
+    });
+  }
+
+  // 6. Solve equilibrium in reduced row space
+  let reducedStrategy: readonly number[];
+  let oppStrategy: readonly number[];
+  let gameValue: number;
+  let exploitability: number;
+  let iterations: number;
+
+  const pruneEps = opts.pruneEpsilon ?? 0.01;
+
+  if (reducedPayoffs.length === 1) {
+    reducedStrategy = [1.0];
+    // Compute exact opponent best response against our single surviving action
+    const row0 = reducedPayoffs[0];
+    const colCaps = oppCandidates.map((c) => c.cap);
+    const wf = solveWaterFillCfrPlus([row0], { colCaps, familyIds, familyCaps, maxIterations: 1, pruneEpsilon: 0 });
+    oppStrategy = wf.opponentProbabilities;
+    gameValue = wf.value;
+    exploitability = 0;
+    iterations = 1;
+  } else if (mode === 'waterfill') {
+    const colCaps = oppCandidates.map((c) => c.cap);
+    const res = solveWaterFillCfrPlus(reducedPayoffs, {
+      colCaps,
+      familyIds,
+      familyCaps,
+      maxIterations: opts.maxIterations ?? 50,
+      exploitLambda: opts.exploitLambda ?? 0,
+      oppPrior: oppPriorVec,
+      pruneEpsilon: pruneEps,
+    });
+    reducedStrategy = res.probabilities;
+    oppStrategy = res.opponentProbabilities;
+    gameValue = res.value;
+    exploitability = res.exploitability;
+    iterations = res.iterations;
+  } else {
+    // Formulation A: Sampled-Type Harsanyi Bayesian CFR+ (K exact Layer 1 hand determinizations)
+    const K = Math.max(1, Math.min(128, opts.sampleCount ?? 48));
+    const oppGauge = baseEngine.gaugeCount(baseEngine.P(oppId));
+    const types: HarsanyiTypeSpec[] = [];
+
+    // Pre-index single-card opponent actions by key for fast per-type WS expectation
+    const oppColIdxBySingleKey = new Map<string, number>();
+    for (let j = 0; j < M; j++) {
+      const oa = oppActions[j];
+      if (oa.kind === 'single' && !oa.spendCrit && oa.cardKey) {
+        oppColIdxBySingleKey.set(oa.cardKey, j);
+      }
+    }
+
+    for (let k = 0; k < K; k++) {
+      const det = compiledBelief.sampleDeterminization(rng);
+      const handCounts = new Map<string, number>();
+      for (const hk of det.handKeys) {
+        handCounts.set(hk, (handCounts.get(hk) || 0) + 1);
+      }
+
+      const legalColIndices: number[] = [];
+      for (let j = 0; j < M; j++) {
+        const oa = oppActions[j];
+        if (oa.kind === 'wild_swing') {
+          legalColIndices.push(j);
+        } else if (oa.cardKey) {
+          const cnt = handCounts.get(oa.cardKey) || 0;
+          if ((oa.kind === 'single' && cnt >= 1) || (oa.kind === 'ex' && cnt >= 2)) {
+            legalColIndices.push(j);
+          }
+        }
+      }
+      if (legalColIndices.length === 0 && wildSwingIndex >= 0) {
+        legalColIndices.push(wildSwingIndex);
+      }
+      if (legalColIndices.length === 0) {
+        for (let j = 0; j < M; j++) legalColIndices.push(j);
+      }
+
+      // Compute type-conditioned Wild Swing expectation over det.deckTopToBottomKeys
+      let wsPayoffs: number[] | null = null;
+      if (wildSwingIndex >= 0 && det.deckTopToBottomKeys.length > 0) {
+        // First legal card from top of determinized deck is the exact Wild Swing card for type k
+        let topLegalKey: string | null = null;
+        for (const dk of det.deckTopToBottomKeys) {
+          const desc = oppPool.hasKey(dk) ? oppPool.getByKey(dk) : null;
+          if (desc && desc.gaugeCost <= oppGauge) {
+            topLegalKey = dk;
+            break;
+          }
+        }
+        if (topLegalKey) {
+          const singleCol = oppColIdxBySingleKey.get(topLegalKey);
+          wsPayoffs = new Array<number>(keptRowIndices.length);
+          for (let ri = 0; ri < keptRowIndices.length; ri++) {
+            const origRow = keptRowIndices[ri];
+            if (singleCol !== undefined) {
+              wsPayoffs[ri] = payoffs[origRow][singleCol];
+            } else {
+              wsPayoffs[ri] = evalActorVsConcreteOpp(actorActions[origRow], singleActionOf(topLegalKey));
+            }
+          }
+        }
+      }
+
+      types.push({
+        legalColIndices,
+        wildSwingColIndex: wildSwingIndex,
+        wildSwingPayoffs: wsPayoffs,
+      });
+    }
+
+    const res = solveHarsanyiCfrPlus(reducedPayoffs, types, {
+      maxIterations: opts.maxIterations ?? 250,
+      exploitabilityTol: opts.exploitabilityTol ?? 1e-3,
+      exploitLambda: opts.exploitLambda ?? 0,
+      oppPrior: oppPriorVec,
+      pruneEpsilon: pruneEps,
+    });
+    reducedStrategy = res.probabilities;
+    oppStrategy = res.opponentProbabilities;
+    gameValue = res.value;
+    exploitability = res.exploitability;
+    iterations = res.iterations;
+  }
+
+  // Map reduced strategy back onto full actorActions array
+  const fullStrategy = new Array<number>(N).fill(0);
+  for (let ri = 0; ri < keptRowIndices.length; ri++) {
+    fullStrategy[keptRowIndices[ri]] = reducedStrategy[ri];
+  }
+
+  const entries: EquilibriumActionEntry[] = actorActions.map((action, i) => {
+    let ev = 0;
+    for (let j = 0; j < M; j++) {
+      ev += payoffs[i][j] * (oppStrategy[j] || 0);
+    }
+    return { action, probability: fullStrategy[i], expectedValue: ev };
+  });
+
+  const silentClean = baseEngine.silent === true && baseEngine.log.length === 0 && baseEngine.events.length === 0;
+  const eqBase: Omit<EquilibriumResult, 'chosenAction' | 'chosenIndex' | 'cacheHit'> = {
+    mode,
+    actorId,
+    initiatorId,
+    actions: actorActions,
+    strategy: fullStrategy,
+    entries,
+    opponentActions: oppActions,
+    opponentStrategy: oppStrategy,
+    gameValue,
+    normalizedValue: evaluateNormalizedUtility(gameValue),
+    exploitability,
+    iterations,
+    prunedRowCount: prunedCount,
+    cellEvalCount,
+    cellCacheHits,
+    silentClean,
+  };
+  cache.setEquilibrium(eqCacheKey, eqBase);
+
+  const chosenIndex = sampleIndexFromDistribution(fullStrategy, rng);
+  return {
+    ...eqBase,
+    chosenIndex,
+    chosenAction: actorActions[chosenIndex],
+    cacheHit: false,
+  };
+}

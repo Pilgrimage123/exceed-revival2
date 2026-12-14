@@ -1,6 +1,6 @@
 # Fighter Rating — Critical Analysis: Mechanical Complexity vs. Play Difficulty & Win Rate
 
-Ratings for all **41** playable fighters in this Exceed implementation (`CHARACTERS` in
+Ratings for all **43** playable fighters in this Exceed implementation (`CHARACTERS` in
 `game/cards.js`), evaluated across **three distinct axes**:
 
 1. **Mechanical Complexity (*Komplexita mechanik / pravidel*)** — how heavy the fighter's
@@ -14,10 +14,10 @@ Ratings for all **41** playable fighters in this Exceed implementation (`CHARACT
    (self-bricking, self-damage, hand starvation, range blind spots), and how much
    multi-turn foresight or opponent-hand reading is required to win.
 3. **Win Rate (*Úspěšnost v AI-vs-AI*)** — empirical performance in a deterministic
-   164-game Champion AI-vs-AI round-robin benchmark.
+   164-game Champion AI-vs-AI round-robin benchmark (run across the 41-fighter baseline roster prior to adding Blanka and Dhalsim).
 
 Each axis is rated with **stars** (`★` to `★★★★★`, half-stars possible), a numeric
-**score** (`1.0`–`5.0`), and a strict **rank order** (`1` = highest out of `41`).
+**score** (`1.0`–`5.0`), and a strict **rank order** (`1` = highest out of `43` for Complexity/Difficulty; `1–41` for the baseline Win Rate table).
 
 **Basis:** all judgements below come strictly from the mechanics as *implemented* in
 `game/cards.js`, `game/engine.js` (`resolveStrikeSteps`, `liveStats`, turn lifecycle),
@@ -113,21 +113,21 @@ roster:
 |---|---|---|
 | **I. Simple Rules, Punishing Execution (`Δ ≥ +1.0`)** | **Nagoriyuki** (`+2.0`), **Baiken** (`+2.0`), **Iron Tager** (`+2.0`), **Chipp** (`+1.5`), **Vega** (`+1.5`), **Anji Mito** (`+1.0`), **Jack-O** (`+1.0`), **Leo** (`+1.0`), **Sol Badguy** (`+1.0`), **Noel** (`+1.0`), **I-No** (`+1.0`) | Few bespoke rules subsystems, but razor-thin hand, Gauge, mobility, or positional margins where one mistake bricks the kit or loses the exchange. |
 | **II. Heavy Machinery, Forgiving Execution (`Δ ≤ -1.0`)** | **Platinum** (`-1.5`), **Faust** (`-1.5`), **Goldlewis** (`-1.5`), **Bang** (`-1.0`), **Jin** (`-1.0`), **M. Bison** (`-1.0`), **Guile** (`-1.0`), **Ragna** (`-1.0`) | Multi-step engine hooks, deck-manipulation modes, or non-standard deck rules that automatically generate card/stat advantage with low risk. |
-| **III. True Technical Masters (`Complexity ≥ 3.5` & `Difficulty ≥ 3.5`)** | **Zato-1** (`5.0 / 5.0`), **C. Viper** (`4.0 / 4.5`), **Happy Chaos** (`4.5 / 4.0`), **Anji Mito** (`3.5 / 4.5`), **Jack-O** (`3.5 / 4.5`), **Axl Low** (`3.5 / 4.0`), **Hakumen** (`3.5 / 4.0`), **ν-No. 13** (`3.5 / 4.0`), **Cammy** (`3.5 / 3.5`) | High rules/prompt density paired with demanding multi-turn setup, two-front spatial math, or fragile range deadzones. |
+| **III. True Technical Masters (`Complexity ≥ 3.5` & `Difficulty ≥ 3.5`)** | **Zato-1** (`5.0 / 5.0`), **C. Viper** (`4.0 / 4.5`), **Happy Chaos** (`4.5 / 4.0`), **Anji Mito** (`3.5 / 4.5`), **Jack-O** (`3.5 / 4.5`), **Axl Low** (`3.5 / 4.0`), **Hakumen** (`3.5 / 4.0`), **ν-No. 13** (`3.5 / 4.0`), **Dhalsim** (`3.5 / 4.0`), **Cammy** (`3.5 / 3.5`) | High rules/prompt density paired with demanding multi-turn setup, two-front spatial math, or fragile range deadzones. |
 | **IV. Accessible Fundamentals (`Complexity ≤ 2.5` & `Difficulty ≤ 2.5`)** | **Ryu** (`1.5 / 1.5`), **Potemkin** (`1.5 / 1.5`), **Giovanna** (`1.5 / 1.5`), **Ken** (`2.0 / 1.5`), **Ky Kiske** (`2.0 / 2.0`), **May** (`2.0 / 2.0`), **Zangief** (`2.5 / 2.5`), **Ramlethal** (`2.5 / 2.5`) | Clean, intuitive rules with honest stat bands and forgiving turn-to-turn gameplans. |
 
 ### Recommended Beginner Roster (`RECOMMENDED_BEGINNER_KEYS` in `game/shell.html`)
 
-The 6 fighters shown in the **"Recommended for beginners"** grid (`RECOMMENDED_BEGINNER_KEYS = ['ryu', 'ken', 'giovanna', 'potemkin', 'may', 'ky']`) are the **6 lowest-complexity fighters in Quadrant IV (*Accessible Fundamentals*)** — every single one has **Mechanical Complexity `1.5–2.0` (Ranks `#36–#41 / 41`)** and **Low Play Difficulty `1.5–2.0` (Ranks `#34–#41 / 41`, `|Δ| ≤ 0.5`)** with `50.0%–87.5%` AI win rates:
+The 6 fighters shown in the **"Recommended for beginners"** grid (`RECOMMENDED_BEGINNER_KEYS = ['ryu', 'ken', 'giovanna', 'potemkin', 'may', 'ky']`) are the **6 lowest-complexity fighters in Quadrant IV (*Accessible Fundamentals*)** — every single one has **Mechanical Complexity `1.5–2.0` (Ranks `#38–#43 / 43`)** and **Low Play Difficulty `1.5–2.0` (Ranks `#36–#43 / 43`, `|Δ| ≤ 0.5`)** with `50.0%–87.5%` AI win rates:
 
 | UI Slot | Fighter (`key`) | Season | Mech. Complexity | Play Difficulty | Win Rate | Beginner Archetype & Core Teaching Hook |
 | :---: | :--- | :--- | :---: | :---: | :---: | :--- |
-| **1** | **Ryu** (`ryu`) | Street Fighter | `1.5 ★½` (`#39`) | `1.5 ★½` (`#39`, Low) | `87.5%` (`5.0 ★★★★★`) | **All-Rounder Shoto:** `Action: Move 1` (`+ Draw 1` in Exceed), clean short-to-long range bands, and standard Criticals. |
-| **2** | **Ken** (`ken`) | Street Fighter | `2.0 ★★` (`#38`) | `1.5 ★½` (`#38`, Low) | `50.0%` (`3.0 ★★★`) | **Aggressive Approach Shoto:** `Action: Close 1, draw 1` solves approach spacing and card draw in one click, teaching initiator bonuses. |
-| **3** | **Giovanna** (`giovanna`) | Guilty Gear Strive | `1.5 ★½` (`#41`) | `1.5 ★½` (`#41`, Low) | `75.0%` (`4.5 ★★★★½`) | **Self-Refueling Rushdown:** `Action: Strike` draws cards on every hit (`+1 POW & Draw 2` in Exceed), keeping hand economy full automatically. |
-| **4** | **Potemkin** (`potemkin`) | Guilty Gear Strive | `1.5 ★½` (`#40`) | `1.5 ★½` (`#40`, Low) | `75.0%` (`4.5 ★★★★½`) | **Armored Point-Blank Brawler:** Zero prompts or custom actions; automatic `+1/+2 POW & ARM` when initiating at Range 1. |
-| **5** | **May** (`may`) | Guilty Gear Strive | `2.0 ★★` (`#37`) | `2.0 ★★` (`#35`, Low) | `62.5%` (`4.0 ★★★★`) | **Heavy Initiator Burst:** One optional set-time `{1}` Force spend when initiating for flat `+1/+2 POW`, teaching Force-for-power conversion cleanly. |
-| **6** | **Ky Kiske** (`ky`) | Guilty Gear Strive | `2.0 ★★` (`#36`) | `2.0 ★★` (`#34`, Low) | `62.5%` (`4.0 ★★★★`) | **Balanced Midrange Duelist:** Once-per-turn `onCancel` step (`Advance or Retreat 1`) introduces Cancelable Boosts and forgiving midrange spacing. |
+| **1** | **Ryu** (`ryu`) | Street Fighter | `1.5 ★½` (`#41`) | `1.5 ★½` (`#41`, Low) | `87.5%` (`5.0 ★★★★★`) | **All-Rounder Shoto:** `Action: Move 1` (`+ Draw 1` in Exceed), clean short-to-long range bands, and standard Criticals. |
+| **2** | **Ken** (`ken`) | Street Fighter | `2.0 ★★` (`#40`) | `1.5 ★½` (`#40`, Low) | `50.0%` (`3.0 ★★★`) | **Aggressive Approach Shoto:** `Action: Close 1, draw 1` solves approach spacing and card draw in one click, teaching initiator bonuses. |
+| **3** | **Giovanna** (`giovanna`) | Guilty Gear Strive | `1.5 ★½` (`#43`) | `1.5 ★½` (`#43`, Low) | `75.0%` (`4.5 ★★★★½`) | **Self-Refueling Rushdown:** `Action: Strike` draws cards on every hit (`+1 POW & Draw 2` in Exceed), keeping hand economy full automatically. |
+| **4** | **Potemkin** (`potemkin`) | Guilty Gear Strive | `1.5 ★½` (`#42`) | `1.5 ★½` (`#42`, Low) | `75.0%` (`4.5 ★★★★½`) | **Armored Point-Blank Brawler:** Zero prompts or custom actions; automatic `+1/+2 POW & ARM` when initiating at Range 1. |
+| **5** | **May** (`may`) | Guilty Gear Strive | `2.0 ★★` (`#39`) | `2.0 ★★` (`#37`, Low) | `62.5%` (`4.0 ★★★★`) | **Heavy Initiator Burst:** One optional set-time `{1}` Force spend when initiating for flat `+1/+2 POW`, teaching Force-for-power conversion cleanly. |
+| **6** | **Ky Kiske** (`ky`) | Guilty Gear Strive | `2.0 ★★` (`#38`) | `2.0 ★★` (`#36`, Low) | `62.5%` (`4.0 ★★★★`) | **Balanced Midrange Duelist:** Once-per-turn `onCancel` step (`Advance or Retreat 1`) introduces Cancelable Boosts and forgiving midrange spacing. |
 
 - **Why Legacy Picks `cammy` and `zangief` Were Replaced:** Earlier builds inherited `cammy` and `zangief` from the original 4-fighter Street Fighter proof-of-concept. In the full 41-fighter audit, **Cammy (`3.5` Complexity `#13` / `3.5` Play Difficulty `#14`)** is a **Quadrant III Technical Master** requiring cross-through distance math (`sideSwapRangeInclude`), range-immunity timing, and sustain prompts, while **Zangief (`2.5` Complexity `#20` / `2.5` Play Difficulty `#28`)** carries Moderate load compared to **May (`2.0 / 2.0`)** and **Ky Kiske (`2.0 / 2.0`)**.
 - **Next-Step "Graduation" Picks (`1.5 ★½` Play Difficulty, `2.5 ★★½` Complexity):** Once a new player is comfortable with the baseline turn loop, **Guile** (`2.5` Complexity / `1.5` Difficulty, `87.5%` win rate — Gauge-fueled `Change Cards` zoner) and **Ragna the Bloodedge** (`2.5` Complexity / `1.5` Difficulty, `62.5%` win rate — universal on-hit lifesteal entry point to BlazBlue's Overdrive mechanic) offer the lowest pilot difficulty in Quadrant II.
@@ -176,34 +176,36 @@ multiple bespoke UI modes, and dual-origin range resolution.
 | 11 | Bang Shishigami | ★★★½ | 3.5 | High | 2.5 (`-1.0`) | Top-2 deck-sifting Action (`draw 1, discard 1`), Overdrive recursion raking every copy of a card from discard to hand, EX power modifier, and Astral Heat |
 | 12 | Goldlewis Dickinson | ★★★½ | 3.5 | High | 2.0 (`-1.5`) | Non-standard 36-card deck with 10 distinct kit cards, 9-card hand limit, `+2` opening hand hook, initiator `liveStatMods`, and four interactive boost choices |
 | 13 | Cammy | ★★★½ | 3.5 | High | 3.5 (`0.0`) | Pass-through range inclusion (`sideSwapRangeInclude` + Exceed hit bonus), stacked range-immunity windows, `sustain_choice` prompt, and interactive throw placement |
-| 14 | Jin Kisaragi | ★★★ | 3.0 | Intermediate | 2.0 (`-1.0`) | Set-time `[1]` Gauge prompt for `After: Draw 2`, Exceed on-hit forced opponent discard + after-draw, Overdrive draw loop, Astral Heat, and five strike boosts |
-| 15 | M. Bison | ★★★ | 3.0 | Intermediate | 2.0 (`-1.0`) | Dedicated multi-card selection UI mode (`action_gauge_select`) converting 1–3 hand cards to Gauge and drawing replacements, plus immediate Exceed Action prompt |
-| 16 | Testament | ★★★ | 3.0 | Intermediate | 3.0 (`0.0`) | `normalsHitHook` generator prompting for optional `Push or Pull 1` on every connecting Normal (`+ Draw 1` in Exceed) plus Unholy Diver placement |
-| 17 | Chun-Li | ★★★ | 3.0 | Intermediate | 3.0 (`0.0`) | `mayRetreatAfterBoost` prompt after every Boost resolution (ordered before follow-up Strikes) and dynamic Exceed `+0~1 RNG` per Continuous Boost |
-| 18 | Millia Rage | ★★★ | 3.0 | Intermediate | 3.5 (`+0.5`) | Post-strike `onAfterStrike` generator opening a 3- or 4-option tactical menu (`Draw 1 / Advance 2 / Retreat 2 / Advantage`) on stun, plus two boost choices |
-| 19 | Taokaka | ★★★ | 3.0 | Intermediate | 3.5 (`+0.5`) | Wild Swing / Exceed `attackBeforeHook` chaining mandatory `Advance 2` into an optional `{1}` `Retreat 2` prompt, Overdrive movement prompt, and six strike boosts |
-| 20 | Zangief | ★★½ | 2.5 | Moderate | 2.5 (`0.0`) | Range-1 conditional Critical stat bonus (`+1/+3 POW, +1 SPD`), Exceed `Pull up to 2` trigger, pass-through blocking, and interactive throw placement |
-| 21 | Nagoriyuki | ★★½ | 2.5 | Moderate | 4.5 (`+2.0`) | Zero active prompts; automated lifecycle hooks (`canExceedAction: false`, `onReshuffle` forced Exceed, `cardCleanupFor` draw/discard or self-damage, `invalidStrikeCard`) |
-| 22 | Baiken | ★★½ | 2.5 | Moderate | 4.5 (`+2.0`) | Paid `{1}` Character Action (`Pull 2 + Strike`) and a passive `hand.length <= 3` threshold check (`liveStatMods`) across her kit |
-| 23 | Chipp Zanuff | ★★½ | 2.5 | Moderate | 4.0 (`+1.5`) | Unconditional `onAfterStrike` prompt (`Advance or Retreat 1`) after every exchange and an `onCancel` draw prompt while Exceeded |
-| 24 | Vega | ★★½ | 2.5 | Moderate | 4.0 (`+1.5`) | Edge-of-arena passive check (`pos === 0 || pos === 8` grants `+2/+3 POW, +1 SPD` on Specials/Ultras) plus four movement/revival boost choices |
-| 25 | Leo Whitefang | ★★½ | 2.5 | Moderate | 3.5 (`+1.0`) | Post-strike `onAfterStrike` prompt for free Exceed on stun, Wild Swing stat bonus in Exceed, and automatic `revertOnNonStrikeTurn` at turn end |
-| 26 | Sol Badguy | ★★½ | 2.5 | Moderate | 3.5 (`+1.0`) | Tracks `canceledThisTurn` to grant `+1/+2 POW` on Strikes after any Cancel, paired with Cancelable Boost chaining across an 8-card kit |
-| 27 | Noel Vermillion | ★★½ | 2.5 | Moderate | 3.5 (`+1.0`) | Set-time `[1]` Gauge prompt for `+1 SPD` when initiating, Exceed `+1 SPD & Hit: Advantage`, Overdrive 1-space reposition, and six strike-triggering boosts |
-| 28 | Dan | ★★½ | 2.5 | Moderate | 3.0 (`+0.5`) | `wildSwingCriticalStatMods` adding `Critical: +1 POW, +1 SPD` to blind Wild Swings alongside random discard and top-deck gamble hooks |
-| 29 | Ramlethal Valentine | ★★½ | 2.5 | Moderate | 2.5 (`0.0`) | Set-time `{2}` Force prompt to stretch any attack by `+0~1 RNG` (`+1 POW` in Exceed) and an optional Force spend on Dauro |
-| 30 | Sagat | ★★½ | 2.5 | Moderate | 3.0 (`+0.5`) | `canGoFaceUp` option when initiating a Strike (revealing the set card for `+1 SPD`, plus `+1 POW` in Exceed) and Street Fighter Criticals |
-| 31 | Akuma | ★★½ | 2.5 | Moderate | 3.0 (`+0.5`) | `grantsMutualCriticalPow` modifier where paying Critical grants `+2/+3 POW` to both players simultaneously |
-| 32 | Guile | ★★½ | 2.5 | Moderate | 1.5 (`-1.0`) | Modifies `Change Cards` so the first Gauge spent generates `+2` extra Force, plus an Exceed follow-up `mayStrikeAfterChangeCards` prompt |
-| 33 | Ragna the Bloodedge | ★★½ | 2.5 | Moderate | 1.5 (`-1.0`) | Universal on-hit lifesteal hook (`+1/+2 Life`), Exceed draw/close/Strike sequence, Overdrive (`1 non-lethal damage, may Push 1`), and Astral Heat |
-| 34 | Iron Tager | ★★ | 2.0 | Moderate | 4.0 (`+2.0`) | Static `selfMoveCap: 2` clamp on Advance/Retreat effects, set-time `[1]` Gauge prompt to `Pull 2`, and Overdrive `Pull 2` |
-| 35 | I-No | ★★ | 2.0 | Moderate | 3.0 (`+1.0`) | Paid `{1}` Character Action (`Advance 2 + Strike`, adding `+1 POW` in Exceed) and Cancelable Guilty Gear boosts |
-| 36 | Ky Kiske | ★★ | 2.0 | Moderate | 2.0 (`0.0`) | Once-per-turn `onCancel` trigger (`Advance or Retreat 1`, plus `Draw 1` in Exceed) and a `Range 2: +2 SPD` check on Stun Dipper |
-| 37 | May | ★★ | 2.0 | Moderate | 2.0 (`0.0`) | Single set-time `{1}` Force prompt when initiating a Strike for flat `+1/+2 POW` and an Exceed `Draw 2 + Strike` trigger |
-| 38 | Ken | ★★ | 2.0 | Moderate | 1.5 (`-0.5`) | One-button Character Action (`Close 1, draw 1`, adding `may Strike` in Exceed) and initiator-conditional stat bonuses |
-| 39 | Ryu | ★½ | 1.5 | Low | 1.5 (`0.0`) | Baseline shoto template: `Action: Move 1` (`+ Draw 1` in Exceed), standard Street Fighter Criticals, and one Hadoken recycle prompt |
-| 40 | Potemkin | ★½ | 1.5 | Low | 1.5 (`0.0`) | Zero character prompts or custom actions; a single automatic `rangeConditionalStatBonus` (`+1/+2 POW & ARM` when initiating at Range 1) |
-| 41 | Giovanna | ★½ | 1.5 | Low | 1.5 (`0.0`) | Direct rushdown Action (`Action: Strike` with automatic `Hit: Draw 1`, upgrading to `+1 POW & Draw 2` in Exceed) |
+| 14 | Dhalsim | ★★★½ | 3.5 | High | 4.0 (`+0.5`) | `+1~1 RNG` shifted onto all Normals, top-3 deck arrangement (*Yoga Meditation* & *Agni's Discipline*), 3-space *Yoga Teleport*, and free Criticals at Range 3+ in Exceed |
+| 15 | Jin Kisaragi | ★★★ | 3.0 | Intermediate | 2.0 (`-1.0`) | Set-time `[1]` Gauge prompt for `After: Draw 2`, Exceed on-hit forced opponent discard + after-draw, Overdrive draw loop, Astral Heat, and five strike boosts |
+| 16 | M. Bison | ★★★ | 3.0 | Intermediate | 2.0 (`-1.0`) | Dedicated multi-card selection UI mode (`action_gauge_select`) converting 1–3 hand cards to Gauge and drawing replacements, plus immediate Exceed Action prompt |
+| 17 | Testament | ★★★ | 3.0 | Intermediate | 3.0 (`0.0`) | `normalsHitHook` generator prompting for optional `Push or Pull 1` on every connecting Normal (`+ Draw 1` in Exceed) plus Unholy Diver placement |
+| 18 | Chun-Li | ★★★ | 3.0 | Intermediate | 3.0 (`0.0`) | `mayRetreatAfterBoost` prompt after every Boost resolution (ordered before follow-up Strikes) and dynamic Exceed `+0~1 RNG` per Continuous Boost |
+| 19 | Millia Rage | ★★★ | 3.0 | Intermediate | 3.5 (`+0.5`) | Post-strike `onAfterStrike` generator opening a 3- or 4-option tactical menu (`Draw 1 / Advance 2 / Retreat 2 / Advantage`) on stun, plus two boost choices |
+| 20 | Taokaka | ★★★ | 3.0 | Intermediate | 3.5 (`+0.5`) | Wild Swing / Exceed `attackBeforeHook` chaining mandatory `Advance 2` into an optional `{1}` `Retreat 2` prompt, Overdrive movement prompt, and six strike boosts |
+| 21 | Blanka | ★★★ | 3.0 | Intermediate | 3.5 (`+0.5`) | *Surprise Hop* (1F Advance 1–2 cross-up Strike), Exceed free pass-through Move Strikes + cross-up/Range-1 Life drain, and *Wild Fang* Force-for-Power |
+| 22 | Zangief | ★★½ | 2.5 | Moderate | 2.5 (`0.0`) | Range-1 conditional Critical stat bonus (`+1/+3 POW, +1 SPD`), Exceed `Pull up to 2` trigger, pass-through blocking, and interactive throw placement |
+| 23 | Nagoriyuki | ★★½ | 2.5 | Moderate | 4.5 (`+2.0`) | Zero active prompts; automated lifecycle hooks (`canExceedAction: false`, `onReshuffle` forced Exceed, `cardCleanupFor` draw/discard or self-damage, `invalidStrikeCard`) |
+| 24 | Baiken | ★★½ | 2.5 | Moderate | 4.5 (`+2.0`) | Paid `{1}` Character Action (`Pull 2 + Strike`) and a passive `hand.length <= 3` threshold check (`liveStatMods`) across her kit |
+| 25 | Chipp Zanuff | ★★½ | 2.5 | Moderate | 4.0 (`+1.5`) | Unconditional `onAfterStrike` prompt (`Advance or Retreat 1`) after every exchange and an `onCancel` draw prompt while Exceeded |
+| 26 | Vega | ★★½ | 2.5 | Moderate | 4.0 (`+1.5`) | Edge-of-arena passive check (`pos === 0 || pos === 8` grants `+2/+3 POW, +1 SPD` on Specials/Ultras) plus four movement/revival boost choices |
+| 27 | Leo Whitefang | ★★½ | 2.5 | Moderate | 3.5 (`+1.0`) | Post-strike `onAfterStrike` prompt for free Exceed on stun, Wild Swing stat bonus in Exceed, and automatic `revertOnNonStrikeTurn` at turn end |
+| 28 | Sol Badguy | ★★½ | 2.5 | Moderate | 3.5 (`+1.0`) | Tracks `canceledThisTurn` to grant `+1/+2 POW` on Strikes after any Cancel, paired with Cancelable Boost chaining across an 8-card kit |
+| 29 | Noel Vermillion | ★★½ | 2.5 | Moderate | 3.5 (`+1.0`) | Set-time `[1]` Gauge prompt for `+1 SPD` when initiating, Exceed `+1 SPD & Hit: Advantage`, Overdrive 1-space reposition, and six strike-triggering boosts |
+| 30 | Dan | ★★½ | 2.5 | Moderate | 3.0 (`+0.5`) | `wildSwingCriticalStatMods` adding `Critical: +1 POW, +1 SPD` to blind Wild Swings alongside random discard and top-deck gamble hooks |
+| 31 | Ramlethal Valentine | ★★½ | 2.5 | Moderate | 2.5 (`0.0`) | Set-time `{2}` Force prompt to stretch any attack by `+0~1 RNG` (`+1 POW` in Exceed) and an optional Force spend on Dauro |
+| 32 | Sagat | ★★½ | 2.5 | Moderate | 3.0 (`+0.5`) | `canGoFaceUp` option when initiating a Strike (revealing the set card for `+1 SPD`, plus `+1 POW` in Exceed) and Street Fighter Criticals |
+| 33 | Akuma | ★★½ | 2.5 | Moderate | 3.0 (`+0.5`) | `grantsMutualCriticalPow` modifier where paying Critical grants `+2/+3 POW` to both players simultaneously |
+| 34 | Guile | ★★½ | 2.5 | Moderate | 1.5 (`-1.0`) | Modifies `Change Cards` so the first Gauge spent generates `+2` extra Force, plus an Exceed follow-up `mayStrikeAfterChangeCards` prompt |
+| 35 | Ragna the Bloodedge | ★★½ | 2.5 | Moderate | 1.5 (`-1.0`) | Universal on-hit lifesteal hook (`+1/+2 Life`), Exceed draw/close/Strike sequence, Overdrive (`1 non-lethal damage, may Push 1`), and Astral Heat |
+| 36 | Iron Tager | ★★ | 2.0 | Moderate | 4.0 (`+2.0`) | Static `selfMoveCap: 2` clamp on Advance/Retreat effects, set-time `[1]` Gauge prompt to `Pull 2`, and Overdrive `Pull 2` |
+| 37 | I-No | ★★ | 2.0 | Moderate | 3.0 (`+1.0`) | Paid `{1}` Character Action (`Advance 2 + Strike`, adding `+1 POW` in Exceed) and Cancelable Guilty Gear boosts |
+| 38 | Ky Kiske | ★★ | 2.0 | Moderate | 2.0 (`0.0`) | Once-per-turn `onCancel` trigger (`Advance or Retreat 1`, plus `Draw 1` in Exceed) and a `Range 2: +2 SPD` check on Stun Dipper |
+| 39 | May | ★★ | 2.0 | Moderate | 2.0 (`0.0`) | Single set-time `{1}` Force prompt when initiating a Strike for flat `+1/+2 POW` and an Exceed `Draw 2 + Strike` trigger |
+| 40 | Ken | ★★ | 2.0 | Moderate | 1.5 (`-0.5`) | One-button Character Action (`Close 1, draw 1`, adding `may Strike` in Exceed) and initiator-conditional stat bonuses |
+| 41 | Ryu | ★½ | 1.5 | Low | 1.5 (`0.0`) | Baseline shoto template: `Action: Move 1` (`+ Draw 1` in Exceed), standard Street Fighter Criticals, and one Hadoken recycle prompt |
+| 42 | Potemkin | ★½ | 1.5 | Low | 1.5 (`0.0`) | Zero character prompts or custom actions; a single automatic `rangeConditionalStatBonus` (`+1/+2 POW & ARM` when initiating at Range 1) |
+| 43 | Giovanna | ★½ | 1.5 | Low | 1.5 (`0.0`) | Direct rushdown Action (`Action: Strike` with automatic `Hit: Draw 1`, upgrading to `+1 POW & Draw 2` in Exceed) |
 
 ---
 
@@ -226,36 +228,38 @@ single missequenced turn bricks the character's kit or exposes a fatal blind spo
 | 9 | Axl Low | ★★★★ | 4.0 | Very High | 3.5 (`+0.5`) | All Normals shift to Range 3+ (`+0~2 RNG, -1 SPD`), creating a lethal Range 1–2 blind spot where rushdown fighters crush him if spacing slips once |
 | 10 | Hakumen | ★★★★ | 4.0 | Very High | 3.5 (`+0.5`) | Every Gauge spent on mid-Strike Special boosts directly delays his 8-Gauge Exceed transformation, demanding strict macro resource discipline |
 | 11 | ν-No. 13 | ★★★★ | 4.0 | Very High | 3.5 (`+0.5`) | Fragile zoner who must continually pay `{1}` at set time to keep her `+4 RNG` reach active; running out of Force leaves her defenseless up close |
-| 12 | Chipp Zanuff | ★★★★ | 4.0 | Very High | 2.5 (`+1.5`) | Paper-thin defense means every post-strike 1-space reposition must accurately predict the opponent's next range band while rationing Cancel Gauge |
-| 13 | Vega | ★★★★ | 4.0 | Very High | 2.5 (`+1.5`) | Corner-locked passive (`space 1 or 9`) constantly conflicts with his own diving Specials that pull him out of the corner mid-exchange |
-| 14 | Cammy | ★★★½ | 3.5 | High | 3.5 (`0.0`) | Relies on precise cross-through distance math (`sideSwapRangeInclude`) and timing range-immunity windows against the opponent's active range bracket |
-| 15 | Millia Rage | ★★★½ | 3.5 | High | 3.0 (`+0.5`) | Her 4-option post-strike passive is completely dead unless she *stuns* the opponent, requiring high-initiative hit confirms rather than even trades |
-| 16 | Taokaka | ★★★½ | 3.5 | High | 3.0 (`+0.5`) | Mandatory `Before: Advance 2` lunges can overshoot close-range targets unless the pilot budgets `{1}` Force or exact starting range for the `Retreat 2` bounce |
-| 17 | Leo Whitefang | ★★★½ | 3.5 | High | 2.5 (`+1.0`) | Stun-gated free Exceed vanishes the moment he ends any turn without Striking (`revertOnNonStrikeTurn`), forcing relentless offensive sequencing |
-| 18 | Sol Badguy | ★★★½ | 3.5 | High | 2.5 (`+1.0`) | Must balance burning Gauge on Cancel chains for `+1/+2 POW` burst against starving his 3-Gauge Exceed and high-impact Ultra finishers |
-| 19 | Noel Vermillion | ★★★½ | 3.5 | High | 2.5 (`+1.0`) | Paying `[1]` Gauge at set time for `+1 SPD` is an economy trap unless the pilot calculates that `+1 SPD` will flip the exact initiative breakpoint |
-| 20 | Testament | ★★★ | 3.0 | Intermediate | 3.0 (`0.0`) | Rewards methodical midrange spacing, using every Normal hit's `Push or Pull 1` to nudge opponents one space outside their optimal attack band |
-| 21 | Chun-Li | ★★★ | 3.0 | Intermediate | 3.0 (`0.0`) | Modest single-hit damage requires weaving post-boost 1-space retreats and Continuous Boost stacks to win through attrition and spacing |
-| 22 | Dan | ★★★ | 3.0 | Intermediate | 2.5 (`+0.5`) | High-variance self-discards and blind Critical Wild Swings require knowing when to gamble on deck rolls versus setting stable hand attacks |
-| 23 | Sagat | ★★★ | 3.0 | Intermediate | 2.5 (`+0.5`) | Face-up Strikes buy `+1 SPD` initiative at the cost of revealing your exact card, requiring careful calculation of whether the defender can punish full knowledge |
-| 24 | Akuma | ★★★ | 3.0 | Intermediate | 2.5 (`+0.5`) | Paying Critical grants `+2/+3 POW` to *both* players; triggering it without a Speed or Stun advantage hands the opponent lethal counter-damage |
-| 25 | I-No | ★★★ | 3.0 | Intermediate | 2.0 (`+1.0`) | Her `{1}` `Advance 2 + Strike` Action closes distance at will, but fragile defense means diving into high-Armor or fast-reversal hands is heavily punished |
-| 26 | Platinum the Trinity | ★★½ | 2.5 | Moderate | 4.0 (`-1.5`) | Despite intricate cleanup rules, revealing and accepting free deck-top Continuous Boosts after every clash is nearly pure upside that snowballs naturally |
-| 27 | Bang Shishigami | ★★½ | 2.5 | Moderate | 3.5 (`-1.0`) | His top-2 deck-sifting Action and Overdrive multi-copy recursion automatically filter draws and assemble high-power EX attacks with minimal friction |
-| 28 | Zangief | ★★½ | 2.5 | Moderate | 2.5 (`0.0`) | Straightforward brawler objective (reach Range 1 and cash in `+1/+3 POW, +1 SPD` Criticals) backed by heavy Armor/Guard that forgives approach chip |
-| 29 | Ramlethal Valentine | ★★½ | 2.5 | Moderate | 2.5 (`0.0`) | Paying `{2}` at set time to stretch any attack by `+1 RNG` reliably converts midrange hands into clean hits without complex positional gymnastics |
-| 30 | Faust | ★★ | 2.0 | Low | 3.5 (`-1.5`) | One-button free Action force-boosts off the top of his deck and immediately initiates a Strike, generating automatic tempo and stat stacks |
-| 31 | Goldlewis Dickinson | ★★ | 2.0 | Low | 3.5 (`-1.5`) | Starting with 9 cards in hand (and a 9-card hand limit) provides massive Force reserves and consistent access to heavy Behemoth Typhoon attacks |
-| 32 | Jin Kisaragi | ★★ | 2.0 | Low | 3.0 (`-1.0`) | Set-time `[1]` Gauge for `After: Draw 2` plus Overdrive card draw keeps his hand perpetually full across balanced midrange attack bands |
-| 33 | M. Bison | ★★ | 2.0 | Low | 3.0 (`-1.0`) | Converting spare normals from hand directly into Gauge while drawing replacements smoothly accelerates his Ultras and Exceed with low risk |
-| 34 | Ky Kiske | ★★ | 2.0 | Low | 2.0 (`0.0`) | Well-rounded midrange kit whose free once-per-turn Cancel step (`Advance/Retreat 1`) makes spacing adjustments intuitive in any matchup |
-| 35 | May | ★★ | 2.0 | Low | 2.0 (`0.0`) | Direct initiator burst: spend `{1}` Force when initiating a Strike for flat `+1/+2 POW` to overpower trades with heavy anchor swings |
-| 36 | Guile | ★½ | 1.5 | Low | 2.5 (`-1.0`) | His `Change Cards` passive turns 1 Gauge into 3 drawn cards, keeping his hand overflowing while zoning safely with fast projectiles and reversals |
-| 37 | Ragna the Bloodedge | ★½ | 1.5 | Low | 2.5 (`-1.0`) | Lifesteal on every connecting hit (`+1/+2 Life`) and Overdrive sustain create a forgiving health cushion that wins straightforward damage races |
-| 38 | Ken | ★½ | 1.5 | Low | 2.0 (`-0.5`) | `Action: Close 1, draw 1` solves both approach spacing and card draw in a single click, making his aggressive gameplan effortless to pilot |
-| 39 | Ryu | ★½ | 1.5 | Low | 1.5 (`0.0`) | Textbook shoto fundamentals with clean range coverage, reliable Criticals, and zero self-punishing mechanics or positional deadzones |
-| 40 | Potemkin | ★½ | 1.5 | Low | 1.5 (`0.0`) | Promptless `+1/+2 POW & ARM` at Range 1 paired with massive base toughness lets him trade and win point-blank brawls effortlessly |
-| 41 | Giovanna | ★½ | 1.5 | Low | 1.5 (`0.0`) | Self-refueling rushdown: `Action: Strike` draws cards on every hit, maintaining full hand economy and relentless tempo automatically |
+| 12 | Dhalsim | ★★★★ | 4.0 | Very High | 3.5 (`+0.5`) | Every Normal loses Range 1 (`+1~1 RNG`), creating a brutal close-range blind spot that demands disciplined *Yoga Teleport* escapes and pushback |
+| 13 | Chipp Zanuff | ★★★★ | 4.0 | Very High | 2.5 (`+1.5`) | Paper-thin defense means every post-strike 1-space reposition must accurately predict the opponent's next range band while rationing Cancel Gauge |
+| 14 | Vega | ★★★★ | 4.0 | Very High | 2.5 (`+1.5`) | Corner-locked passive (`space 1 or 9`) constantly conflicts with his own diving Specials that pull him out of the corner mid-exchange |
+| 15 | Cammy | ★★★½ | 3.5 | High | 3.5 (`0.0`) | Relies on precise cross-through distance math (`sideSwapRangeInclude`) and timing range-immunity windows against the opponent's active range bracket |
+| 16 | Millia Rage | ★★★½ | 3.5 | High | 3.0 (`+0.5`) | Her 4-option post-strike passive is completely dead unless she *stuns* the opponent, requiring high-initiative hit confirms rather than even trades |
+| 17 | Taokaka | ★★★½ | 3.5 | High | 3.0 (`+0.5`) | Mandatory `Before: Advance 2` lunges can overshoot close-range targets unless the pilot budgets `{1}` Force or exact starting range for the `Retreat 2` bounce |
+| 18 | Leo Whitefang | ★★★½ | 3.5 | High | 2.5 (`+1.0`) | Stun-gated free Exceed vanishes the moment he ends any turn without Striking (`revertOnNonStrikeTurn`), forcing relentless offensive sequencing |
+| 19 | Sol Badguy | ★★★½ | 3.5 | High | 2.5 (`+1.0`) | Must balance burning Gauge on Cancel chains for `+1/+2 POW` burst against starving his 3-Gauge Exceed and high-impact Ultra finishers |
+| 20 | Noel Vermillion | ★★★½ | 3.5 | High | 2.5 (`+1.0`) | Paying `[1]` Gauge at set time for `+1 SPD` is an economy trap unless the pilot calculates that `+1 SPD` will flip the exact initiative breakpoint |
+| 21 | Blanka | ★★★½ | 3.5 | High | 3.0 (`+0.5`) | High-tempo cross-up geometry: overshooting *Rolling Attack* or mistiming *Surprise Hop* leaves him stranded, while Exceed turns every pass-through into lethal pressure |
+| 22 | Testament | ★★★ | 3.0 | Intermediate | 3.0 (`0.0`) | Rewards methodical midrange spacing, using every Normal hit's `Push or Pull 1` to nudge opponents one space outside their optimal attack band |
+| 23 | Chun-Li | ★★★ | 3.0 | Intermediate | 3.0 (`0.0`) | Modest single-hit damage requires weaving post-boost 1-space retreats and Continuous Boost stacks to win through attrition and spacing |
+| 24 | Dan | ★★★ | 3.0 | Intermediate | 2.5 (`+0.5`) | High-variance self-discards and blind Critical Wild Swings require knowing when to gamble on deck rolls versus setting stable hand attacks |
+| 25 | Sagat | ★★★ | 3.0 | Intermediate | 2.5 (`+0.5`) | Face-up Strikes buy `+1 SPD` initiative at the cost of revealing your exact card, requiring careful calculation of whether the defender can punish full knowledge |
+| 26 | Akuma | ★★★ | 3.0 | Intermediate | 2.5 (`+0.5`) | Paying Critical grants `+2/+3 POW` to *both* players; triggering it without a Speed or Stun advantage hands the opponent lethal counter-damage |
+| 27 | I-No | ★★★ | 3.0 | Intermediate | 2.0 (`+1.0`) | Her `{1}` `Advance 2 + Strike` Action closes distance at will, but fragile defense means diving into high-Armor or fast-reversal hands is heavily punished |
+| 28 | Platinum the Trinity | ★★½ | 2.5 | Moderate | 4.0 (`-1.5`) | Despite intricate cleanup rules, revealing and accepting free deck-top Continuous Boosts after every clash is nearly pure upside that snowballs naturally |
+| 29 | Bang Shishigami | ★★½ | 2.5 | Moderate | 3.5 (`-1.0`) | His top-2 deck-sifting Action and Overdrive multi-copy recursion automatically filter draws and assemble high-power EX attacks with minimal friction |
+| 30 | Zangief | ★★½ | 2.5 | Moderate | 2.5 (`0.0`) | Straightforward brawler objective (reach Range 1 and cash in `+1/+3 POW, +1 SPD` Criticals) backed by heavy Armor/Guard that forgives approach chip |
+| 31 | Ramlethal Valentine | ★★½ | 2.5 | Moderate | 2.5 (`0.0`) | Paying `{2}` at set time to stretch any attack by `+1 RNG` reliably converts midrange hands into clean hits without complex positional gymnastics |
+| 32 | Faust | ★★ | 2.0 | Low | 3.5 (`-1.5`) | One-button free Action force-boosts off the top of his deck and immediately initiates a Strike, generating automatic tempo and stat stacks |
+| 33 | Goldlewis Dickinson | ★★ | 2.0 | Low | 3.5 (`-1.5`) | Starting with 9 cards in hand (and a 9-card hand limit) provides massive Force reserves and consistent access to heavy Behemoth Typhoon attacks |
+| 34 | Jin Kisaragi | ★★ | 2.0 | Low | 3.0 (`-1.0`) | Set-time `[1]` Gauge for `After: Draw 2` plus Overdrive card draw keeps his hand perpetually full across balanced midrange attack bands |
+| 35 | M. Bison | ★★ | 2.0 | Low | 3.0 (`-1.0`) | Converting spare normals from hand directly into Gauge while drawing replacements smoothly accelerates his Ultras and Exceed with low risk |
+| 36 | Ky Kiske | ★★ | 2.0 | Low | 2.0 (`0.0`) | Well-rounded midrange kit whose free once-per-turn Cancel step (`Advance/Retreat 1`) makes spacing adjustments intuitive in any matchup |
+| 37 | May | ★★ | 2.0 | Low | 2.0 (`0.0`) | Direct initiator burst: spend `{1}` Force when initiating a Strike for flat `+1/+2 POW` to overpower trades with heavy anchor swings |
+| 38 | Guile | ★½ | 1.5 | Low | 2.5 (`-1.0`) | His `Change Cards` passive turns 1 Gauge into 3 drawn cards, keeping his hand overflowing while zoning safely with fast projectiles and reversals |
+| 39 | Ragna the Bloodedge | ★½ | 1.5 | Low | 2.5 (`-1.0`) | Lifesteal on every connecting hit (`+1/+2 Life`) and Overdrive sustain create a forgiving health cushion that wins straightforward damage races |
+| 40 | Ken | ★½ | 1.5 | Low | 2.0 (`-0.5`) | `Action: Close 1, draw 1` solves both approach spacing and card draw in a single click, making his aggressive gameplan effortless to pilot |
+| 41 | Ryu | ★½ | 1.5 | Low | 1.5 (`0.0`) | Textbook shoto fundamentals with clean range coverage, reliable Criticals, and zero self-punishing mechanics or positional deadzones |
+| 42 | Potemkin | ★½ | 1.5 | Low | 1.5 (`0.0`) | Promptless `+1/+2 POW & ARM` at Range 1 paired with massive base toughness lets him trade and win point-blank brawls effortlessly |
+| 43 | Giovanna | ★½ | 1.5 | Low | 1.5 (`0.0`) | Self-refueling rushdown: `Action: Strike` draws cards on every hit, maintaining full hand economy and relentless tempo automatically |
 
 ---
 

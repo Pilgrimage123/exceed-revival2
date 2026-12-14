@@ -341,85 +341,15 @@ test('Fix 1: planSpendForce arbitrage & UI Change Cards execution end-to-end acr
     const uiExecutesGaugeBurnCC = chosen.length === 1 && gaugeUidSet.has(chosen[0]) &&
       aiP.gauge.length === gaugeBefore - 1 && aiP.hand.length === handBefore + gaugeCardForce && ccRes.spentFromGauge === 1;
 
-    // 3. Full headless Champion AI-vs-AI smoke games across 4 matchups (0 crashes)
+    // 3. Full headless Champion AI-vs-AI smoke games across 4 matchups via canonical Engine.runHeadlessMatch
     const matchups = [['ryu', 'ken'], ['sol', 'ky'], ['guile', 'potemkin'], ['ragna', 'may']];
     let gamesPlayed = 0;
     let headlessGamesClean = true;
-    for (const [c1, c2] of matchups) {
-      const e = new Engine(c1, c2);
-      for (let turn = 0; turn < 90 && !e.gameOver && !e.winner; turn++) {
-        const pid = e.active;
-        const oid = pid === 'p1' ? 'p2' : 'p1';
-        const p = e.P(pid);
-        const o = e.P(oid);
-        const oppPub = publicInfoOf(o);
-        const mb = e.activeBoostMods(p);
-        const act = chooseAction({ me: p, mePublicFull: p, oppPublic: oppPub, canExceed: e.canExceed(p), rng: Math.random, randomness: 0, myBoostMods: mb, turnNumber: e.turn });
-        if (!act || !act.type) { headlessGamesClean = false; break; }
-        e.startRound();
-        if (act.type === 'changecards') {
-          const uids = (Array.isArray(act.uids) && act.uids.length && act.uids.every(u => e.findCardInHandOrGauge(p, u)))
-            ? act.uids
-            : chooseChangeCardsUids(p, act.n || 1, e.range(p, o), mb, oppPub);
-          e.performChangeCards(p, uids);
-          e.endOfTurnDraw(p);
-        } else if (act.type === 'prepare') {
-          e.draw(p, 1);
-          e.endOfTurnDraw(p);
-        } else if (act.type === 'reshuffle') {
-          e.manualReshuffle(p);
-          e.endOfTurnDraw(p);
-        } else if (act.type === 'exceed' && e.canExceed(p)) {
-          e.doExceed(p);
-          e.endOfTurnDraw(p);
-        } else if (act.type === 'move') {
-          const d = e.range(p, o);
-          const dir = d > act.target ? 'advance' : 'retreat';
-          const steps = Math.min(e.maxUsefulSpaces(p, o, dir), Math.abs(d - act.target));
-          const force = dir === 'advance' ? e.simulateAdvance(p.pos, o.pos, steps).force : steps;
-          const uids = steps > 0 ? pickForceCardsMRV(p, force, null, { dist: d, afterEndTurnDraw: true }) : null;
-          if (uids && steps > 0) {
-            e.payForceFromHandOrGauge(p, uids, 'move');
-            if (dir === 'advance') e.advanceSelfPaid(p, o, steps);
-            else e.retreatSelfPaid(p, o, steps);
-          }
-          e.endOfTurnDraw(p);
-        } else {
-          const attPick = chooseStrikeSelection({
-            hand: p.hand, myPos: p.pos, oppPublic: oppPub, iAmInitiator: true,
-            rng: Math.random, samples: 24, buildExCardFn: (a, b) => e.buildExCard(a, b),
-            myBoostMods: mb, myGaugeCount: p.gauge.length, myExceeded: p.exceeded,
-            myCharacterKey: p.characterKey, myEddiePos: p.eddiePos, meFull: p,
-          });
-          const defPick = chooseStrikeSelection({
-            hand: o.hand, myPos: o.pos, oppPublic: publicInfoOf(p), iAmInitiator: false,
-            rng: Math.random, samples: 24, buildExCardFn: (a, b) => e.buildExCard(a, b),
-            myBoostMods: e.activeBoostMods(o), myGaugeCount: o.gauge.length, myExceeded: o.exceeded,
-            myCharacterKey: o.characterKey, myEddiePos: o.eddiePos, meFull: o,
-          });
-          const aSelRaw = attPick && attPick.selection ? attPick.selection : { type: 'wildswing' };
-          const dSelRaw = defPick && defPick.selection ? defPick.selection : { type: 'wildswing' };
-          const aSel = e.resolveStrikeCardSelection(p, aSelRaw) || e.resolveStrikeCardSelection(p, { type: 'wildswing' });
-          const dSel = e.resolveStrikeCardSelection(o, dSelRaw) || e.resolveStrikeCardSelection(o, { type: 'wildswing' });
-          if (!aSel || !dSel) break;
-          const gen = e.resolveStrikeSteps({ initiator: pid, attackerSel: aSel, defenderSel: dSel });
-          let step = gen.next();
-          while (!step.done) {
-            const req = step.value;
-            const reqOppId = req.playerId === 'p1' ? 'p2' : 'p1';
-            const ans = resolveAIStrikeRequest(req, Math.random, 0, {
-              player: e.P(req.playerId),
-              oppPublic: publicInfoOf(e.P(reqOppId)),
-              dist: e.range(p, o),
-            });
-            step = gen.next(ans);
-          }
-        }
-        if (p.life <= 0 || o.life <= 0) break;
-        if (!e.winner && !e.gameOver) {
-          e.active = oid;
-          e.turn = (e.turn || 1) + 1;
-        }
+    for (let idx = 0; idx < matchups.length; idx++) {
+      const [c1, c2] = matchups[idx];
+      const match = Engine.runHeadlessMatch(c1, c2, { seed: 100 + idx, maxTurns: 90, difficulty: 'champion' });
+      if (!match || !['ko', 'deckout', 'turn_cap'].includes(match.reason) || match.illegalFallbacks > 0) {
+        headlessGamesClean = false;
       }
       gamesPlayed++;
     }

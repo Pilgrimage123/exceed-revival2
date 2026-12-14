@@ -1,0 +1,225 @@
+/**
+ * Exceed Fighting System — Layer 2: Non-Circular Post-Strike Potential Evaluator Phi_0(s')
+ *
+ * Evaluates any post-Strike Engine state in < 2 microseconds with ZERO recursive
+ * Strike matrix calls (ADR-0014 Trap 1 / Milestone 2 & 4 guardrail).
+ *
+ * Strictly zero-sum antisymmetric:
+ *   evaluatePostStrikeState(engine, 'p1', nextActive) === -evaluatePostStrikeState(engine, 'p2', nextActive)
+ */
+
+import {
+  type CancelBehaviorInfo,
+  canCardReachAtDist,
+  canCardReachAtDistWithSetOption,
+  computePostBeforeDist,
+  diminishingHandUtility,
+  getBoostEffectSummary,
+  getCancelBehaviorInfo,
+  scoreContinuousBoostCard,
+} from '../calibration/features.ts';
+import {
+  POST_STRIKE_FEATURE_DIM,
+  evaluateAntisymmetricHead,
+  extractPostStrikeSideFeatures,
+  getCalibratedWeights,
+  hasTrainedWeights,
+} from '../calibration/index.ts';
+import type {
+  Layer2CardInstance,
+  Layer2EngineInstance,
+  Layer2EnginePlayer,
+  PostStrikeEvalWeights,
+} from './types.ts';
+
+export {
+  type CancelBehaviorInfo,
+  canCardReachAtDist,
+  canCardReachAtDistWithSetOption,
+  computePostBeforeDist,
+  diminishingHandUtility,
+  getBoostEffectSummary,
+  getCancelBehaviorInfo,
+  scoreContinuousBoostCard,
+};
+
+const POST_SCRATCH = new Float64Array(POST_STRIKE_FEATURE_DIM * 2);
+
+export const DEFAULT_POST_STRIKE_WEIGHTS: PostStrikeEvalWeights = Object.freeze({
+  wHp: 1.0,
+  wSurv: 4.5,
+  survDelta: 4.0,
+  wGauge: 0.55,
+  exceedReadyBonus: 0.85,
+  wPair: 0.45,
+  deckDangerPerMissing: 2.5,
+  wCenter: 0.6,
+  wCorner: 0.9,
+  wRangeFit: 0.8,
+  wAdvantage: 1.4,
+  wExceededState: 2.2,
+  terminalBase: 10_000,
+  terminalLifeSlope: 10,
+});
+
+function countLivePairsAndRangeFit(
+  player: Layer2EnginePlayer,
+  opponent: Layer2EnginePlayer,
+  dist: number,
+  gaugeCount: number,
+  charDef: Record<string, any> | undefined,
+): { livePairs: number; rangeFit: number } {
+  const hand = player.hand;
+  const n = hand.length;
+  if (n === 0) return { livePairs: 0, rangeFit: 0 };
+
+  const keyCounts = new Map<string, number>();
+  let reachable = 0;
+  let validAttackCount = 0;
+
+  for (let i = 0; i < n; i++) {
+    const c = hand[i];
+    if (!c) continue;
+    if ((c.gaugeCost || 0) <= gaugeCount && !c.alwaysMiss) {
+      validAttackCount++;
+      const prev = keyCounts.get(c.key) || 0;
+      keyCounts.set(c.key, prev + 1);
+      if (canCardReachAtDist(c, dist, player, opponent, charDef)) {
+        reachable++;
+      }
+    }
+  }
+
+  let livePairs = 0;
+  for (const cnt of keyCounts.values()) {
+    if (cnt >= 2) livePairs += Math.floor(cnt / 2);
+  }
+  const rangeFit = validAttackCount > 0 ? reachable / validAttackCount : 0;
+  return { livePairs, rangeFit };
+}
+
+/**
+ * Single-sided non-terminal state potential V_p(s').
+ * Subtracting V_opp(s') from V_ai(s') guarantees exact zero-sum antisymmetry.
+ */
+export function evaluateSinglePlayerPotential(
+  engine: Layer2EngineInstance,
+  player: Layer2EnginePlayer,
+  opponent: Layer2EnginePlayer,
+  nextActiveId: 'p1' | 'p2',
+  charactersMap?: Record<string, any>,
+  weights: PostStrikeEvalWeights = DEFAULT_POST_STRIKE_WEIGHTS,
+): number {
+  const charDef = charactersMap ? charactersMap[player.characterKey] : undefined;
+
+  // 1. Nonlinear concave survival life curve
+  const life = Math.max(0, player.life);
+  const vLife =
+    weights.wHp * life +
+    weights.wSurv * Math.log((life + weights.survDelta) / weights.survDelta);
+
+  // 2. Resource equity: hand diminishing curve, Gauge, Exceed readiness, EX pairs, deck-out risk
+  const maxHand = typeof engine.getMaxHandSize === 'function' ? engine.getMaxHandSize(player.characterKey) : 7;
+  const gauge = typeof engine.gaugeCount === 'function' ? engine.gaugeCount(player) : player.gauge.length;
+  const exceedCost = typeof engine.exceedCostFor === 'function' ? engine.exceedCostFor(player) : 3;
+  const dist = Math.abs(player.pos - opponent.pos);
+  const { livePairs, rangeFit } = countLivePairsAndRangeFit(player, opponent, dist, gauge, charDef);
+
+  let vRes =
+    diminishingHandUtility(player.hand.length, maxHand) +
+    weights.wGauge * gauge +
+    weights.wPair * livePairs;
+
+  if (!player.exceeded && exceedCost > 0 && gauge >= exceedCost) {
+    vRes += weights.exceedReadyBonus;
+  }
+  if (player.reshuffleUsed && player.deck.length <= 2) {
+    vRes -= weights.deckDangerPerMissing * (3 - player.deck.length);
+  }
+
+  // 3. Positional & corner control (0..8 internal coordinates, center = 4, corners = 0 or 8)
+  const atCorner = player.pos === 0 || player.pos === 8;
+  const prefersEdge = !!(charDef && charDef.specialsUltrasStatModsIfAtEdge);
+  const centerTerm = weights.wCenter * (1 - Math.abs(player.pos - 4) / 4);
+  const cornerTerm = atCorner ? (prefersEdge ? weights.wCorner : -weights.wCorner) : 0;
+  const vPos = centerTerm + cornerTerm + weights.wRangeFit * rangeFit;
+
+  // 4. Tempo, Initiative, Surviving Continuous Boosts, and Exceeded / Overdrive state
+  let vTempo = nextActiveId === player.id ? weights.wAdvantage : 0;
+  for (let i = 0; i < player.boostsInPlay.length; i++) {
+    vTempo += scoreContinuousBoostCard(player.boostsInPlay[i].card);
+  }
+  if (player.exceeded) {
+    const exceedBaseScale =
+      exceedCost > 0 ? (1.65 + 0.55 * Math.min(6, exceedCost)) / 2.2 : 1.85 / 2.2;
+    if (charDef && charDef.overdrive) {
+      const odScale =
+        Math.min(1.1, 0.65 + 0.35 * ((player.overdrive ? player.overdrive.length : 0) / Math.max(1, exceedCost))) *
+        exceedBaseScale;
+      vTempo += weights.wExceededState * odScale;
+    } else {
+      vTempo += weights.wExceededState * exceedBaseScale;
+    }
+  }
+
+  return vLife + vRes + vPos + vTempo;
+}
+
+/**
+ * Computes strictly zero-sum post-Strike potential Phi_post(s') (calibrated Residual Tiny-MLP)
+ * or analytic Phi_0(s') when requested/untrained, from `perspectiveId`'s viewpoint:
+ *   Phi(s', p1) === -Phi(s', p2)
+ */
+export function evaluatePostStrikeState(
+  engine: Layer2EngineInstance,
+  perspectiveId: 'p1' | 'p2',
+  nextActiveId?: 'p1' | 'p2',
+  charactersMap?: Record<string, any>,
+  weights: PostStrikeEvalWeights = DEFAULT_POST_STRIKE_WEIGHTS,
+  opts?: { readonly useAnalyticBaseline?: boolean },
+): number {
+  const me = engine.P(perspectiveId);
+  const opp = engine.P(engine.other(perspectiveId));
+
+  // Terminal check (KO or Deck-Out)
+  if (engine.gameOver || engine.winner || me.life <= 0 || opp.life <= 0) {
+    if (engine.winner === perspectiveId || (opp.life <= 0 && me.life > 0)) {
+      return weights.terminalBase + weights.terminalLifeSlope * Math.max(0, me.life);
+    }
+    if (engine.winner === opp.id || (me.life <= 0 && opp.life > 0)) {
+      return -(weights.terminalBase + weights.terminalLifeSlope * Math.max(0, opp.life));
+    }
+    // Simultaneous 0-life draw edge case
+    return 0;
+  }
+
+  const effNextActive = nextActiveId || engine.active;
+  const forceAnalytic = !!(opts && opts.useAnalyticBaseline) || weights !== DEFAULT_POST_STRIKE_WEIGHTS;
+  if (!forceAnalytic) {
+    const phiHead = getCalibratedWeights().phiPost;
+    if (hasTrainedWeights(phiHead)) {
+      const baseMe = extractPostStrikeSideFeatures(engine, me, opp, effNextActive, charactersMap, POST_SCRATCH, 0);
+      const baseOpp = extractPostStrikeSideFeatures(
+        engine,
+        opp,
+        me,
+        effNextActive,
+        charactersMap,
+        POST_SCRATCH,
+        POST_STRIKE_FEATURE_DIM,
+      );
+      return evaluateAntisymmetricHead(POST_SCRATCH, phiHead, false, baseMe - baseOpp);
+    }
+  }
+
+  const vMe = evaluateSinglePlayerPotential(engine, me, opp, effNextActive, charactersMap, weights);
+  const vOpp = evaluateSinglePlayerPotential(engine, opp, me, effNextActive, charactersMap, weights);
+  return vMe - vOpp;
+}
+
+/** Smoothly squashes raw scalar utility into [-1, +1] for bounded value heads / PUCT backup. */
+export function evaluateNormalizedUtility(rawUtility: number, scale = 15.0): number {
+  if (!Number.isFinite(rawUtility)) return rawUtility > 0 ? 1 : -1;
+  if (Math.abs(rawUtility) >= 5_000) return rawUtility > 0 ? 1 : -1;
+  return Math.tanh(rawUtility / scale);
+}

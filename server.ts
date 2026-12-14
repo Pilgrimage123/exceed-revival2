@@ -12,7 +12,21 @@ const PORT = 3000;
 const htmlPath = path.resolve(__dirname, 'exceed_poc.html');
 const publicDir = path.resolve(__dirname, 'public');
 const gameDir = path.resolve(__dirname, 'game');
+const aiSrcDir = path.resolve(__dirname, 'src', 'ai');
 const buildScriptPath = path.resolve(__dirname, 'scripts', 'build-game.mjs');
+
+function dirHasNewerFile(dirPath: string, thresholdMs: number): boolean {
+  if (!fs.existsSync(dirPath)) return false;
+  for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+    const full = path.join(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      if (dirHasNewerFile(full, thresholdMs)) return true;
+    } else if (entry.isFile() && fs.statSync(full).mtimeMs > thresholdMs) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function isBundleStale(): boolean {
   if (!fs.existsSync(htmlPath)) return true;
@@ -20,13 +34,8 @@ function isBundleStale(): boolean {
   if (fs.existsSync(buildScriptPath) && fs.statSync(buildScriptPath).mtimeMs > bundleMtime) {
     return true;
   }
-  for (const entry of fs.readdirSync(gameDir)) {
-    const full = path.join(gameDir, entry);
-    const stat = fs.statSync(full);
-    if (stat.isFile() && stat.mtimeMs > bundleMtime) {
-      return true;
-    }
-  }
+  if (dirHasNewerFile(gameDir, bundleMtime)) return true;
+  if (dirHasNewerFile(aiSrcDir, bundleMtime)) return true;
   return false;
 }
 

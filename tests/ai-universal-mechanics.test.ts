@@ -390,7 +390,7 @@ test('Fix 5: Opponent boost/lethal modeling, Match-Phase weights, Life-state pri
     gamesPlayed: number;
   }>(`(() => {
     // 1. Opponent active Continuous Boost surges Turn-2 Strike threat in planApplyOppTurn
-    const e1 = new Engine('ryu', 'ken');
+    const e1 = new Engine('ryu', 'ken', { seed: 12345 });
     const p1 = e1.P('p1'), p2 = e1.P('p2');
     const allR1 = [...p1.hand, ...p1.deck];
     p1.hand = [
@@ -399,19 +399,17 @@ test('Fix 5: Opponent boost/lethal modeling, Match-Phase weights, Life-state pri
       allR1.find(c => c.key === 'sweep'),
     ];
     p1.deck = allR1.filter(c => !p1.hand.includes(c));
+    const allR2 = [...p2.hand, ...p2.deck];
+    const kBoostCard = allR2.find(c => c.key === 'shoryuken_ken');
+    const remR2 = allR2.filter(c => c !== kBoostCard);
+    p2.deck = remR2.slice();
     p2.hand = p2.deck.splice(0, 5);
     p1.pos = 3; p2.pos = 4; // dist 1
     const ctxNoBoost = buildPlanContext({ mePublicFull: p1, oppPublic: publicInfoOf(p2), myBoostMods: boostModsFromKeys([]), rng: () => 0.5 });
     const root1 = planRootState(p1, publicInfoOf(p2), boostModsFromKeys([]));
     const afterNoBoost = planApplyOppTurn(root1, ctxNoBoost);
 
-    const kBoostCard = p2.deck.find(c => c.key === 'shoryuken_ken' || c.key === 'hadoken_ken')
-      || p2.deck.find(c => c.boost && c.boost.continuous && c.boost.statMods && (c.boost.statMods.pow || 0) >= 2)
-      || p2.deck.find(c => c.boost && c.boost.continuous);
-    if (kBoostCard) {
-      p2.deck = p2.deck.filter(c => c !== kBoostCard);
-      p2.boostsInPlay.push({ card: kBoostCard });
-    }
+    p2.boostsInPlay = [{ card: kBoostCard }];
     const ctxWithBoost = buildPlanContext({ mePublicFull: p1, oppPublic: publicInfoOf(p2), myBoostMods: boostModsFromKeys([]), rng: () => 0.5 });
     const afterWithBoost = planApplyOppTurn(root1, ctxWithBoost);
     const oppBoostIncreasesExpectedDamage = afterWithBoost.st.myLife < afterNoBoost.st.myLife - 0.3;
@@ -432,7 +430,7 @@ test('Fix 5: Opponent boost/lethal modeling, Match-Phase weights, Life-state pri
     const endgamePrioritizesSetupOverSlowGauge = openGaugeDelta > endGaugeDelta + 0.3;
 
     // 4. buildOpponentAnswerSet tilts priors when opponent is desperate vs ahead
-    const e2 = new Engine('ryu', 'ken');
+    const e2 = new Engine('ryu', 'ken', { seed: 54321 });
     const a2 = e2.P('p1'), b2 = e2.P('p2');
     e2.draw(a2, 5); e2.draw(b2, 5);
     b2.life = 6;
@@ -456,101 +454,16 @@ test('Fix 5: Opponent boost/lethal modeling, Match-Phase weights, Life-state pri
     ];
     let gamesPlayed = 0;
     let headlessGamesClean = true;
-    for (const [c1, c2] of matchups) {
-      const eng = new Engine(c1, c2);
-      eng.draw(eng.P('p1'), 5);
-      eng.draw(eng.P('p2'), 6);
-      // Run upgraded context-aware opening Mulligan for both fighters
-      const m1 = chooseMulliganSetAside(eng.P('p1').hand, Math.random, 0, c1, c2);
-      const m2 = chooseMulliganSetAside(eng.P('p2').hand, Math.random, 0, c2, c1);
-      eng.performMulligan(eng.P('p1'), m1);
-      eng.performMulligan(eng.P('p2'), m2);
-
-      for (let turn = 0; turn < 85 && !eng.gameOver && !eng.winner; turn++) {
-        const pid = eng.active;
-        const oid = pid === 'p1' ? 'p2' : 'p1';
-        const p = eng.P(pid);
-        const o = eng.P(oid);
-        const oppPub = publicInfoOf(o);
-        const mb = eng.activeBoostMods(p);
-        const act = chooseAction({ me: p, mePublicFull: p, oppPublic: oppPub, canExceed: eng.canExceed(p), rng: Math.random, randomness: 0, myBoostMods: mb, turnNumber: eng.turn });
-        if (!act || !act.type) { headlessGamesClean = false; break; }
-        eng.startRound();
-        if (act.type === 'changecards') {
-          const uids = (Array.isArray(act.uids) && act.uids.length && act.uids.every(u => eng.findCardInHandOrGauge(p, u)))
-            ? act.uids
-            : chooseChangeCardsUids(p, act.n || 1, eng.range(p, o), mb, oppPub);
-          eng.performChangeCards(p, uids);
-          eng.endOfTurnDraw(p);
-        } else if (act.type === 'prepare') {
-          eng.draw(p, 1);
-          eng.endOfTurnDraw(p);
-        } else if (act.type === 'reshuffle') {
-          eng.manualReshuffle(p);
-          eng.endOfTurnDraw(p);
-        } else if (act.type === 'exceed' && eng.canExceed(p)) {
-          eng.doExceed(p);
-          eng.endOfTurnDraw(p);
-        } else if (act.type === 'move') {
-          const d = eng.range(p, o);
-          let dir, steps, force;
-          if (Number.isInteger(act.targetSpace) && act.targetSpace !== p.pos && act.targetSpace !== o.pos) {
-            const toward = (p.pos < o.pos && act.targetSpace > p.pos) || (p.pos > o.pos && act.targetSpace < p.pos);
-            dir = toward ? 'advance' : 'retreat';
-            const crossed = (p.pos < o.pos && act.targetSpace > o.pos) || (p.pos > o.pos && act.targetSpace < o.pos);
-            steps = Math.abs(act.targetSpace - p.pos) - (crossed ? 1 : 0);
-            force = dir === 'advance' ? eng.simulateAdvance(p.pos, o.pos, steps).force : steps;
-          } else {
-            dir = d > act.target ? 'advance' : 'retreat';
-            steps = Math.min(eng.maxUsefulSpaces(p, o, dir), Math.abs(d - act.target));
-            force = dir === 'advance' ? eng.simulateAdvance(p.pos, o.pos, steps).force : steps;
-          }
-          const uids = steps > 0 ? pickForceCardsMRV(p, force, null, { dist: d, afterEndTurnDraw: true }) : null;
-          if (uids && steps > 0) {
-            eng.payForceFromHandOrGauge(p, uids, 'move');
-            if (dir === 'advance') eng.advanceSelfPaid(p, o, steps);
-            else eng.retreatSelfPaid(p, o, steps);
-          }
-          eng.endOfTurnDraw(p);
-        } else {
-          const attPick = chooseStrikeSelection({
-            hand: p.hand, myPos: p.pos, oppPublic: oppPub, iAmInitiator: true,
-            rng: Math.random, samples: 20, buildExCardFn: (a, b) => eng.buildExCard(a, b),
-            myBoostMods: mb, myGaugeCount: p.gauge.length, myExceeded: p.exceeded,
-            myCharacterKey: p.characterKey, myEddiePos: p.eddiePos, meFull: p,
-          });
-          const defPick = chooseStrikeSelection({
-            hand: o.hand, myPos: o.pos, oppPublic: publicInfoOf(p), iAmInitiator: false,
-            rng: Math.random, samples: 20, buildExCardFn: (a, b) => eng.buildExCard(a, b),
-            myBoostMods: eng.activeBoostMods(o), myGaugeCount: o.gauge.length, myExceeded: o.exceeded,
-            myCharacterKey: o.characterKey, myEddiePos: o.eddiePos, meFull: o,
-          });
-          const aSel = eng.resolveStrikeCardSelection(p, (attPick && attPick.selection) || { type: 'wildswing' }) ||
-                       eng.resolveStrikeCardSelection(p, { type: 'wildswing' });
-          const dSel = eng.resolveStrikeCardSelection(o, (defPick && defPick.selection) || { type: 'wildswing' }) ||
-                       eng.resolveStrikeCardSelection(o, { type: 'wildswing' });
-          if (!aSel || !dSel) break;
-          const gen = eng.resolveStrikeSteps({ initiator: pid, attackerSel: aSel, defenderSel: dSel });
-          let step = gen.next();
-          while (!step.done) {
-            const req = step.value;
-            const reqOppId = req.playerId === 'p1' ? 'p2' : 'p1';
-            const ans = resolveAIStrikeRequest(req, Math.random, 0, {
-              player: eng.P(req.playerId),
-              hand: eng.P(req.playerId).hand,
-              myPos: eng.P(req.playerId).pos,
-              oppPos: eng.P(reqOppId).pos,
-              oppPublic: publicInfoOf(eng.P(reqOppId)),
-              dist: eng.range(p, o),
-            });
-            step = gen.next(ans);
-          }
-        }
-        if (p.life <= 0 || o.life <= 0) break;
-        if (!eng.winner && !eng.gameOver) {
-          eng.active = oid;
-          eng.turn = (eng.turn || 1) + 1;
-        }
+    for (let i = 0; i < matchups.length; i++) {
+      const [c1, c2] = matchups[i];
+      const match = Engine.runHeadlessMatch(c1, c2, {
+        seed: 700 + i,
+        maxTurns: 90,
+        difficulty: 'champion',
+      });
+      if (!match || !['ko', 'deckout', 'turn_cap'].includes(match.reason) || match.illegalFallbacks > 0) {
+        headlessGamesClean = false;
+        break;
       }
       gamesPlayed++;
     }

@@ -1,0 +1,760 @@
+#!/usr/bin/env node
+/**
+ * scripts/benchmark-ai.mjs
+ *
+ * Canonical Strength Benchmark & Promotion Gate Harness for Exceed Fighting System AI.
+ * Governed by docs/modern-planner-js-ts-implementation-plan.md (§2.4 & §5.4) and ADR-0014.
+ *
+ * Modes:
+ *   --mode=classic   : Frozen Classic JS self-play baseline (Phase 0)
+ *   --mode=promotion : Modern Planner Champion vs Frozen Classic JS Champion across
+ *                      both seats on 8 archetype pairs + 10 Quadrant I/III fighters
+ *   --mode=ladder    : Modern Planner Champion vs Warrior and Warrior vs Student Elo check
+ */
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { compileModernAiBundle } from './build-game.mjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDir = path.resolve(__dirname, '..');
+const gameDir = path.join(rootDir, 'game');
+
+const CORE_MODULES = ['events.js', 'cards.js', 'engine.js', 'preview.js', 'native-ai.js', 'ai.js'];
+
+function createSandbox(includeModernBundle = false) {
+  const sb = {
+    console,
+    Math,
+    Date,
+    Set,
+    Map,
+    Array,
+    Object,
+    Number,
+    String,
+    Boolean,
+    RegExp,
+    JSON,
+    Error,
+    TypeError,
+    RangeError,
+    Promise,
+    parseInt,
+    parseFloat,
+    isNaN,
+    isFinite,
+    performance,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+  };
+  sb.globalThis = sb;
+  const ctx = vm.createContext(sb);
+  for (const mod of CORE_MODULES) {
+    const fullPath = path.join(gameDir, mod);
+    const code = fs.readFileSync(fullPath, 'utf8');
+    vm.runInContext(code, ctx, { filename: mod });
+  }
+  vm.runInContext(
+    'globalThis.CHARACTERS = CHARACTERS; globalThis.NORMALS = NORMALS; if (typeof GG_NORMALS !== "undefined") globalThis.GG_NORMALS = GG_NORMALS; globalThis.Engine = Engine;',
+    ctx,
+  );
+  if (includeModernBundle) {
+    const modernBundle = typeof includeModernBundle === 'string' ? includeModernBundle : compileModernAiBundle();
+    vm.runInContext(modernBundle, ctx, { filename: 'compiled-modern-ai-bundle.js' });
+  }
+  return ctx;
+}
+
+const ARCHETYPE_PAIRS = [
+  ['ryu', 'ken'],
+  ['guile', 'potemkin'],
+  ['sol', 'ky'],
+  ['ragna', 'may'],
+  ['chunli', 'zangief'],
+  ['faust', 'akuma'],
+  ['jin', 'dan'],
+  ['hakumen', 'goldlewis'],
+];
+
+const QUADRANT_1_3_FIGHTERS = new Set([
+  'anji', 'sol', 'noel', 'baiken', 'chipp', 'jacko', 'cviper', 'millia', 'vega', 'zato1',
+]);
+
+const QUADRANT_PAIRS = [
+  ['anji', 'ryu'],
+  ['sol', 'ken'],
+  ['noel', 'ragna'],
+  ['baiken', 'ky'],
+  ['chipp', 'potemkin'],
+  ['jacko', 'may'],
+  ['cviper', 'guile'],
+  ['millia', 'chunli'],
+  ['vega', 'zangief'],
+  ['zato1', 'sol'],
+];
+
+function wilsonInterval(k, n, z = 1.95996) {
+  if (n === 0) return [0, 0];
+  const p = k / n;
+  const denom = 1 + (z * z) / n;
+  const center = (p + (z * z) / (2 * n)) / denom;
+  const margin = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom;
+  return [Math.max(0, center - margin), Math.min(1, center + margin)];
+}
+
+function percentile(arr, p) {
+  if (!arr.length) return 0;
+  const sorted = arr.slice().sort((a, b) => a - b);
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[idx];
+}
+
+export function runBenchmark(opts = {}) {
+  const ctx = createSandbox(false);
+  const runsPerMatchup = opts.runs || 1;
+  const baseSeed = opts.seed || 10000;
+  const maxTurns = opts.maxTurns || 90;
+  const difficulty = opts.difficulty || 'champion';
+
+  const scheduled = [];
+  const addPair = (c1, c2, isQuad) => {
+    scheduled.push({ p1: c1, p2: c2, isQuad });
+    scheduled.push({ p1: c2, p2: c1, isQuad });
+  };
+
+  for (const [a, b] of ARCHETYPE_PAIRS) {
+    addPair(a, b, QUADRANT_1_3_FIGHTERS.has(a) || QUADRANT_1_3_FIGHTERS.has(b));
+  }
+  for (const [a, b] of QUADRANT_PAIRS) {
+    addPair(a, b, true);
+  }
+
+  const results = [];
+  let seedCounter = baseSeed;
+
+  for (let r = 0; r < runsPerMatchup; r++) {
+    for (const match of scheduled) {
+      seedCounter++;
+      const res = vm.runInContext(
+        `Engine.runHeadlessMatch("${match.p1}", "${match.p2}", { seed: ${seedCounter}, maxTurns: ${maxTurns}, difficulty: "${difficulty}" })`,
+        ctx,
+      );
+      results.push({
+        p1: match.p1,
+        p2: match.p2,
+        isQuad: match.isQuad,
+        winner: res.winner,
+        reason: res.reason,
+        turns: res.turns,
+        rounds: res.rounds,
+        p1Life: res.p1Life,
+        p2Life: res.p2Life,
+        illegalFallbacks: res.illegalFallbacks || 0,
+      });
+    }
+  }
+
+  const total = results.length;
+  const p1Wins = results.filter((r) => r.winner === 'p1').length;
+  const p2Wins = results.filter((r) => r.winner === 'p2').length;
+  const draws = results.filter((r) => !r.winner || r.winner === 'draw').length;
+  const selfMills = results.filter((r) => r.reason === 'deckout').length;
+  const illegalTotal = results.reduce((acc, r) => acc + r.illegalFallbacks, 0);
+  const turnsArr = results.map((r) => r.turns);
+  const meanTurns = turnsArr.reduce((a, b) => a + b, 0) / (total || 1);
+  const p95Turns = percentile(turnsArr, 95);
+  const quadResults = results.filter((r) => r.isQuad);
+  const quadTotal = quadResults.length;
+  const quadP1Wins = quadResults.filter((r) => r.winner === 'p1').length;
+  const [ciLow, ciHigh] = wilsonInterval(p1Wins, total);
+
+  return {
+    totalGames: total,
+    p1Wins,
+    p2Wins,
+    draws,
+    seat1WinRate: total ? p1Wins / total : 0,
+    wilsonCi95: [ciLow, ciHigh],
+    quadrant1And3WinRate: quadTotal ? quadP1Wins / quadTotal : 0,
+    quadrantTotalGames: quadTotal,
+    selfMillRate: total ? selfMills / total : 0,
+    meanTurns: Number(meanTurns.toFixed(1)),
+    p95Turns,
+    illegalFallbacks: illegalTotal,
+    results,
+  };
+}
+
+/**
+ * Promotion Gate Benchmark (ADR-0001 / ADR-0014 / Milestone 3 §5.4):
+ * Runs Modern Planner Champion vs Frozen Classic JS Champion in both seats.
+ */
+export function runPromotionGateBenchmark(opts = {}) {
+  const ctx = createSandbox(true);
+  const baseSeed = opts.seed || 20000;
+  const maxTurns = opts.maxTurns || 80;
+  const rollouts = opts.rollouts || 64;
+  const rootStrikeSamples = opts.rootStrikeSamples || 24;
+  const rootStrikeIterations = opts.rootStrikeIterations || 80;
+  const pairs = opts.quick
+    ? [...ARCHETYPE_PAIRS.slice(0, 4), ...QUADRANT_PAIRS]
+    : [...ARCHETYPE_PAIRS, ...QUADRANT_PAIRS];
+
+  const results = [];
+  let seedCounter = baseSeed;
+  const globals = {
+    CHARACTERS: ctx.CHARACTERS,
+    NORMALS: ctx.NORMALS,
+    GG_NORMALS: ctx.GG_NORMALS,
+    Engine: ctx.Engine,
+  };
+
+  for (const [fA, fB] of pairs) {
+    // Match 1: Modern as P1 (fA) vs Classic as P2 (fB)
+    // Match 2: Classic as P1 (fB) vs Modern as P2 (fA)
+    const seats = [
+      { p1: fA, p2: fB, modernSeat: 'p1', modernFighter: fA },
+      { p1: fB, p2: fA, modernSeat: 'p2', modernFighter: fA },
+    ];
+    for (const s of seats) {
+      seedCounter++;
+      const modernPolicy = ctx.ExceedModernAI.createModernAiPolicy('champion', globals, {
+        seed: seedCounter * 31,
+        rollouts,
+        rootStrikeSamples,
+        rootStrikeIterations,
+      });
+      const res = ctx.Engine.runHeadlessMatch(s.p1, s.p2, {
+        seed: seedCounter,
+        maxTurns,
+        difficulty: 'champion',
+        p1Policy: s.modernSeat === 'p1' ? modernPolicy : undefined,
+        p2Policy: s.modernSeat === 'p2' ? modernPolicy : undefined,
+      });
+      const modernWon = res.winner === s.modernSeat;
+      const classicWon = res.winner && res.winner !== s.modernSeat && res.winner !== 'draw';
+      results.push({
+        p1: s.p1,
+        p2: s.p2,
+        modernSeat: s.modernSeat,
+        modernFighter: s.modernFighter,
+        isQuadFighter: QUADRANT_1_3_FIGHTERS.has(s.modernFighter),
+        winner: res.winner,
+        modernWon,
+        classicWon: !!classicWon,
+        reason: res.reason,
+        turns: res.turns,
+        illegalFallbacks: res.illegalFallbacks || 0,
+      });
+    }
+  }
+
+  const total = results.length;
+  const modernWins = results.filter((r) => r.modernWon).length;
+  const classicWins = results.filter((r) => r.classicWon).length;
+  const draws = total - modernWins - classicWins;
+  const illegalFallbacks = results.reduce((a, r) => a + r.illegalFallbacks, 0);
+  const [ciLow, ciHigh] = wilsonInterval(modernWins, total);
+
+  const quadGames = results.filter((r) => r.isQuadFighter);
+  const quadModernWins = quadGames.filter((r) => r.modernWon).length;
+  const perQuadFighter = {};
+  for (const f of QUADRANT_1_3_FIGHTERS) {
+    const fg = results.filter((r) => r.modernFighter === f);
+    if (fg.length > 0) {
+      const w = fg.filter((r) => r.modernWon).length;
+      perQuadFighter[f] = { wins: w, total: fg.length, wr: w / fg.length };
+    }
+  }
+  const zeroPercentQuadFighters = Object.entries(perQuadFighter)
+    .filter(([, s]) => s.wins === 0)
+    .map(([f]) => f);
+
+  const overallWr = total ? modernWins / total : 0;
+  const quadWr = quadGames.length ? quadModernWins / quadGames.length : 0;
+  const gatePassed =
+    illegalFallbacks === 0 &&
+    overallWr >= 0.55 &&
+    ciLow > 0.5 &&
+    quadWr >= 0.55 &&
+    zeroPercentQuadFighters.length === 0;
+
+  return {
+    totalGames: total,
+    modernWins,
+    classicWins,
+    draws,
+    overallWinRate: overallWr,
+    wilsonCi95: [ciLow, ciHigh],
+    quadrantWinRate: quadWr,
+    quadrantTotalGames: quadGames.length,
+    perQuadFighter,
+    zeroPercentQuadFighters,
+    illegalFallbacks,
+    gatePassed,
+    results,
+  };
+}
+
+/**
+ * Difficulty Ladder Monotonicity Check: Champion > Warrior > Student.
+ */
+export function runLadderBenchmark(opts = {}) {
+  const ctx = createSandbox(true);
+  const baseSeed = opts.seed || 30000;
+  const maxTurns = opts.maxTurns || 75;
+  const matchups = opts.pairs || [
+    ['ryu', 'ken'],
+    ['sol', 'ky'],
+    ['ragna', 'may'],
+    ['guile', 'potemkin'],
+  ];
+  const globals = {
+    CHARACTERS: ctx.CHARACTERS,
+    NORMALS: ctx.NORMALS,
+    GG_NORMALS: ctx.GG_NORMALS,
+    Engine: ctx.Engine,
+  };
+
+  const runTierDuel = (strongTier, weakTier, seedOffset) => {
+    let strongWins = 0;
+    let total = 0;
+    let illegal = 0;
+    let seed = baseSeed + seedOffset;
+    for (const [fA, fB] of matchups) {
+      for (const strongSeat of ['p1', 'p2']) {
+        seed++;
+        const strongPol = ctx.ExceedModernAI.createModernAiPolicy(strongTier, globals, {
+          seed: seed * 17,
+          rollouts: strongTier === 'champion' ? 60 : strongTier === 'warrior' ? 24 : 10,
+          rootStrikeSamples: strongTier === 'champion' ? 28 : strongTier === 'warrior' ? 16 : 8,
+        });
+        const weakPol = ctx.ExceedModernAI.createModernAiPolicy(weakTier, globals, {
+          seed: seed * 29,
+          rollouts: weakTier === 'champion' ? 60 : weakTier === 'warrior' ? 24 : 10,
+          rootStrikeSamples: weakTier === 'champion' ? 28 : weakTier === 'warrior' ? 16 : 8,
+        });
+        const res = ctx.Engine.runHeadlessMatch(fA, fB, {
+          seed,
+          maxTurns,
+          p1Policy: strongSeat === 'p1' ? strongPol : weakPol,
+          p2Policy: strongSeat === 'p2' ? strongPol : weakPol,
+        });
+        total++;
+        illegal += res.illegalFallbacks || 0;
+        if (res.winner === strongSeat) strongWins++;
+      }
+    }
+    return { strongTier, weakTier, strongWins, total, winRate: total ? strongWins / total : 0, illegal };
+  };
+
+  const champVsWarrior = runTierDuel('champion', 'warrior', 0);
+  const warriorVsStudent = runTierDuel('warrior', 'student', 1000);
+  const champVsStudent = runTierDuel('champion', 'student', 2000);
+
+  return {
+    champVsWarrior,
+    warriorVsStudent,
+    champVsStudent,
+    monotonic:
+      champVsWarrior.winRate >= 0.5 &&
+      warriorVsStudent.winRate >= 0.5 &&
+      champVsStudent.winRate > 0.5,
+  };
+}
+
+/**
+ * Milestone 4 Strength Benchmark:
+ * Head-to-head match between Calibrated (Phi_post + V_leaf) Modern Planner
+ * and Analytic Bootstrap (Phi_0 + H_neutral) Modern Planner across all 41 fighters in both seats.
+ */
+export function runCalibratedVsBaselineBenchmark(opts = {}) {
+  const ctx = createSandbox(true);
+  const baseSeed = opts.seed || 40000;
+  const maxTurns = opts.maxTurns || 75;
+  const rollouts = opts.rollouts || 48;
+  const rootStrikeSamples = opts.rootStrikeSamples || 24;
+  const rootStrikeIterations = opts.rootStrikeIterations || 64;
+  const tier = opts.tier || 'champion';
+  const globals = {
+    CHARACTERS: ctx.CHARACTERS,
+    NORMALS: ctx.NORMALS,
+    GG_NORMALS: ctx.GG_NORMALS,
+    Engine: ctx.Engine,
+  };
+
+  const fighters = Object.keys(ctx.CHARACTERS).sort();
+  const limit = opts.pairsLimit || fighters.length;
+  const results = [];
+  let seedCounter = baseSeed;
+
+  for (let i = 0; i < limit; i++) {
+    const fA = fighters[i];
+    const fB = fighters[(i + 7) % fighters.length];
+    const seats = [
+      { p1: fA, p2: fB, calSeat: 'p1', calFighter: fA },
+      { p1: fB, p2: fA, calSeat: 'p2', calFighter: fA },
+    ];
+    for (const s of seats) {
+      seedCounter++;
+      const calPol = ctx.ExceedModernAI.createModernAiPolicy(tier, globals, {
+        seed: seedCounter * 31,
+        rollouts,
+        rootStrikeSamples,
+        rootStrikeIterations,
+        useAnalyticBaseline: false,
+      });
+      const basePol = ctx.ExceedModernAI.createModernAiPolicy(tier, globals, {
+        seed: seedCounter * 31,
+        rollouts,
+        rootStrikeSamples,
+        rootStrikeIterations,
+        useAnalyticBaseline: true,
+      });
+      const res = ctx.Engine.runHeadlessMatch(s.p1, s.p2, {
+        seed: seedCounter,
+        maxTurns,
+        p1Policy: s.calSeat === 'p1' ? calPol : basePol,
+        p2Policy: s.calSeat === 'p2' ? calPol : basePol,
+      });
+      const calWon = res.winner === s.calSeat;
+      const baseWon = !!res.winner && res.winner !== s.calSeat && res.winner !== 'draw';
+      results.push({
+        p1: s.p1,
+        p2: s.p2,
+        calSeat: s.calSeat,
+        calFighter: s.calFighter,
+        winner: res.winner,
+        calWon,
+        baseWon,
+        turns: res.turns,
+        illegalFallbacks: res.illegalFallbacks || 0,
+      });
+    }
+  }
+
+  const total = results.length;
+  const calWins = results.filter((r) => r.calWon).length;
+  const baseWins = results.filter((r) => r.baseWon).length;
+  const draws = total - calWins - baseWins;
+  const decisive = calWins + baseWins;
+  const illegalFallbacks = results.reduce((a, r) => a + r.illegalFallbacks, 0);
+  const [ciLow, ciHigh] = wilsonInterval(calWins, total);
+
+  return {
+    totalGames: total,
+    fightersTested: limit,
+    calWins,
+    baseWins,
+    draws,
+    winRate: total ? calWins / total : 0,
+    decisiveWinRate: decisive ? calWins / decisive : 0.5,
+    wilsonCi95: [ciLow, ciHigh],
+    illegalFallbacks,
+    results,
+  };
+}
+
+function runWorkerMatchTasks(data) {
+  const ctx = createSandbox(data.modernBundle);
+  const globals = {
+    CHARACTERS: ctx.CHARACTERS,
+    NORMALS: ctx.NORMALS,
+    GG_NORMALS: ctx.GG_NORMALS,
+    Engine: ctx.Engine,
+  };
+  const out = [];
+  for (const t of data.tasks) {
+    if (data.kind === 'calibrated') {
+      const calPol = ctx.ExceedModernAI.createModernAiPolicy(t.tier, globals, {
+        seed: t.seed * 31,
+        rollouts: t.rollouts,
+        rootStrikeSamples: t.rootStrikeSamples,
+        rootStrikeIterations: t.rootStrikeIterations,
+        useAnalyticBaseline: false,
+      });
+      const basePol = ctx.ExceedModernAI.createModernAiPolicy(t.tier, globals, {
+        seed: t.seed * 31,
+        rollouts: t.rollouts,
+        rootStrikeSamples: t.rootStrikeSamples,
+        rootStrikeIterations: t.rootStrikeIterations,
+        useAnalyticBaseline: true,
+      });
+      const res = ctx.Engine.runHeadlessMatch(t.p1, t.p2, {
+        seed: t.seed,
+        maxTurns: t.maxTurns,
+        p1Policy: t.calSeat === 'p1' ? calPol : basePol,
+        p2Policy: t.calSeat === 'p2' ? calPol : basePol,
+      });
+      const calWon = res.winner === t.calSeat;
+      const baseWon = !!res.winner && res.winner !== t.calSeat && res.winner !== 'draw';
+      out.push({
+        p1: t.p1,
+        p2: t.p2,
+        calSeat: t.calSeat,
+        calFighter: t.calFighter,
+        winner: res.winner,
+        calWon,
+        baseWon,
+        turns: res.turns,
+        illegalFallbacks: res.illegalFallbacks || 0,
+      });
+    } else if (data.kind === 'promotion') {
+      const modernPolicy = ctx.ExceedModernAI.createModernAiPolicy('champion', globals, {
+        seed: t.seed * 31,
+        rollouts: t.rollouts,
+        rootStrikeSamples: t.rootStrikeSamples,
+        rootStrikeIterations: t.rootStrikeIterations,
+      });
+      const res = ctx.Engine.runHeadlessMatch(t.p1, t.p2, {
+        seed: t.seed,
+        maxTurns: t.maxTurns,
+        difficulty: 'champion',
+        p1Policy: t.modernSeat === 'p1' ? modernPolicy : undefined,
+        p2Policy: t.modernSeat === 'p2' ? modernPolicy : undefined,
+      });
+      const modernWon = res.winner === t.modernSeat;
+      const classicWon = !!res.winner && res.winner !== t.modernSeat && res.winner !== 'draw';
+      out.push({
+        p1: t.p1,
+        p2: t.p2,
+        modernSeat: t.modernSeat,
+        modernFighter: t.modernFighter,
+        isQuadFighter: QUADRANT_1_3_FIGHTERS.has(t.modernFighter),
+        winner: res.winner,
+        modernWon,
+        classicWon,
+        reason: res.reason,
+        turns: res.turns,
+        illegalFallbacks: res.illegalFallbacks || 0,
+      });
+    }
+  }
+  return out;
+}
+
+if (!isMainThread && workerData && workerData.__benchmarkWorker) {
+  const out = runWorkerMatchTasks(workerData);
+  parentPort.postMessage(out);
+}
+
+async function dispatchParallelTasks(kind, tasks, workersCount) {
+  const workers = Math.max(1, Math.min(workersCount || os.cpus().length || 4, tasks.length));
+  const modernBundle = compileModernAiBundle();
+  if (workers === 1) {
+    return runWorkerMatchTasks({ kind, tasks, modernBundle });
+  }
+  const buckets = Array.from({ length: workers }, () => []);
+  for (let i = 0; i < tasks.length; i++) buckets[i % workers].push(tasks[i]);
+  const promises = buckets.map(
+    (bucket) =>
+      new Promise((resolve, reject) => {
+        const w = new Worker(__filename, {
+          workerData: { __benchmarkWorker: true, kind, tasks: bucket, modernBundle },
+        });
+        w.on('message', resolve);
+        w.on('error', reject);
+        w.on('exit', (code) => {
+          if (code !== 0) reject(new Error(`Benchmark worker exited with code ${code}`));
+        });
+      }),
+  );
+  const parts = await Promise.all(promises);
+  return parts.flat();
+}
+
+export async function runCalibratedVsBaselineParallel(opts = {}) {
+  const ctx = createSandbox(false);
+  const fighters = Object.keys(ctx.CHARACTERS).sort();
+  const limit = opts.pairsLimit || fighters.length;
+  const baseSeed = opts.seed || 40000;
+  const maxTurns = opts.maxTurns || 75;
+  const rollouts = opts.rollouts || 32;
+  const rootStrikeSamples = opts.rootStrikeSamples || 24;
+  const rootStrikeIterations = opts.rootStrikeIterations || 64;
+  const tier = opts.tier || 'champion';
+  const runs = opts.runs || 1;
+  const tasks = [];
+  let seedCounter = baseSeed;
+
+  for (let r = 0; r < runs; r++) {
+    for (let i = 0; i < limit; i++) {
+      const fA = fighters[i];
+      const fB = fighters[(i + 7 + r * 3) % fighters.length];
+      for (const s of [
+        { p1: fA, p2: fB, calSeat: 'p1', calFighter: fA },
+        { p1: fB, p2: fA, calSeat: 'p2', calFighter: fA },
+      ]) {
+        seedCounter++;
+        tasks.push({ ...s, seed: seedCounter, maxTurns, rollouts, rootStrikeSamples, rootStrikeIterations, tier });
+      }
+    }
+  }
+
+  const results = await dispatchParallelTasks('calibrated', tasks, opts.workers);
+  const total = results.length;
+  const calWins = results.filter((r) => r.calWon).length;
+  const baseWins = results.filter((r) => r.baseWon).length;
+  const draws = total - calWins - baseWins;
+  const decisive = calWins + baseWins;
+  const illegalFallbacks = results.reduce((a, r) => a + r.illegalFallbacks, 0);
+  const [ciLow, ciHigh] = wilsonInterval(calWins, total);
+
+  return {
+    totalGames: total,
+    fightersTested: limit,
+    calWins,
+    baseWins,
+    draws,
+    winRate: total ? calWins / total : 0,
+    decisiveWinRate: decisive ? calWins / decisive : 0.5,
+    wilsonCi95: [ciLow, ciHigh],
+    illegalFallbacks,
+    results,
+  };
+}
+
+export async function runPromotionGateParallel(opts = {}) {
+  const baseSeed = opts.seed || 20000;
+  const maxTurns = opts.maxTurns || 80;
+  const rollouts = opts.rollouts || 64;
+  const rootStrikeSamples = opts.rootStrikeSamples || 24;
+  const rootStrikeIterations = opts.rootStrikeIterations || 80;
+  const runs = opts.runs || 1;
+  const pairs = opts.quick
+    ? [...ARCHETYPE_PAIRS.slice(0, 4), ...QUADRANT_PAIRS]
+    : [...ARCHETYPE_PAIRS, ...QUADRANT_PAIRS];
+
+  const tasks = [];
+  let seedCounter = baseSeed;
+  for (let r = 0; r < runs; r++) {
+    for (const [fA, fB] of pairs) {
+      for (const s of [
+        { p1: fA, p2: fB, modernSeat: 'p1', modernFighter: fA },
+        { p1: fB, p2: fA, modernSeat: 'p2', modernFighter: fA },
+      ]) {
+        seedCounter++;
+        tasks.push({ ...s, seed: seedCounter, maxTurns, rollouts, rootStrikeSamples, rootStrikeIterations });
+      }
+    }
+  }
+
+  const results = await dispatchParallelTasks('promotion', tasks, opts.workers);
+  const total = results.length;
+  const modernWins = results.filter((r) => r.modernWon).length;
+  const classicWins = results.filter((r) => r.classicWon).length;
+  const draws = total - modernWins - classicWins;
+  const illegalFallbacks = results.reduce((a, r) => a + r.illegalFallbacks, 0);
+  const [ciLow, ciHigh] = wilsonInterval(modernWins, total);
+
+  const quadGames = results.filter((r) => r.isQuadFighter);
+  const quadModernWins = quadGames.filter((r) => r.modernWon).length;
+  const perQuadFighter = {};
+  for (const f of QUADRANT_1_3_FIGHTERS) {
+    const fg = results.filter((r) => r.modernFighter === f);
+    if (fg.length > 0) {
+      const w = fg.filter((r) => r.modernWon).length;
+      perQuadFighter[f] = { wins: w, total: fg.length, wr: w / fg.length };
+    }
+  }
+  const zeroPercentQuadFighters = Object.entries(perQuadFighter)
+    .filter(([, s]) => s.wins === 0)
+    .map(([f]) => f);
+
+  const overallWr = total ? modernWins / total : 0;
+  const quadWr = quadGames.length ? quadModernWins / quadGames.length : 0;
+  const gatePassed =
+    illegalFallbacks === 0 &&
+    overallWr >= 0.55 &&
+    ciLow > 0.5 &&
+    quadWr >= 0.55 &&
+    zeroPercentQuadFighters.length === 0;
+
+  return {
+    totalGames: total,
+    modernWins,
+    classicWins,
+    draws,
+    overallWinRate: overallWr,
+    wilsonCi95: [ciLow, ciHigh],
+    quadrantWinRate: quadWr,
+    quadrantTotalGames: quadGames.length,
+    perQuadFighter,
+    zeroPercentQuadFighters,
+    illegalFallbacks,
+    gatePassed,
+    results,
+  };
+}
+
+// CLI Execution
+if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename)) {
+  const modeArg = process.argv.find((a) => a.startsWith('--mode='));
+  const mode = modeArg ? modeArg.split('=')[1] : 'classic';
+  const isQuick = process.argv.includes('--quick');
+  const rolloutsArg = process.argv.find((a) => a.startsWith('--rollouts='));
+  const rollouts = rolloutsArg ? parseInt(rolloutsArg.split('=')[1], 10) : (isQuick ? 48 : 80);
+  const workersArg = process.argv.find((a) => a.startsWith('--workers='));
+  const workers = workersArg ? parseInt(workersArg.split('=')[1], 10) : os.cpus().length;
+  const runsArg = process.argv.find((a) => a.startsWith('--runs='));
+  const runs = runsArg ? parseInt(runsArg.split('=')[1], 10) : 1;
+
+  const t0 = Date.now();
+  if (mode === 'calibrated') {
+    const limitArg = process.argv.find((a) => a.startsWith('--limit='));
+    const pairsLimit = limitArg ? parseInt(limitArg.split('=')[1], 10) : undefined;
+    console.log(
+      `[benchmark-ai] Running Calibrated (Phi_post + V_leaf) vs Analytic (Phi_0 + H_neutral) across 41 fighters (rollouts=${rollouts}, runs=${runs}, workers=${workers})...`,
+    );
+    const rep = await runCalibratedVsBaselineParallel({ rollouts, pairsLimit, runs, workers });
+    const dt = ((Date.now() - t0) / 1000).toFixed(2);
+    console.log(`[benchmark-ai] Completed ${rep.totalGames} games (${rep.fightersTested} fighters, both seats) in ${dt}s.`);
+    console.log(`- Calibrated vs Analytic: ${rep.calWins}W - ${rep.baseWins}L - ${rep.draws}D (${(rep.winRate * 100).toFixed(1)}% overall, ${(rep.decisiveWinRate * 100).toFixed(1)}% decisive)`);
+    console.log(`- 95% Wilson CI: [${(rep.wilsonCi95[0] * 100).toFixed(1)}%, ${(rep.wilsonCi95[1] * 100).toFixed(1)}%]`);
+    console.log(`- Illegal Fallbacks: ${rep.illegalFallbacks}`);
+  } else if (mode === 'promotion') {
+    console.log(
+      `[benchmark-ai] Running Promotion Gate (Modern Champion vs Frozen Classic Champion, rollouts=${rollouts}, runs=${runs}, quick=${isQuick}, workers=${workers})...`,
+    );
+    const rep = await runPromotionGateParallel({ quick: isQuick, rollouts, runs, workers });
+    const dt = ((Date.now() - t0) / 1000).toFixed(2);
+    console.log(`[benchmark-ai] Completed ${rep.totalGames} games in ${dt}s.`);
+    console.log(`- Overall Modern WR: ${rep.modernWins}/${rep.totalGames} (${(rep.overallWinRate * 100).toFixed(1)}%), 95% Wilson CI [${(rep.wilsonCi95[0] * 100).toFixed(1)}%, ${(rep.wilsonCi95[1] * 100).toFixed(1)}%]`);
+    console.log(`- Quadrant I/III WR: ${(rep.quadrantWinRate * 100).toFixed(1)}% (${rep.quadrantTotalGames} games), 0%-WR fighters: ${rep.zeroPercentQuadFighters.length ? rep.zeroPercentQuadFighters.join(', ') : 'none'}`);
+    console.log(
+      `- Quadrant Breakdown: ${Object.entries(rep.perQuadFighter)
+        .map(([f, s]) => `${f}:${s.wins}/${s.total}`)
+        .join(', ')}`,
+    );
+    console.log(`- Illegal Fallbacks: ${rep.illegalFallbacks}`);
+    console.log(`- Promotion Gate Passed: ${rep.gatePassed ? 'YES' : 'NO'}`);
+  } else if (mode === 'ladder') {
+    console.log(`[benchmark-ai] Running Modern Difficulty Ladder (Champion > Warrior > Student)...`);
+    const rep = runLadderBenchmark();
+    const dt = ((Date.now() - t0) / 1000).toFixed(2);
+    const totalIllegal = rep.champVsWarrior.illegal + rep.warriorVsStudent.illegal + rep.champVsStudent.illegal;
+    console.log(`[benchmark-ai] Completed ladder in ${dt}s.`);
+    console.log(`- Champion vs Warrior: ${rep.champVsWarrior.strongWins}/${rep.champVsWarrior.total} (${(rep.champVsWarrior.winRate * 100).toFixed(1)}%)`);
+    console.log(`- Warrior vs Student:  ${rep.warriorVsStudent.strongWins}/${rep.warriorVsStudent.total} (${(rep.warriorVsStudent.winRate * 100).toFixed(1)}%)`);
+    console.log(`- Champion vs Student: ${rep.champVsStudent.strongWins}/${rep.champVsStudent.total} (${(rep.champVsStudent.winRate * 100).toFixed(1)}%)`);
+    console.log(`- Illegal Fallbacks: ${totalIllegal}`);
+    console.log(`- Strict Monotonicity: ${rep.monotonic ? 'YES' : 'NO'}`);
+  } else {
+    console.log(`[benchmark-ai] Starting headless Classic baseline (${runs} run(s) per seat/matchup)...`);
+    const report = runBenchmark({ runs });
+    const dt = ((Date.now() - t0) / 1000).toFixed(2);
+    console.log(`[benchmark-ai] Completed ${report.totalGames} games in ${dt}s.`);
+    console.log(`- Seat Balance: P1 ${report.p1Wins}W (${(report.seat1WinRate * 100).toFixed(1)}%), P2 ${report.p2Wins}W, Draws ${report.draws}`);
+    console.log(`- 95% Wilson CI: [${(report.wilsonCi95[0] * 100).toFixed(1)}%, ${(report.wilsonCi95[1] * 100).toFixed(1)}%]`);
+    console.log(`- Quadrant I/III Matchups: ${report.quadrantTotalGames} games, ${(report.quadrant1And3WinRate * 100).toFixed(1)}% P1 WR`);
+    console.log(`- Game Length: Mean ${report.meanTurns} turns, P95 ${report.p95Turns} turns`);
+    console.log(`- Self-Mill Rate: ${(report.selfMillRate * 100).toFixed(1)}%`);
+    console.log(`- Illegal Fallbacks: ${report.illegalFallbacks}`);
+  }
+}

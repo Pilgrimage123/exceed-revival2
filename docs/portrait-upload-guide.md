@@ -6,7 +6,7 @@ This document is an **operational playbook for the AI** when processing **Source
 
 ## 1. Canonical Storage & Portrait Manifest
 
-- **Immutable Source Art:** `assets/portraits/raw/<key>.<ext>` (all 41 fighters; runtime standees and UI art remain in `public/assets/aistudio/`).
+- **Immutable Source Art:** `assets/portraits/raw/<key>.<ext>` (all 43 fighters; runtime standees and UI art remain in `public/assets/aistudio/`).
 - **Portrait Manifest:** `assets/portraits/manifest.json` (single source of truth for `sourcePath`, `status`, `locked`, `backdrop` controls, `fullCrop`/`crop` boxes, and SHA-256 `fullHash`/`headshotHash`).
 - **Status lifecycle:**
   - `unaudited`: Not yet visually verified against **Source Art** (`locked: false`).
@@ -17,11 +17,11 @@ This document is an **operational playbook for the AI** when processing **Source
 
 ## 2. Pending Source Replacements
 
-All **41 / 41** live fighters are now **100% unified at `1:1` square `black-matte`** (`status: "approved"`, `locked: true`), pass automated QA with **`0` blocking errors** (`40 / 41` `QA [PASS]` with `0` warnings; only `platinum` carries a minor non-blocking `WARN:edge-clip-left` `3.1%`), and have their `4:5` `FIGHTER_HEADSHOTS` `crop` boxes calibrated to **Zangief's close-up face scale** (`2026-12-07`). Original `2:3` `white-matte` Cammy is permanently preserved as the Universal Reference at `assets/portraits/reference/cammy_original.png` and Column 1 of `PortraitTester` (`game/portrait-tester.js`). No fighter is flagged `needs-source`.
+All **43 / 43** live fighters (including Street Fighter expansions **`blanka`** and **`dhalsim`**) are now **100% unified at `1:1` square `black-matte`** (`status: "approved"`, `locked: true`), pass automated QA with **`0` blocking errors**, and have their `4:5` `FIGHTER_HEADSHOTS` `crop` boxes calibrated to **Zangief's close-up face scale**. Original `2:3` `white-matte` Cammy is permanently preserved as the Universal Reference at `assets/portraits/reference/cammy_original.png` and Column 1 of `PortraitTester` (`game/portrait-tester.js`). No fighter is flagged `needs-source`.
 
 | Key | Fighter | Issue Summary | Target Replacement |
 | :--- | :--- | :--- | :--- |
-| _(none — 41 / 41 locked)_ | — | — | — |
+| _(none — 43 / 43 locked)_ | — | — | — |
 
 ---
 
@@ -91,7 +91,7 @@ All **41 / 41** live fighters are now **100% unified at `1:1` square `black-matt
    ```
    - `--apply` **hard-fails** if `results.json` contains any `locked: true` fighter (unless `--unlock <keys>` is passed) **OR** if any affected fighter has blocking `qa.errors` from `analyzePortraitQuality()` (unless `--allow-qa-errors` is explicitly passed for an audited legacy asset).
    - `--lock <key>` records SHA-256 `fullHash`/`headshotHash` (and `popout.baseHash`/`popout.overhangHash` when `popout.enabled` is true) and sets `status: "approved"`, `locked: true`.
-6. **Run a full 41-fighter audit against any git ref:**
+6. **Run a full 43-fighter audit against any git ref:**
    ```bash
    node scripts/import-portraits.mjs --audit --out ../.scratch/portrait-audit --compare-ref adc29ad~1
    ```
@@ -100,7 +100,7 @@ All **41 / 41** live fighters are now **100% unified at `1:1` square `black-matt
 
 ## 5. Opt-In Fighter Preview Out-of-Bounds Pop-Outs (`FIGHTER_POPOUTS`)
 
-`1:1` square fighters with outstretched arms, weapons, energy, or headgear use the **Two-Layer Sandwich Stack** in the **Fighter Preview dossier modal** (`.fp-modal.has-popout` / `.fp-portrait-stage.has-popout`) without altering Character Select cards, HUD avatars, or board tokens. All **`41 / 41`** roster fighters are now enabled, live `2×`-zoom verified, and SHA-256 hash-locked (with **`ryu`** as the visual benchmark). See **[`docs/portrait-popout-guide.md`](./portrait-popout-guide.md)** for the full Ryu benchmark coordinate math, **5 Anti-Square Composition Rules**, CSS `drop-shadow` interior-seam rule, verified recipes, and maintenance SOP for future redraws.
+`1:1` square fighters with outstretched arms, weapons, energy, or headgear use the **Two-Layer Sandwich Stack** in the **Fighter Preview dossier modal** (`.fp-modal.has-popout` / `.fp-portrait-stage.has-popout`) without altering Character Select cards, HUD avatars, or board tokens. All **`43 / 43`** roster fighters are now enabled, live `2×`-zoom verified, and SHA-256 hash-locked (with **`ryu`** as the visual benchmark). See **[`docs/portrait-popout-guide.md`](./portrait-popout-guide.md)** for the full Ryu benchmark coordinate math, **5 Anti-Square Composition Rules**, CSS `drop-shadow` interior-seam rule, verified recipes, and maintenance SOP for future redraws.
 
 - **Manifest recipe (`assets/portraits/manifest.json` -> `fighters.<key>.popout`):**
   ```json
