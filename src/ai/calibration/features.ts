@@ -62,6 +62,7 @@ export function scoreContinuousBoostCard(card: Layer2CardInstance, dist?: number
     }
   }
   if (typeof b.onHit === 'function') v += 0.35;
+  if (typeof b.onEndOfStrike === 'function') v += dist !== undefined ? (dist <= 2 ? 0.85 : 0.25) : 0.55;
   if (b.toGaugeIfHitThisStrike || b.expireToGaugeAtStartOfNextTurn) v += 0.25;
   return v;
 }
@@ -280,6 +281,9 @@ export function getBoostEffectSummary(card: Layer2CardInstance | null | undefine
   }
 
   let draw = (Number(b.draw) || 0) + (Number(b.nowDraw) || 0);
+  if (b.choice && b.choice.kind === 'deck_arrange') {
+    draw += Number(b.choice.pickToHand) || 0;
+  }
   let advance = (Number(b.nowAdvance) || 0) + (Number(b.advance) || 0) + (Number(b.grantsBeforeAdvance) || 0);
   let close = (Number(b.nowClose) || 0) + (Number(b.close) || 0);
   let retreat = (Number(b.nowRetreat) || 0) + (Number(b.retreat) || 0);

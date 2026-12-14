@@ -99,6 +99,12 @@ const QUADRANT_PAIRS = [
   ['zato1', 'sol'],
 ];
 
+const BALANCE_GAUNTLET = [
+  'ryu', 'ky', 'giovanna', 'ken',
+  'potemkin', 'zangief', 'guile', 'axl',
+  'cammy', 'taokaka', 'faust', 'ramlethal',
+];
+
 function wilsonInterval(k, n, z = 1.95996) {
   if (n === 0) return [0, 0];
   const p = k / n;
@@ -534,9 +540,239 @@ function runWorkerMatchTasks(data) {
         turns: res.turns,
         illegalFallbacks: res.illegalFallbacks || 0,
       });
+    } else if (data.kind === 'balance') {
+      const p1Pol = ctx.ExceedModernAI.createModernAiPolicy('champion', globals, {
+        seed: t.seed * 31 + 1,
+        rollouts: t.rollouts,
+        rootStrikeSamples: t.rootStrikeSamples,
+        rootStrikeIterations: t.rootStrikeIterations,
+      });
+      const p2Pol = ctx.ExceedModernAI.createModernAiPolicy('champion', globals, {
+        seed: t.seed * 31 + 2,
+        rollouts: t.rollouts,
+        rootStrikeSamples: t.rootStrikeSamples,
+        rootStrikeIterations: t.rootStrikeIterations,
+      });
+      const res = ctx.Engine.runHeadlessMatch(t.p1, t.p2, {
+        seed: t.seed,
+        maxTurns: t.maxTurns,
+        difficulty: 'champion',
+        p1Policy: p1Pol,
+        p2Policy: p2Pol,
+      });
+      const telemetry = extractBalanceMatchTelemetry(res, ctx);
+      out.push({
+        p1: t.p1,
+        p2: t.p2,
+        targetFighter: t.targetFighter,
+        targetSeat: t.targetSeat,
+        opponent: t.opponent,
+        isH2H: !!t.isH2H,
+        winner: res.winner,
+        reason: res.reason,
+        turns: res.turns,
+        p1Life: res.p1Life,
+        p2Life: res.p2Life,
+        p1ReshuffleUsed: res.p1ReshuffleUsed,
+        p2ReshuffleUsed: res.p2ReshuffleUsed,
+        illegalFallbacks: res.illegalFallbacks || 0,
+        telemetry,
+      });
     }
   }
   return out;
+}
+
+function emptySeatTelemetry() {
+  return {
+    exceedTurn: null,
+    turnsAtRange1: 0,
+    cards: {},
+    blanka: {
+      surpriseHopUses: 0,
+      surpriseHopCrossUps: 0,
+      passThroughMoveStrikes: 0,
+      lifeLossDealtTotal: 0,
+      lifeLossLightningBeast: 0,
+      lifeLossElectricThunder: 0,
+      lifeLossOvercharge: 0,
+      staticChargeTriggers: 0,
+      rollingCrossUps: 0,
+      rollingWhiffs: 0,
+      groundShaveCrossUps: 0,
+      wildFangForceSpends: [0, 0, 0],
+    },
+    dhalsim: {
+      range1NormalWhiffs: 0,
+      yogaTeleportStrikes: 0,
+      yogaTeleportHits: 0,
+      yogaIllusionBoosts: 0,
+      yogaMeditationUses: 0,
+      yogaMeditationGaugeBonuses: 0,
+      agnisDisciplineUses: 0,
+      freeCriticals: 0,
+      yogaBlastMoveBonuses: 0,
+    },
+  };
+}
+
+function ensureCardStat(cards, key) {
+  if (!cards[key]) {
+    cards[key] = { strike: 0, boost: 0, hit: 0, whiff: 0, critPaid: 0, critFree: 0 };
+  }
+  return cards[key];
+}
+
+function extractBalanceMatchTelemetry(res, ctx) {
+  const e = res.engine;
+  const seats = { p1: emptySeatTelemetry(), p2: emptySeatTelemetry() };
+  if (!e || !Array.isArray(e.events)) return seats;
+
+  const p1Name = e.P('p1').name;
+  const p2Name = e.P('p2').name;
+  const cardByName = new Map();
+  for (const ch of Object.values(ctx.CHARACTERS)) {
+    for (const sp of ch.specials || []) cardByName.set(sp.name, sp);
+  }
+  for (const nm of ctx.NORMALS || []) cardByName.set(nm.name, nm);
+  for (const nm of ctx.GG_NORMALS || []) cardByName.set(nm.name, nm);
+
+  const resolveSeat = (pid, text) =>
+    pid || (text.startsWith(p1Name) ? 'p1' : text.startsWith(p2Name) ? 'p2' : null);
+
+  for (const ev of e.events) {
+    const text = ev.text || '';
+    const pid = ev.playerId === 'p1' || ev.playerId === 'p2' ? ev.playerId : null;
+
+    if (text.includes('EXCEEDS!') || text.includes('Exceeds!')) {
+      const seat = resolveSeat(pid, text);
+      if (seat && seats[seat].exceedTurn === null) seats[seat].exceedTurn = ev.turn || 1;
+    }
+
+    // Parse Round header for [Critical] activations per seat
+    if (text.startsWith('——— Round') && text.includes(' plays ')) {
+      const parts = text.split(', ');
+      for (const part of parts) {
+        const seat = part.includes(`${p1Name} plays `) ? 'p1' : part.includes(`${p2Name} plays `) ? 'p2' : null;
+        if (seat && part.includes('[Critical]')) {
+          const m = part.match(/plays\s+([^([]+)/);
+          const cName = m ? m[1].trim() : '';
+          const cDef = cardByName.get(cName);
+          const key = cDef ? cDef.key : cName;
+          if (key) ensureCardStat(seats[seat].cards, key).critPaid++;
+        }
+      }
+    }
+
+    if (ev.kind === 'strike_activate' && ev.payload) {
+      const p = ev.payload;
+      const attId = p.attackerId;
+      if (attId === 'p1' || attId === 'p2') {
+        const cardDef = cardByName.get(p.cardName);
+        const key = cardDef ? cardDef.key : p.cardName;
+        const cs = ensureCardStat(seats[attId].cards, key);
+        cs.strike++;
+        if (p.inRange) {
+          cs.hit++;
+        } else {
+          cs.whiff++;
+          if (cardDef && cardDef.type === 'normal' && p.rng === 1) {
+            seats[attId].dhalsim.range1NormalWhiffs++;
+          }
+          if (key === 'blanka_rolling_attack') seats[attId].blanka.rollingWhiffs++;
+        }
+        if (key === 'dhalsim_yoga_teleport') {
+          seats[attId].dhalsim.yogaTeleportStrikes++;
+          if (p.inRange) seats[attId].dhalsim.yogaTeleportHits++;
+        }
+      }
+    }
+
+    // Track neutral Boosts, Surprise Hop, Move+Strike, Range-1 turns, Life Loss, Criticals
+    if (ev.kind === 'move' && pid) {
+      if (text.includes('uses Surprise Hop')) {
+        seats[pid].blanka.surpriseHopUses++;
+        if (text.includes('crossed up into a Strike')) {
+          seats[pid].blanka.surpriseHopCrossUps++;
+        }
+      }
+      if (text.includes('Lightning Beast') && text.includes('Strike')) {
+        seats[pid].blanka.passThroughMoveStrikes++;
+      }
+    }
+
+    if (ev.kind === 'hit' && ev.payload && typeof ev.payload.amount === 'number') {
+      // Life loss dealt TO pid -> credit to other seat
+      const targetId = pid;
+      const sourceId = targetId === 'p1' ? 'p2' : targetId === 'p2' ? 'p1' : null;
+      if (sourceId && text.includes('loses') && text.includes('Life')) {
+        const amt = ev.payload.amount;
+        seats[sourceId].blanka.lifeLossDealtTotal += amt;
+        if (text.includes('Lightning Beast')) seats[sourceId].blanka.lifeLossLightningBeast += amt;
+        else if (text.includes('Electric Thunder')) seats[sourceId].blanka.lifeLossElectricThunder += amt;
+        else if (text.includes('Overcharge')) seats[sourceId].blanka.lifeLossOvercharge += amt;
+      }
+    }
+
+    if (text.includes('Static Charge') && pid) {
+      seats[pid].blanka.staticChargeTriggers++;
+    }
+
+    if (ev.kind === 'boost' || text.includes('boosts with')) {
+      const seat = resolveSeat(pid, text);
+      if (seat) {
+        if (text.includes('Yoga Fire')) seats[seat].dhalsim.yogaMeditationUses++;
+        if (text.includes('Yoga Blast')) seats[seat].dhalsim.agnisDisciplineUses++;
+        if (text.includes('Yoga Teleport')) seats[seat].dhalsim.yogaIllusionBoosts++;
+        for (const [name, def] of cardByName.entries()) {
+          if (def.boost && text.includes(name)) {
+            ensureCardStat(seats[seat].cards, def.key).boost++;
+            break;
+          }
+        }
+      }
+    }
+
+    if (text.includes('Yoga Meditation') && text.includes('Gauge') && pid) {
+      seats[pid].dhalsim.yogaMeditationGaugeBonuses++;
+    }
+
+    if (text.includes('FREE Critical') || text.includes('free Critical')) {
+      const seat = resolveSeat(pid, text);
+      if (seat) seats[seat].dhalsim.freeCriticals++;
+    }
+
+    if (text.includes('Yoga Blast') && text.includes('moved') && pid) {
+      seats[pid].dhalsim.yogaBlastMoveBonuses++;
+    }
+
+    if (text.includes('Wild Fang') && text.includes('spends')) {
+      const seat = resolveSeat(pid, text);
+      const m = text.match(/spends\s+(\d+)\s+Force/);
+      if (seat && m) {
+        const f = Math.min(2, Math.max(0, parseInt(m[1], 10)));
+        seats[seat].blanka.wildFangForceSpends[f]++;
+      }
+    }
+
+    if (text.includes('crossed up') || text.includes('moves past')) {
+      const seat = resolveSeat(pid, text);
+      if (seat) {
+        if (text.includes('Rolling Attack')) seats[seat].blanka.rollingCrossUps++;
+        if (text.includes('Ground Shave Rolling')) seats[seat].blanka.groundShaveCrossUps++;
+      }
+    }
+  }
+
+  // Approximate turns at Range 1 from strike_activate rng === 1 or timeline
+  for (const ev of e.events) {
+    if (ev.kind === 'strike_activate' && ev.payload && ev.payload.rng === 1) {
+      const attId = ev.payload.attackerId;
+      if (attId === 'p1' || attId === 'p2') seats[attId].turnsAtRange1++;
+    }
+  }
+
+  return seats;
 }
 
 if (!isMainThread && workerData && workerData.__benchmarkWorker) {
@@ -693,17 +929,174 @@ export async function runPromotionGateParallel(opts = {}) {
   };
 }
 
+export async function runBalanceBenchmarkParallel(opts = {}) {
+  const fighters = opts.fighters && opts.fighters.length ? opts.fighters : ['blanka', 'dhalsim'];
+  const opponents = opts.opponents && opts.opponents.length ? opts.opponents : BALANCE_GAUNTLET;
+  const runs = opts.runs || 5;
+  const baseSeed = opts.seed || 30000;
+  const maxTurns = opts.maxTurns || 100;
+  const rollouts = opts.rollouts || 64;
+  const rootStrikeSamples = opts.rootStrikeSamples || 24;
+  const rootStrikeIterations = opts.rootStrikeIterations || 80;
+
+  const tasks = [];
+  let seedCounter = baseSeed;
+  const scheduledPairs = new Set();
+
+  for (const f of fighters) {
+    for (const opp of opponents) {
+      if (f === opp) continue;
+      for (let r = 0; r < runs; r++) {
+        for (const s of [
+          { p1: f, p2: opp, targetFighter: f, targetSeat: 'p1', opponent: opp, isH2H: false },
+          { p1: opp, p2: f, targetFighter: f, targetSeat: 'p2', opponent: opp, isH2H: false },
+        ]) {
+          seedCounter++;
+          tasks.push({ ...s, seed: seedCounter, maxTurns, rollouts, rootStrikeSamples, rootStrikeIterations });
+        }
+      }
+    }
+  }
+
+  // Direct head-to-head between target fighters (deduplicated)
+  for (let i = 0; i < fighters.length; i++) {
+    for (let j = i + 1; j < fighters.length; j++) {
+      const fA = fighters[i];
+      const fB = fighters[j];
+      const pairKey = [fA, fB].sort().join('|');
+      if (scheduledPairs.has(pairKey)) continue;
+      scheduledPairs.add(pairKey);
+      for (let r = 0; r < runs; r++) {
+        for (const s of [
+          { p1: fA, p2: fB, targetFighter: fA, targetSeat: 'p1', opponent: fB, isH2H: true },
+          { p1: fB, p2: fA, targetFighter: fA, targetSeat: 'p2', opponent: fB, isH2H: true },
+        ]) {
+          seedCounter++;
+          tasks.push({ ...s, seed: seedCounter, maxTurns, rollouts, rootStrikeSamples, rootStrikeIterations });
+        }
+      }
+    }
+  }
+
+  const results = await dispatchParallelTasks('balance', tasks, opts.workers);
+
+  const mergeTelemetry = (dst, src) => {
+    if (!src) return;
+    if (src.exceedTurn !== null) {
+      dst.exceedCount++;
+      dst.exceedTurnSum += src.exceedTurn;
+    }
+    dst.turnsAtRange1 += src.turnsAtRange1 || 0;
+    for (const [k, v] of Object.entries(src.cards || {})) {
+      if (!dst.cards[k]) dst.cards[k] = { strike: 0, boost: 0, hit: 0, whiff: 0, critPaid: 0, critFree: 0 };
+      dst.cards[k].strike += v.strike || 0;
+      dst.cards[k].boost += v.boost || 0;
+      dst.cards[k].hit += v.hit || 0;
+      dst.cards[k].whiff += v.whiff || 0;
+      dst.cards[k].critPaid += v.critPaid || 0;
+      dst.cards[k].critFree += v.critFree || 0;
+    }
+    for (const k of Object.keys(dst.blanka)) {
+      if (k === 'wildFangForceSpends') {
+        for (let idx = 0; idx < 3; idx++) dst.blanka.wildFangForceSpends[idx] += (src.blanka?.wildFangForceSpends?.[idx] || 0);
+      } else {
+        dst.blanka[k] += src.blanka?.[k] || 0;
+      }
+    }
+    for (const k of Object.keys(dst.dhalsim)) {
+      dst.dhalsim[k] += src.dhalsim?.[k] || 0;
+    }
+  };
+
+  const summaries = {};
+  for (const f of fighters) {
+    const fg = results.filter((r) => !r.isH2H && r.targetFighter === f);
+    const total = fg.length;
+    let wins = 0, losses = 0, draws = 0;
+    let p1Games = 0, p1Wins = 0, p2Games = 0, p2Wins = 0;
+    let turnSum = 0, lifeDiffSum = 0, illegalFallbacks = 0;
+    const reasons = { ko: 0, deckout: 0, turn_cap: 0 };
+    const byOpp = {};
+    const aggTel = { ...emptySeatTelemetry(), exceedCount: 0, exceedTurnSum: 0 };
+
+    for (const r of fg) {
+      const seat = r.targetSeat;
+      const oppSeat = seat === 'p1' ? 'p2' : 'p1';
+      const won = r.winner === seat;
+      const lost = r.winner === oppSeat;
+      if (won) wins++;
+      else if (lost) losses++;
+      else draws++;
+
+      if (seat === 'p1') { p1Games++; if (won) p1Wins++; }
+      else { p2Games++; if (won) p2Wins++; }
+
+      turnSum += r.turns || 0;
+      const myLife = seat === 'p1' ? r.p1Life : r.p2Life;
+      const oppLife = seat === 'p1' ? r.p2Life : r.p1Life;
+      lifeDiffSum += (myLife - oppLife);
+      illegalFallbacks += r.illegalFallbacks || 0;
+      reasons[r.reason] = (reasons[r.reason] || 0) + 1;
+
+      if (!byOpp[r.opponent]) byOpp[r.opponent] = { wins: 0, losses: 0, draws: 0, total: 0 };
+      byOpp[r.opponent].total++;
+      if (won) byOpp[r.opponent].wins++;
+      else if (lost) byOpp[r.opponent].losses++;
+      else byOpp[r.opponent].draws++;
+
+      mergeTelemetry(aggTel, r.telemetry?.[seat]);
+    }
+
+    const decisive = wins + losses;
+    const [ciLow, ciHigh] = wilsonInterval(wins, total);
+    summaries[f] = {
+      fighter: f,
+      totalGames: total,
+      wins,
+      losses,
+      draws,
+      winRate: total ? wins / total : 0,
+      decisiveWinRate: decisive ? wins / decisive : 0.5,
+      wilsonCi95: [ciLow, ciHigh],
+      p1WinRate: p1Games ? p1Wins / p1Games : 0,
+      p2WinRate: p2Games ? p2Wins / p2Games : 0,
+      meanTurns: total ? Number((turnSum / total).toFixed(1)) : 0,
+      avgLifeDiff: total ? Number((lifeDiffSum / total).toFixed(2)) : 0,
+      reasons,
+      illegalFallbacks,
+      byOpponent: byOpp,
+      telemetry: aggTel,
+    };
+  }
+
+  const h2hGames = results.filter((r) => r.isH2H);
+  return {
+    totalGames: results.length,
+    fighters,
+    opponents,
+    runsPerSeat: runs,
+    rollouts,
+    summaries,
+    h2hGames,
+    results,
+  };
+}
+
 // CLI Execution
 if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename)) {
   const modeArg = process.argv.find((a) => a.startsWith('--mode='));
   const mode = modeArg ? modeArg.split('=')[1] : 'classic';
   const isQuick = process.argv.includes('--quick');
   const rolloutsArg = process.argv.find((a) => a.startsWith('--rollouts='));
-  const rollouts = rolloutsArg ? parseInt(rolloutsArg.split('=')[1], 10) : (isQuick ? 48 : 80);
+  const rollouts = rolloutsArg ? parseInt(rolloutsArg.split('=')[1], 10) : (mode === 'balance' ? 64 : (isQuick ? 48 : 80));
   const workersArg = process.argv.find((a) => a.startsWith('--workers='));
   const workers = workersArg ? parseInt(workersArg.split('=')[1], 10) : os.cpus().length;
   const runsArg = process.argv.find((a) => a.startsWith('--runs='));
-  const runs = runsArg ? parseInt(runsArg.split('=')[1], 10) : 1;
+  const runs = runsArg ? parseInt(runsArg.split('=')[1], 10) : (mode === 'balance' ? 5 : 1);
+  const fightersArg = process.argv.find((a) => a.startsWith('--fighters='));
+  const fighters = fightersArg ? fightersArg.split('=')[1].split(',').map((s) => s.trim()).filter(Boolean) : ['blanka', 'dhalsim'];
+  const outArg = process.argv.find((a) => a.startsWith('--out='));
+  const outPath = outArg ? outArg.slice('--out='.length) : null;
 
   const t0 = Date.now();
   if (mode === 'calibrated') {
@@ -734,6 +1127,34 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === path.re
     );
     console.log(`- Illegal Fallbacks: ${rep.illegalFallbacks}`);
     console.log(`- Promotion Gate Passed: ${rep.gatePassed ? 'YES' : 'NO'}`);
+  } else if (mode === 'balance') {
+    console.log(
+      `[benchmark-ai] Running Balance & Telemetry Audit (Modern Champion vs Modern Champion, fighters=${fighters.join(',')}, runs=${runs}/seat, rollouts=${rollouts}, workers=${workers})...`,
+    );
+    const rep = await runBalanceBenchmarkParallel({ fighters, runs, rollouts, workers });
+    const dt = ((Date.now() - t0) / 1000).toFixed(2);
+    console.log(`[benchmark-ai] Completed ${rep.totalGames} games in ${dt}s.`);
+    for (const [f, s] of Object.entries(rep.summaries)) {
+      console.log(
+        `\n=== ${f.toUpperCase()} (${s.wins}W-${s.losses}L-${s.draws}D, ${(s.winRate * 100).toFixed(1)}% WR, CI [${(s.wilsonCi95[0] * 100).toFixed(1)}%, ${(s.wilsonCi95[1] * 100).toFixed(1)}%], P1 ${(s.p1WinRate * 100).toFixed(1)}% / P2 ${(s.p2WinRate * 100).toFixed(1)}%, meanTurns=${s.meanTurns}, avgLifeDiff=${s.avgLifeDiff}, illegal=${s.illegalFallbacks}) ===`,
+      );
+      console.log(
+        `  Matchups: ${Object.entries(s.byOpponent)
+          .map(([opp, m]) => `${opp}:${m.wins}-${m.losses}${m.draws ? `-${m.draws}` : ''}`)
+          .join(', ')}`,
+      );
+    }
+    if (rep.h2hGames.length > 0) {
+      const fA = fighters[0];
+      const fAWins = rep.h2hGames.filter((g) => g.winner === g.targetSeat).length;
+      const fBWins = rep.h2hGames.filter((g) => g.winner && g.winner !== g.targetSeat && g.winner !== 'draw').length;
+      console.log(`\n=== HEAD-TO-HEAD (${fA} vs ${fighters[1]}): ${fAWins}-${fBWins}-${rep.h2hGames.length - fAWins - fBWins} ===`);
+    }
+    if (outPath) {
+      fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
+      fs.writeFileSync(path.resolve(outPath), JSON.stringify(rep, null, 2), 'utf8');
+      console.log(`[benchmark-ai] Saved full balance JSON to ${path.resolve(outPath)}`);
+    }
   } else if (mode === 'ladder') {
     console.log(`[benchmark-ai] Running Modern Difficulty Ladder (Champion > Warrior > Student)...`);
     const rep = runLadderBenchmark();

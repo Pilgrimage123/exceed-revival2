@@ -418,10 +418,23 @@ export function scoreNeutralActionQuick(
     const boostSummary = card ? getBoostEffectSummary(card) : null;
     const isContinuous = !!(boostObj && boostObj.continuous);
     const excluded = buildExcludedSet(card ? card.uid : undefined);
-    const postDist = applyBoostDistDelta(dist, card);
+    let postDist = applyBoostDistDelta(dist, card);
+    if (
+      macro.payload.boostChoice &&
+      typeof macro.payload.boostChoice.teleportSpace === 'number'
+    ) {
+      postDist = Math.abs(macro.payload.boostChoice.teleportSpace - opp.pos);
+    }
+    if (boostObj && boostObj.choice && boostObj.choice.kind === 'teleport_space') {
+      const curWithoutSelf = liveReach(dist, excluded);
+      const postReach = liveReach(postDist, excluded);
+      if (curWithoutSelf.count === 0 && postReach.count > 0) {
+        score += 1.15;
+      }
+    }
     const simBoostParam = isContinuous && card ? card : false;
 
-    const mayFollowupStrike = !!(charDef && charDef.mayStrikeAfterContinuousBoost && isContinuous);
+    const mayFollowupStrike = !!((charDef && charDef.mayStrikeAfterContinuousBoost && isContinuous) || (boostObj && boostObj.mayTriggerStrike));
     if (mayFollowupStrike) {
       const postReach = liveReach(postDist, excluded, simBoostParam);
       if (macro.payload.followUpStrike) {
@@ -475,7 +488,7 @@ export function scoreNeutralActionQuick(
     }
 
     const keepsTurnOrStrikes = !!(
-      (boostObj && (boostObj.triggersStrike || boostObj.bonusAction)) ||
+      (boostObj && (boostObj.triggersStrike || boostObj.bonusAction || boostObj.grantsAnotherTurn)) ||
       macro.cancelPlan?.cancel ||
       (mayFollowupStrike && macro.payload.followUpStrike)
     );
@@ -528,13 +541,21 @@ export function scoreNeutralActionQuick(
     if (prefersEdge && !curCorner && nextCorner) score += 1.15; // Vega edge activation!
 
     // Initiative / threat-range discipline: avoid walking into opp optimal band and passing
-    if (nextDist <= oppBand.optimalMax && dist > oppBand.optimalMax) {
-      score -= 1.55;
-    } else if (nextDist > oppBand.optimalMax && dist <= oppBand.optimalMax && curReach.count === 0) {
-      score += 0.75; // Safe spacing reset
+    if (macro.payload.followUpStrike) {
+      if (nextReach.count > 0) {
+        score += 1.25 + Math.min(0.9, nextReach.count * 0.3) + (nextReach.maxPow >= opp.life ? 1.8 : 0);
+      } else {
+        score -= 2.0;
+      }
+    } else {
+      if (nextDist <= oppBand.optimalMax && dist > oppBand.optimalMax) {
+        score -= 1.55;
+      } else if (nextDist > oppBand.optimalMax && dist <= oppBand.optimalMax && curReach.count === 0) {
+        score += 0.75; // Safe spacing reset
+      }
+      if (mustStrikeToKeepExceed) score -= 1.8;
     }
-    if (curReach.maxPow >= opp.life) score -= 1.8;
-    if (mustStrikeToKeepExceed) score -= 1.8;
+    if (curReach.maxPow >= opp.life && !macro.payload.followUpStrike) score -= 1.8;
     return score;
   }
 
@@ -588,7 +609,28 @@ export function scoreNeutralActionQuick(
     let score = 0.7 - macro.forceCost * 0.4;
     if (planning) {
       const excluded = buildExcludedSet();
-      if (planning.closes) {
+      if (planning.crossesUpToStrike) {
+        const steps = macro.payload.steps != null ? macro.payload.steps : (dist === 1 ? 1 : 2);
+        const engAny = engine as Record<string, any>;
+        const endPos =
+          typeof engAny.simulateAdvance === 'function'
+            ? engAny.simulateAdvance(player.pos, opp.pos, steps, player).pos
+            : player.pos;
+        const crossed = (player.pos < opp.pos) !== (endPos < opp.pos);
+        const postDist = Math.abs(endPos - opp.pos);
+        const postReach = liveReach(postDist, excluded);
+        if (crossed) {
+          if (postReach.count === 0) {
+            score -= 1.8;
+          } else {
+            score += 0.75 + Math.min(1.0, postReach.count * 0.35) + (curReach.count === 0 ? 0.65 : 0);
+          }
+        } else {
+          score -= 0.75;
+          if (postDist <= oppBand.optimalMax && dist > oppBand.optimalMax) score -= 1.2;
+          if (curReach.count > 0) score -= 0.5;
+        }
+      } else if (planning.closes) {
         const postDist = Math.max(1, dist - planning.closes);
         const postReach = liveReach(postDist, excluded);
         if (postReach.count === 0) {
