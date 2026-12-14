@@ -6513,6 +6513,551 @@
       ],
       "normalsPool": "standard"
     },
+    "blanka": {
+      "key": "blanka",
+      "name": "Blanka",
+      "exceedCost": 3,
+      "isStreetFighter": true,
+      "innateText": "Innate — Surprise Hop (Action): Spend 1 Force: Advance 1 or 2. If you moved past your opponent, Strike.",
+      "exceedText": "Exceeded — Lightning Beast: Moving past your opponent costs no extra Force, and if you do so during a Move action, you may Strike. Whenever you move past your opponent or they hit you at Range 1, they lose 1 Life.",
+      "blurb": "Cross-up trickster and electrified rushdown. Hops past foes into sudden Strikes, then punishes close-range brawlers with automatic bio-electric Life drain in Lightning Beast mode.",
+      "specials": [
+        {
+          "key": "blanka_rolling_attack",
+          "name": "Rolling Attack",
+          "type": "special",
+          "owner": "blanka",
+          "range": [
+            1,
+            2
+          ],
+          "pow": 4,
+          "spd": 4,
+          "arm": 0,
+          "grd": 0,
+          "text": "Before: Advance up to 3.\nHit: Retreat 2.\nCritical: +2 POW. If you moved past your opponent during this Strike, After: Retreat 2.",
+          "boostText": "[+] Coward Crouch — If the opponent's attack has a Max Range of 3 or greater, +2 ARM and +2 GRD.",
+          "hooks": {
+            "beforeInteractiveMove": {
+              "kind": "advance",
+              "min": 0,
+              "max": 3
+            }
+          },
+          "critical": {
+            "statMods": {
+              "pow": 2
+            }
+          },
+          "boost": {
+            "force": 0,
+            "continuous": true
+          },
+          "beforeMove": {
+            "kind": "advance",
+            "amount": 3,
+            "upTo": true
+          }
+        },
+        {
+          "key": "blanka_electric_thunder",
+          "name": "Electric Thunder",
+          "type": "special",
+          "owner": "blanka",
+          "range": [
+            1,
+            1
+          ],
+          "pow": 4,
+          "spd": 4,
+          "arm": 0,
+          "grd": 5,
+          "text": "Whenever your opponent hits you at Range 1 during this Strike, they lose 2 Life.\nHit: You may Push 1.\nCritical: +1 Max Range and +2 GRD.",
+          "boostText": "[+] Static Charge — +2 POW, +2 GRD. Whenever your opponent hits you at Range 1 during this Strike, gain 1 Gauge and draw 1 card.",
+          "hooks": {
+            "interactiveHit": "grasp_move",
+            "moveMin": 0,
+            "moveMax": 1,
+            "moveForceDirection": "retreat"
+          },
+          "critical": {
+            "statMods": {
+              "grd": 2
+            },
+            "rangeMaxBonus": 1
+          },
+          "boost": {
+            "force": 1,
+            "continuous": true,
+            "statMods": {
+              "pow": 2,
+              "grd": 2
+            }
+          },
+          "beforeMove": null
+        },
+        {
+          "key": "blanka_vertical_roll",
+          "name": "Vertical Roll",
+          "type": "special",
+          "owner": "blanka",
+          "range": [
+            1,
+            2
+          ],
+          "pow": 4,
+          "spd": 4,
+          "arm": 0,
+          "grd": 4,
+          "text": "If the opponent's attack has Speed 5 or greater, +3 GRD.\nAfter: Retreat 1.\nCritical: +2 POW and Ignore Armor.",
+          "boostText": "Backstep Roll — Retreat 1, then Advance up to 3.",
+          "hooks": {},
+          "critical": {
+            "statMods": {
+              "pow": 2
+            },
+            "ignoreArmor": true
+          },
+          "boost": {
+            "force": 0,
+            "continuous": false,
+            "choice": {
+              "kind": "self_advance",
+              "retreatFirst": 1,
+              "min": 0,
+              "max": 3
+            }
+          },
+          "beforeMove": null
+        },
+        {
+          "key": "blanka_wild_fang",
+          "name": "Wild Fang",
+          "type": "special",
+          "owner": "blanka",
+          "range": [
+            1,
+            1
+          ],
+          "pow": 3,
+          "spd": 5,
+          "arm": 0,
+          "grd": 0,
+          "text": "Ignore Guard.\nBefore: You may spend up to 2 Force. This attack gains +2 POW for each Force spent.\nHit: Retreat 2, then Pull 1.\nCritical: +1 SPD. Hit: Gain Advantage.",
+          "boostText": "[+] Overcharge — +1 POW. At the end of the Strike, if your opponent is at Range 1~2, they lose 2 Life.",
+          "hooks": {
+            "ignoreGuard": true,
+            "beforeOptionalForceSpendForPow": {
+              "max": 2,
+              "powPerForce": 2
+            }
+          },
+          "critical": {
+            "statMods": {
+              "spd": 1
+            }
+          },
+          "boost": {
+            "force": 1,
+            "continuous": true,
+            "statMods": {
+              "pow": 1
+            }
+          },
+          "beforeMove": null
+        },
+        {
+          "key": "blanka_amazon_river_run",
+          "name": "Amazon River Run",
+          "type": "special",
+          "owner": "blanka",
+          "range": [
+            1,
+            1
+          ],
+          "pow": 4,
+          "spd": 3,
+          "arm": 0,
+          "grd": 4,
+          "text": "If the opponent's attack has a Min Range of 2 or greater, +2 SPD and +2 GRD.\nBefore: Close 2.\nHit: Gain Advantage.\nCritical: +1 POW. Opponent's attacks with a Min Range of 2 or greater do not hit you.",
+          "boostText": "Jungle Stalker — Advance up to 2, then Strike.",
+          "hooks": {},
+          "critical": {
+            "statMods": {
+              "pow": 1
+            },
+            "immuneToMinRangeAtLeast": 2
+          },
+          "boost": {
+            "force": 1,
+            "continuous": false,
+            "choice": {
+              "kind": "self_advance",
+              "min": 0,
+              "max": 2
+            },
+            "triggersStrike": true
+          },
+          "beforeMove": {
+            "kind": "close",
+            "amount": 2,
+            "upTo": false
+          }
+        },
+        {
+          "key": "blanka_ground_shave_rolling",
+          "name": "Ground Shave Rolling",
+          "type": "ultra",
+          "owner": "blanka",
+          "gaugeCost": 2,
+          "range": [
+            1,
+            2
+          ],
+          "pow": 5,
+          "spd": 4,
+          "arm": 0,
+          "grd": 2,
+          "text": "Before: Advance up to 3.\nIf you moved past your opponent during this Strike, +2 POW and Ignore Guard.\nAfter: Retreat 1.",
+          "boostText": "[+] Primal Roar — +2 POW and +1 SPD.",
+          "hooks": {
+            "beforeInteractiveMove": {
+              "kind": "advance",
+              "min": 0,
+              "max": 3
+            },
+            "bonusIfSideSwapped": {
+              "pow": 2,
+              "ignoreGuard": true
+            }
+          },
+          "boost": {
+            "force": 0,
+            "continuous": true,
+            "statMods": {
+              "pow": 2,
+              "spd": 1
+            }
+          },
+          "beforeMove": {
+            "kind": "advance",
+            "amount": 3,
+            "upTo": true
+          }
+        },
+        {
+          "key": "blanka_shout_of_earth",
+          "name": "Shout of Earth",
+          "type": "ultra",
+          "owner": "blanka",
+          "gaugeCost": 3,
+          "range": [
+            1,
+            3
+          ],
+          "pow": 7,
+          "spd": 3,
+          "arm": 0,
+          "grd": 0,
+          "text": "Stun Immunity and Ignore Armor.\nWhile at Range 1, +2 POW.\nHit: You may Push 2.",
+          "boostText": "[+] Direct Current — +1 POW, Ignore Armor, and Stun Immunity.",
+          "hooks": {
+            "stunImmune": true,
+            "ignoreArmor": true,
+            "liveRangePowBonus": {
+              "range": 1,
+              "pow": 2
+            },
+            "interactiveHit": "grasp_move",
+            "moveMin": 0,
+            "moveMax": 2,
+            "moveForceDirection": "retreat"
+          },
+          "boost": {
+            "force": 1,
+            "continuous": true,
+            "statMods": {
+              "pow": 1
+            },
+            "ignoreArmor": true,
+            "stunImmune": true
+          },
+          "beforeMove": null
+        }
+      ],
+      "action": {
+        "label": "Surprise Hop",
+        "normalOnly": true,
+        "needsDirection": false,
+        "needsAdvanceSteps": [
+          1,
+          2
+        ],
+        "planning": {
+          "base": 0.25,
+          "closes": 2
+        }
+      },
+      "normalsPool": "standard"
+    },
+    "dhalsim": {
+      "key": "dhalsim",
+      "name": "Dhalsim",
+      "exceedCost": 3,
+      "isStreetFighter": true,
+      "innateText": "Innate — Mysteries of Yoga: Your Normal Attacks have +1~1 Range.",
+      "exceedText": "Exceeded — Yoga Enlightenment: Your Normal Attacks have +1~1 Range. When you set an attack while at Range 3 or greater, you may activate its Critical effect without spending Gauge.",
+      "blurb": "Long-range zoner and foresight master. Projects full-speed Normals outward at the cost of a strict Range 1 blindspot, stacking the top of his deck and firing free Criticals at Range 3+.",
+      "specials": [
+        {
+          "key": "dhalsim_yoga_fire",
+          "name": "Yoga Fire",
+          "type": "special",
+          "owner": "dhalsim",
+          "range": [
+            2,
+            5
+          ],
+          "pow": 3,
+          "spd": 4,
+          "arm": 0,
+          "grd": 0,
+          "text": "Hit: Push 1.\nCritical: +2 POW and +0~1 RNG.",
+          "boostText": "Yoga Meditation — Look at the top 3 cards of your deck. Put 1 into your hand and the rest on the top or bottom of your deck in any order. If you are at Range 4 or greater, add the top card of your deck to your Gauge.",
+          "hooks": {},
+          "critical": {
+            "statMods": {
+              "pow": 2
+            },
+            "rangeMaxBonus": 1
+          },
+          "boost": {
+            "force": 0,
+            "continuous": false,
+            "choice": {
+              "kind": "deck_arrange",
+              "count": 3,
+              "pickToHand": 1
+            },
+            "afterArrange": {
+              "gaugeTopIfRangeAtLeast": 4
+            }
+          },
+          "beforeMove": null
+        },
+        {
+          "key": "dhalsim_yoga_flame",
+          "name": "Yoga Flame",
+          "type": "special",
+          "owner": "dhalsim",
+          "range": [
+            1,
+            2
+          ],
+          "pow": 5,
+          "spd": 3,
+          "arm": 0,
+          "grd": 3,
+          "text": "Hit: Push 2.\nCritical: +1 POW and Ignore Guard.",
+          "boostText": "[+] Breath of Agni — +2 POW and Ignore Guard.",
+          "hooks": {},
+          "critical": {
+            "statMods": {
+              "pow": 1
+            },
+            "ignoreGuard": true
+          },
+          "boost": {
+            "force": 1,
+            "continuous": true,
+            "statMods": {
+              "pow": 2
+            },
+            "ignoreGuard": true
+          },
+          "beforeMove": null
+        },
+        {
+          "key": "dhalsim_yoga_blast",
+          "name": "Yoga Blast",
+          "type": "special",
+          "owner": "dhalsim",
+          "range": [
+            1,
+            3
+          ],
+          "pow": 4,
+          "spd": 3,
+          "arm": 0,
+          "grd": 3,
+          "text": "If the opponent moved during this Strike, this attack has +2 POW and +3 GRD.\nHit: Push 2.\nCritical: +1 POW and +2 GRD.",
+          "boostText": "[+] Agni's Discipline — Now: Look at the top 3 cards of your deck and put them back on the top or bottom of your deck in any order.\n+1 SPD. Hit: Push 1.",
+          "hooks": {
+            "powAndGuardBonusIfOppMoved": {
+              "pow": 2,
+              "grd": 3
+            }
+          },
+          "critical": {
+            "statMods": {
+              "pow": 1,
+              "grd": 2
+            }
+          },
+          "boost": {
+            "force": 1,
+            "continuous": true,
+            "statMods": {
+              "spd": 1
+            },
+            "choice": {
+              "kind": "deck_arrange",
+              "count": 3,
+              "pickToHand": 0
+            }
+          },
+          "beforeMove": null
+        },
+        {
+          "key": "dhalsim_yoga_mummy",
+          "name": "Yoga Mummy",
+          "type": "special",
+          "owner": "dhalsim",
+          "range": [
+            1,
+            2
+          ],
+          "pow": 3,
+          "spd": 5,
+          "arm": 0,
+          "grd": 0,
+          "text": "Before: Close 2.\nHit: Push 1.\nCritical: +1 POW. Hit: Gain Advantage.",
+          "boostText": "Yoga Float — Move 1, then you may Strike.",
+          "hooks": {},
+          "critical": {
+            "statMods": {
+              "pow": 1
+            }
+          },
+          "boost": {
+            "force": 1,
+            "continuous": false,
+            "choice": {
+              "kind": "direction",
+              "amount": 1
+            },
+            "mayTriggerStrike": true
+          },
+          "beforeMove": {
+            "kind": "close",
+            "amount": 2,
+            "upTo": false
+          }
+        },
+        {
+          "key": "dhalsim_yoga_teleport",
+          "name": "Yoga Teleport",
+          "type": "special",
+          "owner": "dhalsim",
+          "range": [
+            1,
+            2
+          ],
+          "pow": 2,
+          "spd": 5,
+          "arm": 0,
+          "grd": 0,
+          "text": "Before: Place yourself in any unoccupied space up to 3 spaces away (counting occupied spaces).\nCritical: +2 POW. Hit: Gain Advantage.",
+          "boostText": "Yoga Illusion — Place yourself in any unoccupied space up to 3 spaces away (counting occupied spaces). Take another turn.",
+          "hooks": {
+            "beforeInteractiveMove": {
+              "kind": "teleport",
+              "maxDist": 3
+            }
+          },
+          "critical": {
+            "statMods": {
+              "pow": 2
+            }
+          },
+          "boost": {
+            "force": 2,
+            "continuous": false,
+            "choice": {
+              "kind": "teleport_space",
+              "maxDist": 3
+            }
+          },
+          "beforeMove": null
+        },
+        {
+          "key": "dhalsim_yoga_inferno",
+          "name": "Yoga Inferno",
+          "type": "ultra",
+          "owner": "dhalsim",
+          "gaugeCost": 3,
+          "range": [
+            1,
+            4
+          ],
+          "pow": 7,
+          "spd": 4,
+          "arm": 0,
+          "grd": 3,
+          "text": "While at Range 3 or greater, this attack has +1 SPD.\nIgnore Armor.\nHit: Push 3.",
+          "boostText": "[+] Spirit of Agni — +3 POW and Ignore Armor.",
+          "hooks": {
+            "ignoreArmor": true
+          },
+          "boost": {
+            "force": 0,
+            "continuous": true,
+            "statMods": {
+              "pow": 3
+            },
+            "ignoreArmor": true
+          },
+          "beforeMove": null
+        },
+        {
+          "key": "dhalsim_yoga_catastrophe",
+          "name": "Yoga Catastrophe",
+          "type": "ultra",
+          "owner": "dhalsim",
+          "gaugeCost": 2,
+          "range": [
+            2,
+            6
+          ],
+          "pow": 5,
+          "spd": 2,
+          "arm": 0,
+          "grd": 0,
+          "text": "Stun Immunity.\nHit: Push 2 and gain Advantage.\nAfter: Move up to 2.",
+          "boostText": "[+] Yoga Sunburst — +2 POW, +0~1 RNG, and Stun Immunity.",
+          "hooks": {
+            "stunImmune": true,
+            "afterSelfMove": {
+              "kind": "move",
+              "min": 0,
+              "max": 2
+            }
+          },
+          "boost": {
+            "force": 1,
+            "continuous": true,
+            "statMods": {
+              "pow": 2
+            },
+            "rangeMaxBonus": 1,
+            "stunImmune": true
+          },
+          "beforeMove": null
+        }
+      ],
+      "freeCriticalMinRange": 3,
+      "normalsPool": "standard"
+    },
     "chipp": {
       "key": "chipp",
       "name": "Chipp Zanuff",
@@ -9629,6 +10174,12 @@
       "dslParity": "partial"
     },
     "sagat": {
+      "dslParity": "partial"
+    },
+    "blanka": {
+      "dslParity": "partial"
+    },
+    "dhalsim": {
       "dslParity": "partial"
     },
     "chipp": {

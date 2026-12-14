@@ -119,6 +119,7 @@ export interface StrikeYieldRequest {
     | 'place_eddie'
     | 'may_exceed_choice'
     | 'named_choice_effect'
+    | 'self_move'
     | string;
   readonly playerId: 'p1' | 'p2';
   readonly cardName?: string;
@@ -150,6 +151,13 @@ export interface StrikeYieldRequest {
   readonly anySpace?: boolean;
   readonly selfPos?: number;
   readonly opponentPos?: number;
+  readonly timing?: 'before' | 'after';
+  readonly mode?: 'advance' | 'teleport' | 'move';
+  readonly defaultSpace?: number;
+  readonly cardRange?: readonly [number, number] | null;
+  readonly prefersCrossUp?: boolean;
+  readonly stepBySpace?: Readonly<Record<number, number>>;
+  readonly moveBySpace?: Readonly<Record<number, { readonly dir: string; readonly steps: number }>>;
   readonly options?: readonly { readonly key: string; readonly label?: string }[];
   readonly allowDecline?: boolean;
   readonly promptText?: string;

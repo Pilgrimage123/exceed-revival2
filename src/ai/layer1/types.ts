@@ -52,6 +52,7 @@ export interface ActiveBoostRangeMods {
   readonly grantsNormalsBeforeAdvance?: number;
   readonly grantsBeforeAdvance?: number;
   readonly grantsBeforeRetreat?: number;
+  readonly normalsRangeMinBonus?: number;
   readonly normalsRangeBonus?: number;
   readonly rangeMaxBonus?: number;
 }
@@ -324,7 +325,7 @@ export class CardPool {
       (boostMods?.rangeMaxBonus ?? 0) +
       (card.type === 'normal' ? (boostMods?.normalsRangeBonus ?? 0) : 0);
 
-    const lo = card.range[0];
+    const lo = card.range[0] + (card.type === 'normal' ? (boostMods?.normalsRangeMinBonus ?? 0) : 0);
     const hi = card.range[1] + rangeBonus;
 
     const boostAdvance =

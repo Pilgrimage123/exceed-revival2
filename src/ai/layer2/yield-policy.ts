@@ -526,6 +526,35 @@ export function resolveStrikeYield(
       return bestKey;
     }
 
+    case 'self_move': {
+      const spaces = Array.isArray(req.spaces) ? req.spaces : [];
+      if (spaces.length === 0) return req.defaultSpace != null ? req.defaultSpace : player.pos;
+      const oppPos = req.opponentPos != null ? req.opponentPos : opp.pos;
+      const startPos = req.selfPos != null ? req.selfPos : player.pos;
+      const startSide = startPos < oppPos;
+      const cardRange = req.cardRange;
+
+      let bestSpace = req.defaultSpace != null && spaces.includes(req.defaultSpace) ? req.defaultSpace : spaces[0];
+      let bestScore = -Infinity;
+
+      for (const sp of spaces) {
+        let sc = scoreBoardPosition(sp, oppPos, player, opp, charactersMap);
+        const dist = Math.abs(sp - oppPos);
+        if (req.timing === 'before' && cardRange) {
+          const inBand = dist >= cardRange[0] && dist <= cardRange[1];
+          sc += inBand ? 6.0 : -4.0 - Math.min(Math.abs(dist - cardRange[0]), Math.abs(dist - cardRange[1])) * 0.5;
+          if (req.prefersCrossUp && (sp < oppPos) !== startSide) {
+            sc += 2.25;
+          }
+        }
+        if (sc > bestScore + 1e-9) {
+          bestScore = sc;
+          bestSpace = sp;
+        }
+      }
+      return bestSpace;
+    }
+
     default:
       return false;
   }

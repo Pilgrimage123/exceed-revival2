@@ -3264,6 +3264,116 @@
         "baseHash": "d6d2113f0decdc622d97b8c09cef4e3630515eb437d15e0c79e1eaec543ea105",
         "overhangHash": "7952becb384c4f51254a282a0dc703521ed7e7e35989588c4c9aa739905f4023"
       }
+    },
+    "blanka": {
+      "sourcePath": "assets/portraits/raw/blanka.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [
+          {
+            "x": 0.28,
+            "y": 0.14,
+            "w": 0.44,
+            "h": 0.84
+          }
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0,
+            "w": 1,
+            "h": 0.78,
+            "hue": "cool",
+            "maxOpaque": 130,
+            "power": 1.15
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 280,
+        "y": 190,
+        "w": 416,
+        "h": 520
+      },
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.87,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 10,
+            "topPx": 0
+          }
+        },
+        "baseHash": "14f29d9674f22bd15815a39c0cb24f56db8ba4c0c3630f73a22b78de7d19aa7e",
+        "overhangHash": "c6785e56d67279c3928c72d32319a320f82197d134f6a95c2cb2727d58885b03"
+      },
+      "fullHash": "27c0d565721c5f1f63b3fb6958d5718ed5500cd1605c1582b7039cdb32c7b44c",
+      "headshotHash": "ef3e51deeca7a87e275fadc93cf87a3dc2472ddd3c174d892d31a6655d821e8c",
+      "notes": ""
+    },
+    "dhalsim": {
+      "sourcePath": "assets/portraits/raw/dhalsim.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [
+          {
+            "x": 0.28,
+            "y": 0.06,
+            "w": 0.46,
+            "h": 0.92
+          }
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0.12,
+            "y": 0.08,
+            "w": 0.88,
+            "h": 0.65,
+            "hue": "warm",
+            "maxOpaque": 130,
+            "power": 1.15
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 324,
+        "y": 46,
+        "w": 420,
+        "h": 525
+      },
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.88,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 10,
+            "topPx": 0
+          }
+        },
+        "baseHash": "21742403510fe82c40d0ee394d32c6f5d54c801ae96980c75b33cd97b2b47590",
+        "overhangHash": "089251b1223baa339ba14ec942687765d61f79884d62983d32c9edc3bd051850"
+      },
+      "fullHash": "c414c4f125603f91af7f83f8058462b44cc4248081ad83aa7a82af83bee87c1d",
+      "headshotHash": "64b83438dd0fa59977ef3e3a3c13f04f2c56ce0b52f78f6211ef570a95315bc9",
+      "notes": ""
     }
   }
 }

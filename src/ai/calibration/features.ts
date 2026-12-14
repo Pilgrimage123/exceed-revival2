@@ -90,7 +90,7 @@ export function canCardReachAtDist(
   if (charDef && charDef.specialsRangeFromEddie && player.eddiePos != null && card.type !== 'normal') {
     effDist = Math.abs((player.eddiePos as number) - opponent.pos);
   }
-  const minR = card.range[0];
+  let minR = card.range[0];
   let maxR = card.range[1];
   if (boostRangeMaxBonus !== undefined) {
     maxR += boostRangeMaxBonus;
@@ -99,6 +99,9 @@ export function canCardReachAtDist(
       const bb = player.boostsInPlay[i] && player.boostsInPlay[i].card && player.boostsInPlay[i].card.boost;
       if (bb && bb.rangeMaxBonus) maxR += bb.rangeMaxBonus;
     }
+  }
+  if (card.type === 'normal' && charDef && charDef.normalsRangeMinBonus) {
+    minR += charDef.normalsRangeMinBonus(player) || 0;
   }
   if (card.type === 'normal' && charDef && charDef.normalsRangeBonus) {
     maxR += charDef.normalsRangeBonus(player) || 0;

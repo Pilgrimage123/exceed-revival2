@@ -80,12 +80,12 @@ function toggleCoach(key) {
 }
 
 const INTERACTION_MODES = new Set([
-  'action_force_select', 'action_gauge_select', 'awaiting_action',
-  'block_force_choice', 'boost', 'boost_bonus_force_select',
+  'action_force_select', 'action_gauge_select', 'action_steps_choice', 'awaiting_action',
+  'block_force_choice', 'boost', 'boost_advance_choice', 'boost_bonus_force_select',
   'boost_force_select', 'boost_select', 'boost_target_choice',
   'cancel_choice', 'changecards_select', 'changecards_setup',
   'char_exceed_action_choice', 'char_exceed_strike_choice',
-  'critical_choice', 'decklook_choice', 'defend_select',
+  'critical_choice', 'deck_arrange_choice', 'decklook_choice', 'defend_select',
   'discard_to_seven', 'eddie_space_choice', 'face_up_choice',
   'game_over', 'grasp_choice', 'hadoken_recycle_choice',
   'may_exceed_choice', 'may_strike_choice', 'move_direction_choice',
@@ -94,9 +94,9 @@ const INTERACTION_MODES = new Set([
   'optional_force_spend_pow_choice', 'optional_gauge_spend_choice',
   'optional_retreat_choice', 'overdrive_choice', 'place_eddie_choice',
   'push_pull_choice', 'range_discard_choice', 'retreat_after_boost_choice',
-  'set_time_option_choice', 'set_time_option_force_select', 'special_move1', 'strike',
+  'self_move_choice', 'set_time_option_choice', 'set_time_option_force_select', 'special_move1', 'strike',
   'strike_result', 'strike_select', 'sustain_choice',
-  'sustain_choice_paid',
+  'sustain_choice_paid', 'teleport_space_choice',
 ]);
 
 class GameController {
@@ -1365,9 +1365,21 @@ class GameController {
   actionSpecial() {
     const player = this.human();
     const char = CHARACTERS[player.characterKey];
-    if (!char.action) { this.finishNonStrikeAction(); return; } // no action defined — button shouldn't be reachable, but stay safe
+    if (!char.action || (char.action.normalOnly && player.exceeded)) { this.finishNonStrikeAction(); return; }
     if (char.action.needsDirection) {
       this.mode = 'special_move1';
+      render();
+      return;
+    }
+    if (char.action.needsAdvanceSteps) {
+      const opp = this.ai();
+      const options = char.action.needsAdvanceSteps.map((st) => {
+        const sim = this.engine.simulateAdvance(player.pos, opp.pos, st, player);
+        const crossed = (player.pos < opp.pos && sim.pos > opp.pos) || (player.pos > opp.pos && sim.pos < opp.pos);
+        return { steps: st, endPos: sim.pos, crossed };
+      });
+      this.mode = 'action_steps_choice';
+      this.sel = { options, title: char.action.label || 'Choose Advance distance' };
       render();
       return;
     }
@@ -1457,6 +1469,9 @@ class GameController {
   resolveSpecialMove1(direction) {
     this.runCharacterAction(direction);
   }
+  resolveActionSteps(steps) {
+    this.runCharacterAction(Number(steps));
+  }
 
   // Some character actions (Baiken, I-No, Jack-O) cost Force to activate (see
   // `CHARACTERS[key].actionForceCost`, paid from hand or Gauge same as Boost/Move) —
@@ -1497,11 +1512,12 @@ class GameController {
     if (!roundAlreadyStarted) this.engine.startRound();
     const res = char.action.resolve(this.engine, player, opp, direction) || {};
     const actionLbl = (typeof charActionLabel === 'function' ? charActionLabel(player) : 'Character Action').replace(/\.$/, '').toUpperCase();
-    this.log(`You use ${player.exceeded ? 'Exceeded' : 'Innate'} action: ${charActionLabel(player)}${direction ? ` (${direction})` : ''}`);
+    const dirLabel = typeof direction === 'number' ? `Advance ${direction}` : (direction ? String(direction) : '');
+    this.log(`You use ${player.exceeded ? 'Exceeded' : 'Innate'} action: ${charActionLabel(player)}${dirLabel ? ` (${dirLabel})` : ''}`);
     if (res.mayStrike) {
       this.mode = 'char_exceed_strike_choice';
       render();
-      this.emitActionCallout(player.id, 'special', actionLbl, direction ? direction.toUpperCase() : 'CHARACTER ACTION');
+      this.emitActionCallout(player.id, 'special', actionLbl, dirLabel ? dirLabel.toUpperCase() : 'CHARACTER ACTION');
       return;
     }
     if (res.triggersStrike) {
@@ -1511,7 +1527,7 @@ class GameController {
       return;
     }
     this.finishNonStrikeAction();
-    this.emitActionCallout(player.id, 'special', actionLbl, direction ? direction.toUpperCase() : 'CHARACTER ACTION');
+    this.emitActionCallout(player.id, 'special', actionLbl, dirLabel ? dirLabel.toUpperCase() : 'CHARACTER ACTION');
   }
 
   // ----- Move action -----
@@ -1532,7 +1548,7 @@ class GameController {
     render();
   }
   forceForMove(player, opp, dir, spaces) {
-    if (dir === 'advance') return this.engine.simulateAdvance(player.pos, opp.pos, spaces).force;
+    if (dir === 'advance') return this.engine.simulateAdvance(player.pos, opp.pos, spaces, player).force;
     return spaces;
   }
   // Confirming direction+spaces moves into a force-payment picker (cards can come from
@@ -1567,6 +1583,12 @@ class GameController {
     if (moveDir === 'advance') this.engine.advanceSelfPaid(player, opp, moveSpaces);
     else this.engine.retreatSelfPaid(player, opp, moveSpaces);
     this.log(`You ${moveDir} ${this.engine.spaceWord(moveSpaces)}, spending ${moveForce} Force.`, 'move', this.humanId, { amount: moveSpaces });
+    const char = CHARACTERS[player.characterKey];
+    if (moveDir === 'advance' && player._lastPaidMoveCrossed && !this.engine.gameOver && char && char.mayStrikeOnMovePassThrough && char.mayStrikeOnMovePassThrough(player)) {
+      this.maybeAskMayStrike(false, () => this.finishNonStrikeAction());
+      this.emitActionCallout(player.id, 'move', `ADVANCE ×${moveSpaces}`, 'PASS-THROUGH');
+      return;
+    }
     this.finishNonStrikeAction();
     this.emitActionCallout(player.id, 'move', `${moveDir === 'advance' ? 'ADVANCE' : 'RETREAT'} ×${moveSpaces}`, `${moveForce} FORCE`);
   }
@@ -1795,6 +1817,68 @@ class GameController {
     if (choiceKind === 'deck_look') {
       return this.startDeckLookChoice(card.boost.peekCount || 3);
     }
+    if (choiceKind === 'self_advance') {
+      const opp = this.ai();
+      const minSt = card.boost.choice.min || 0;
+      const maxSt = card.boost.choice.max || 2;
+      const retreatFirst = card.boost.choice.retreatFirst || 0;
+      let basePos = player.pos;
+      if (retreatFirst > 0) {
+        const retDir = player.pos <= opp.pos ? -1 : 1;
+        basePos = Math.max(0, Math.min(BOARD_SIZE - 1, player.pos + retDir * retreatFirst));
+      }
+      const options = [];
+      for (let st = minSt; st <= maxSt; st++) {
+        const endPos = st === 0 ? basePos : this.engine.simulateAdvance(basePos, opp.pos, st, player).pos;
+        const crossed = (basePos < opp.pos && endPos > opp.pos) || (basePos > opp.pos && endPos < opp.pos);
+        options.push({ steps: st, endPos, crossed });
+      }
+      this.mode = 'boost_advance_choice';
+      this.sel = {
+        ...this.sel,
+        options,
+        retreatFirst,
+        promptText: `${card.name} — ${retreatFirst ? `Retreat ${retreatFirst}, then ` : ''}Advance up to ${maxSt}:`,
+      };
+      return render();
+    }
+    if (choiceKind === 'teleport_space') {
+      const opp = this.ai();
+      const maxDist = card.boost.choice.maxDist || 3;
+      const spaces = this.engine.getTeleportSpaces(player, opp, maxDist);
+      this.mode = 'teleport_space_choice';
+      this.sel = {
+        ...this.sel,
+        spaces,
+        promptText: `${card.name} — Teleport up to ${maxDist} spaces:`,
+      };
+      return render();
+    }
+    if (choiceKind === 'deck_arrange') {
+      const count = card.boost.choice.count || 3;
+      const pickToHand = card.boost.choice.pickToHand || 0;
+      const peeked = player.deck.slice(-count).reverse();
+      if (peeked.length === 0) {
+        return this.doBoost(this.sel.cardUid, this.sel.chosen, null);
+      }
+      const handUid = pickToHand > 0 ? peeked[0].uid : null;
+      const placements = {};
+      for (const c of peeked) {
+        if (c.uid !== handUid) placements[c.uid] = 'top';
+      }
+      this.mode = 'deck_arrange_choice';
+      this.sel = {
+        ...this.sel,
+        peeked,
+        pickToHand,
+        handUid,
+        placements,
+        promptText: pickToHand > 0
+          ? `${card.name} — Take 1 to hand, put the rest on Top or Bottom of deck:`
+          : `${card.name} — Put each of the top ${peeked.length} cards on Top or Bottom of deck:`,
+      };
+      return render();
+    }
     this.doBoost(this.sel.cardUid, this.sel.chosen, null);
   }
   pickNamedKey(key) { this.doBoost(this.sel.cardUid, this.sel.chosen, key); }
@@ -1833,11 +1917,45 @@ class GameController {
   }
   confirmBonusForce() { this.doBoost(this.sel.cardUid, this.sel.chosen, null, null, null, null, null, this.sel.bonusChosen); }
   pickEddieSpace(pos) { this.doBoost(this.sel.cardUid, this.sel.chosen, null, null, null, null, null, null, Number(pos)); }
+  pickBoostAdvanceSteps(steps) {
+    this.doBoost(this.sel.cardUid, this.sel.chosen, null, null, null, null, null, null, null, undefined, { advanceSteps: Number(steps) });
+  }
+  pickTeleportSpace(pos) {
+    this.doBoost(this.sel.cardUid, this.sel.chosen, null, null, null, null, null, null, null, undefined, { teleportSpace: Number(pos) });
+  }
+  setDeckArrangeHand(uid) {
+    if (!this.sel || !this.sel.pickToHand) return;
+    const prev = this.sel.handUid;
+    if (prev && prev !== uid && !this.sel.placements[prev]) this.sel.placements[prev] = 'top';
+    this.sel.handUid = uid;
+    delete this.sel.placements[uid];
+    render();
+  }
+  toggleDeckArrangePlacement(uid, where) {
+    if (!this.sel || !this.sel.placements) return;
+    if (this.sel.handUid === uid) return;
+    this.sel.placements[uid] = where === 'bottom' ? 'bottom' : 'top';
+    render();
+  }
+  confirmDeckArrange() {
+    if (!this.sel || !this.sel.peeked) { this.mode = 'awaiting_action'; render(); return; }
+    const handUid = this.sel.pickToHand > 0 ? this.sel.handUid : null;
+    const topUids = [];
+    const bottomUids = [];
+    for (const c of this.sel.peeked) {
+      if (c.uid === handUid) continue;
+      if (this.sel.placements && this.sel.placements[c.uid] === 'bottom') bottomUids.push(c.uid);
+      else topUids.push(c.uid);
+    }
+    this.doBoost(this.sel.cardUid, this.sel.chosen, null, null, null, null, null, null, null, undefined, {
+      deckArrange: { handUid, topUids, bottomUids },
+    });
+  }
 
-  doBoost(uid, forceUids, namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid = undefined) {
+  doBoost(uid, forceUids, namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid = undefined, extraOverrides = null) {
     const player = this.human(), opp = this.ai();
     this.engine.startRound();
-    const extra = { namedCardKey: namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid };
+    const extra = { namedCardKey: namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid, ...(extraOverrides || {}) };
     const res = this.engine.playBoost(player, opp, uid, forceUids, extra);
     if (!res.ok) {
       // nothing actually happened — drop the empty round header we just logged.
@@ -2328,6 +2446,7 @@ class GameController {
           : req.type === 'named_choice_effect' ? 'named_choice_effect'
           : req.type === 'may_exceed_choice' ? 'may_exceed_choice'
           : req.type === 'place_eddie' ? 'place_eddie_choice'
+          : req.type === 'self_move' ? 'self_move_choice'
           : (() => { throw new Error('driveStrikeGen: unhandled yield type ' + req.type); })();
         render();
         return;
@@ -2339,6 +2458,11 @@ class GameController {
       // own hand is its own information; the opponent side is a publicInfoOf snapshot
       // and a sampled plausible hand, never their real cards (ai.js header invariant).
       const aiP = this.ai(), oppP = this.human();
+      if (req.type === 'self_move') {
+        const answer = this.aiChooseSelfMoveSpace(req, aiP, oppP);
+        res = gen.next(answer);
+        continue;
+      }
       const oppPublicForReq = publicInfoOf(oppP);
       const answer = resolveAIStrikeRequest(req, this.rng, this.randomness, {
         hand: aiP.hand,
@@ -2434,6 +2558,35 @@ class GameController {
   // Zato-1's Normals: "After: You may place Eddie ..." — `pos` is a board space, or
   // null to decline (leaving Eddie exactly where he already was, in or out of play).
   resolvePlaceEddie(pos) { this.driveStrikeGen(this.pendingGen, pos == null ? null : Number(pos)); }
+  resolveSelfMoveChoice(pos) { this.driveStrikeGen(this.pendingGen, pos == null ? null : Number(pos)); }
+  aiChooseSelfMoveSpace(req, aiP, oppP) {
+    const spaces = Array.isArray(req.spaces) ? req.spaces : [];
+    if (spaces.length === 0) return req.defaultSpace != null ? req.defaultSpace : aiP.pos;
+    if (typeof ModernAI !== 'undefined' && ModernAI && typeof ModernAI.resolveStrikeYield === 'function') {
+      try {
+        const picked = ModernAI.resolveStrikeYield(this.engine, req, CHARACTERS);
+        if (Number.isInteger(picked) && spaces.includes(picked)) return picked;
+      } catch (_) {}
+    }
+    const startSide = aiP.pos < oppP.pos;
+    const cardRange = req.cardRange;
+    let best = req.defaultSpace != null && spaces.includes(req.defaultSpace) ? req.defaultSpace : spaces[0];
+    let bestScore = -Infinity;
+    for (const sp of spaces) {
+      const dist = Math.abs(sp - oppP.pos);
+      let sc = -Math.abs(sp - 4) * 0.25;
+      if (req.timing === 'before' && cardRange) {
+        sc += (dist >= cardRange[0] && dist <= cardRange[1]) ? 10 : -Math.abs(dist - cardRange[0]);
+        if (req.prefersCrossUp && (sp < oppP.pos) !== startSide) sc += 3;
+      } else {
+        const char = CHARACTERS[aiP.characterKey] || {};
+        const targetDist = (char.normalsRangeMinBonus || char.normalsRangeBonus) ? 3.5 : 1.5;
+        sc -= Math.abs(dist - targetDist);
+      }
+      if (sc > bestScore) { bestScore = sc; best = sp; }
+    }
+    return best;
+  }
 
   continueAfterStrikeResult() {
     if (this.mode !== 'strike_result') return;
@@ -2667,6 +2820,7 @@ class GameController {
     }
     if (action.type === 'action') {
       const char = CHARACTERS[player.characterKey];
+      if (!char.action || (char.action.normalOnly && player.exceeded)) { this.aiFinishNonStrike(); return; }
       if (char.action.needsHandToGaugeChoice) { this.aiRunHandToGaugeAction(player); return; }
       if (char.action.needsDeckLook) {
         this.engine.startRound();
@@ -2691,12 +2845,12 @@ class GameController {
       } else {
         this.engine.startRound();
       }
-      const res = char.action.resolve(this.engine, player, opp, action.direction) || {};
+      const actionParam = action.steps != null ? action.steps : action.direction;
+      const res = char.action.resolve(this.engine, player, opp, actionParam) || {};
       const aiActionLbl = (typeof charActionLabel === 'function' ? charActionLabel(player) : 'CHARACTER ACTION').replace(/\.$/, '').toUpperCase();
+      const paramLbl = typeof actionParam === 'number' ? `ADVANCE ${actionParam}` : (actionParam ? String(actionParam).toUpperCase() : 'CHARACTER ACTION');
       this.log(`CPU uses character action.`);
-      // Mandatory Strike triggered by character actions (Baiken, Faust, Giovanna, I-No, Jack-O):
-      // mirrors human executeCharacterAction so CPU actually executes the Strike and gets
-      // actionStrikePowBonus / actionStrikeHitHook.
+      // Mandatory Strike triggered by character actions (Baiken, Faust, Giovanna, I-No, Jack-O, Blanka cross-up):
       if (res && res.triggersStrike) {
         player.turnState.actionStrikeThisTurn = true;
         this.emitActionCallout(player.id, 'special', aiActionLbl, 'TRIGGERS STRIKE');
@@ -2713,13 +2867,13 @@ class GameController {
           myBoostMods: mods, myExceeded: !!player.exceeded, myCharacterKey: player.characterKey, samples: 12,
         }) : -1;
         if (inRangeCount > 0 && (strikeVal > -0.25 || certainLethal({ mePublicFull: player, oppPublic, dist, myBoostMods: mods, rng: this.rng }))) {
-          this.emitActionCallout(player.id, 'special', aiActionLbl, action.direction ? action.direction.toUpperCase() : 'CHARACTER ACTION');
+          this.emitActionCallout(player.id, 'special', aiActionLbl, paramLbl);
           this.aiInitiateStrike();
           return;
         }
       }
       this.aiFinishNonStrike();
-      this.emitActionCallout(player.id, 'special', aiActionLbl, action.direction ? action.direction.toUpperCase() : 'CHARACTER ACTION');
+      this.emitActionCallout(player.id, 'special', aiActionLbl, paramLbl);
       return;
     }
     if (action.type === 'changecards') {
@@ -2772,6 +2926,7 @@ class GameController {
       return;
     }
     if (action.type === 'move') {
+      const char = CHARACTERS[player.characterKey];
       if (Number.isInteger(action.targetSpace)) {
         const targetSpace = action.targetSpace;
         const movingTowardOpp = (player.pos < opp.pos && targetSpace > player.pos) || (player.pos > opp.pos && targetSpace < player.pos);
@@ -2779,7 +2934,7 @@ class GameController {
         if (dir) {
           const crossed = (player.pos < opp.pos && targetSpace > opp.pos) || (player.pos > opp.pos && targetSpace < opp.pos);
           const steps = Math.abs(targetSpace - player.pos) - (crossed ? 1 : 0);
-          const force = dir === 'advance' ? this.engine.simulateAdvance(player.pos, opp.pos, steps).force : steps;
+          const force = dir === 'advance' ? this.engine.simulateAdvance(player.pos, opp.pos, steps, player).force : steps;
           const uids = this.pickForceUidsForTarget(player, force, null, { afterEndTurnDraw: true });
           if (uids && steps > 0) {
             this.engine.startRound();
@@ -2787,6 +2942,11 @@ class GameController {
             if (dir === 'advance') this.engine.advanceSelfPaid(player, opp, steps);
             else this.engine.retreatSelfPaid(player, opp, steps);
             this.log(`CPU moves (${dir}).`, 'move', this.aiId, { amount: steps });
+            if (dir === 'advance' && player._lastPaidMoveCrossed && !this.engine.gameOver && char && char.mayStrikeOnMovePassThrough && char.mayStrikeOnMovePassThrough(player) && this.aiWantsFollowupStrike(player, opp)) {
+              this.emitActionCallout(player.id, 'move', `ADVANCE ×${steps}`, 'PASS-THROUGH STRIKE');
+              this.aiInitiateStrike();
+              return;
+            }
             this.aiFinishNonStrike();
             this.emitActionCallout(player.id, 'move', `${dir === 'advance' ? 'ADVANCE' : 'RETREAT'} ×${steps}`, `${force} FORCE`);
             return;
@@ -2805,7 +2965,7 @@ class GameController {
         // Try the biggest distance first, backing off until we find one whose Force
         // cost can be paid EXACTLY (Ultras are worth 2, so not every total is reachable).
         for (let d = desired; d > 0; d--) {
-          const force = dir === 'advance' ? this.engine.simulateAdvance(player.pos, opp.pos, d).force : d;
+          const force = dir === 'advance' ? this.engine.simulateAdvance(player.pos, opp.pos, d, player).force : d;
           if (force > payCapacity) continue;
           const uids = this.pickForceUidsForTarget(player, force, null, { afterEndTurnDraw: true });
           if (uids) {
@@ -2819,6 +2979,11 @@ class GameController {
             break;
           }
         }
+      }
+      if (dir === 'advance' && movedSteps > 0 && player._lastPaidMoveCrossed && !this.engine.gameOver && char && char.mayStrikeOnMovePassThrough && char.mayStrikeOnMovePassThrough(player) && this.aiWantsFollowupStrike(player, opp)) {
+        this.emitActionCallout(player.id, 'move', `ADVANCE ×${movedSteps}`, 'PASS-THROUGH STRIKE');
+        this.aiInitiateStrike();
+        return;
       }
       this.aiFinishNonStrike();
       if (movedSteps > 0) {
@@ -2835,7 +3000,7 @@ class GameController {
       const endsTurnWithDraw = !(card.boost && (card.boost.bonusAction || card.boost.triggersStrike)) && !action.cancelPlan;
       const uids = need > 0 ? this.pickForceUidsForTarget(player, need, excludeBoostUids, { afterEndTurnDraw: endsTurnWithDraw }) : [];
       if (uids) {
-        let namedKey = null, namedRange = null, targetBoostUid = null, pushPullDirection = null, moveDirection = null, bonusForceUids = null, eddieSpace = null, handToGaugeUid = undefined;
+        let namedKey = null, namedRange = null, targetBoostUid = null, pushPullDirection = null, moveDirection = null, bonusForceUids = null, eddieSpace = null, handToGaugeUid = undefined, advanceSteps = undefined, teleportSpace = undefined;
         const choiceKind = card.boost.choice && card.boost.choice.kind;
         if (choiceKind === 'card_name') {
           namedKey = chooseNamedCardKey({
@@ -2902,6 +3067,28 @@ class GameController {
             handRanges: player.hand.filter(c => c.range).map(c => ({ min: c.range[0], max: c.range[1] })),
             rng: this.rng, randomness: this.randomness,
           });
+        } else if (choiceKind === 'self_advance') {
+          const minSt = card.boost.choice.min || 0;
+          const maxSt = card.boost.choice.max || 2;
+          const retreatFirst = card.boost.choice.retreatFirst || 0;
+          let basePos = player.pos;
+          if (retreatFirst > 0) {
+            const retDir = player.pos <= opp.pos ? -1 : 1;
+            basePos = Math.max(0, Math.min(BOARD_SIZE - 1, player.pos + retDir * retreatFirst));
+          }
+          let bestSt = maxSt;
+          let bestSc = -Infinity;
+          for (let st = minSt; st <= maxSt; st++) {
+            const endPos = st === 0 ? basePos : this.engine.simulateAdvance(basePos, opp.pos, st, player).pos;
+            const d = Math.abs(endPos - opp.pos);
+            const crossed = (basePos < opp.pos && endPos > opp.pos) || (basePos > opp.pos && endPos < opp.pos);
+            const sc = (d === 1 ? 3 : (d === 2 ? 2 : -Math.abs(d - 1.5))) + (crossed && player.exceeded ? 2.5 : 0);
+            if (sc > bestSc) { bestSc = sc; bestSt = st; }
+          }
+          advanceSteps = bestSt;
+        } else if (choiceKind === 'teleport_space') {
+          const legalSpaces = this.engine.getTeleportSpaces(player, opp, card.boost.choice.maxDist || 3);
+          teleportSpace = this.engine.chooseDefaultTeleportSpace(player, opp, legalSpaces, null);
         } else if (choiceKind === 'deck_look') {
           this.aiHandleDeckLook(card, uids);
           return;
@@ -2915,7 +3102,7 @@ class GameController {
           });
         }
         this.engine.startRound();
-        const extra = { namedCardKey: namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid };
+        const extra = { namedCardKey: namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid, advanceSteps, teleportSpace };
         const res = this.engine.playBoost(player, opp, card.uid, uids, extra);
         if (!res.ok) { this.engine.cancelRound(); this.aiFinishNonStrike(); return; }
         if (namedKey) this.log(`CPU's ${card.name} names ${cardNameForKey(namedKey)}.`);
@@ -3725,7 +3912,7 @@ class GameController {
     if (isAdvance) {
       const crossedOpp = (opp.pos - player.pos) * dirToOpp > 0 && (spaceIdx - opp.pos) * dirToOpp > 0;
       if (crossedOpp) spaces = Math.abs(delta) - 1;
-      const sim = this.engine.simulateAdvance(player.pos, opp.pos, spaces);
+      const sim = this.engine.simulateAdvance(player.pos, opp.pos, spaces, player);
       if (sim.pos !== spaceIdx) return;
     }
     const force = this.forceForMove(player, opp, dir, spaces);

@@ -2432,15 +2432,15 @@ if (args.ingest) {
     if (!maps.photos[k] || !maps.headshots[k]) {
       throw new Error(`Missing portrait data in game/portraits.js for ${k}`);
     }
-    manifest.fighters[k].fullHash = sha256(maps.photos[k]);
-    manifest.fighters[k].headshotHash = sha256(maps.headshots[k]);
+    manifest.fighters[k].fullHash = sha256(resolvePortraitDataUri(maps.photos[k], 'image/jpeg'));
+    manifest.fighters[k].headshotHash = sha256(resolvePortraitDataUri(maps.headshots[k], 'image/jpeg'));
     if (manifest.fighters[k].popout && manifest.fighters[k].popout.enabled) {
       const po = maps.popouts[k];
       if (!po || !po.base || !po.overhang) {
         throw new Error(`Missing FIGHTER_POPOUTS data in game/portraits.js for ${k}`);
       }
-      manifest.fighters[k].popout.baseHash = sha256(po.base);
-      manifest.fighters[k].popout.overhangHash = sha256(po.overhang);
+      manifest.fighters[k].popout.baseHash = sha256(resolvePortraitDataUri(po.base, 'image/webp'));
+      manifest.fighters[k].popout.overhangHash = sha256(resolvePortraitDataUri(po.overhang, 'image/webp'));
     }
     manifest.fighters[k].status = 'approved';
     manifest.fighters[k].locked = true;

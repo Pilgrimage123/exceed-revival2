@@ -1033,7 +1033,7 @@ function actionButtons(g) {
       disabled: !canExceed,
       extraCls: canExceed ? 'exceed-btn-ready' : '',
     },
-    ...(char.action ? (() => {
+    ...(char.action && !(char.action.normalOnly && p.exceeded) ? (() => {
       const actionCost = typeof g.engine.actionForceCostFor === 'function' ? g.engine.actionForceCostFor(p) : 0;
       const availForce = actionCost > 0
         ? g.engine.sumForceValue(p, [...p.hand, ...p.gauge].map(c => c.uid))
@@ -2222,11 +2222,12 @@ function stagePromptBarHTML(g) {
   } else if (g.mode === 'optional_force_spend_pow_choice') {
     const req = g.sel.request;
     const forcePowSpend = Math.min(g._forcePowSpend == null ? 0 : g._forcePowSpend, req.max);
+    const powPer = req.powPerForce || 1;
     content = `<div class="stage-prompt-inline">
-      <span class="stage-prompt-title">${esc(req.cardName)}: spend Force for +POW?</span>
+      <span class="stage-prompt-title">${esc(req.cardName)}: spend Force for +${powPer} POW each?</span>
       <div class="stepper-row">
         <button type="button" onclick="G.setForcePowSpend(${forcePowSpend}-1);">\u2212</button>
-        <span class="stepper-val">${forcePowSpend}F (+${forcePowSpend} POW)</span>
+        <span class="stepper-val">${forcePowSpend}F (+${forcePowSpend * powPer} POW)</span>
         <button type="button" onclick="G.setForcePowSpend(Math.min(${req.max},${forcePowSpend}+1));">+</button>
       </div>
       <button type="button" class="big-btn" onclick="G.resolveOptionalForceSpendPow(${forcePowSpend});">Confirm</button>
@@ -2309,6 +2310,59 @@ function stagePromptBarHTML(g) {
       <div class="btn-row">
         <button type="button" class="big-btn" onclick="G.resolveSpecialMove1('advance')">Advance 1</button>
         <button type="button" class="big-btn" onclick="G.resolveSpecialMove1('retreat')">Retreat 1</button>
+        <button type="button" class="cancel-btn" onclick="G.setMode('awaiting_action', {}); render();">Cancel</button>
+      </div>
+    </div>`;
+  } else if (g.mode === 'action_steps_choice') {
+    const opts = (g.sel && g.sel.options) || [];
+    content = `<div class="stage-prompt-inline">
+      <span class="stage-prompt-title">${esc((g.sel && g.sel.title) || 'Choose Advance distance')}</span>
+      <div class="btn-row">
+        ${opts.map(o => `<button type="button" class="big-btn" onclick="G.resolveActionSteps(${o.steps})">Advance ${o.steps} (Sp ${o.endPos + 1}${o.crossed ? ' · Cross-Up → Strike!' : ''})</button>`).join('')}
+        <button type="button" class="cancel-btn" onclick="G.setMode('awaiting_action', {}); render();">Cancel</button>
+      </div>
+    </div>`;
+  } else if (g.mode === 'boost_advance_choice') {
+    const opts = (g.sel && g.sel.options) || [];
+    content = `<div class="stage-prompt-inline">
+      <span class="stage-prompt-title">${esc((g.sel && g.sel.promptText) || 'Choose Advance distance')}</span>
+      <div class="btn-row">
+        ${opts.map(o => `<button type="button" class="big-btn" onclick="G.pickBoostAdvanceSteps(${o.steps})">${o.steps === 0 ? 'Stay' : `Advance ${o.steps}`} (Sp ${o.endPos + 1}${o.crossed ? ' ⇄' : ''})</button>`).join('')}
+        <button type="button" class="cancel-btn" onclick="G.setMode('awaiting_action', {}); render();">Cancel</button>
+      </div>
+    </div>`;
+  } else if (g.mode === 'teleport_space_choice') {
+    const p = g.human(), o = g.ai();
+    const spaces = (g.sel && g.sel.spaces) || [];
+    content = `<div class="stage-prompt-inline">
+      <span class="stage-prompt-title">${esc((g.sel && g.sel.promptText) || 'Choose Teleport destination')}</span>
+      <div class="btn-row">
+        ${spaces.map(s => `<button type="button" class="big-btn" onclick="G.pickTeleportSpace(${s})">Sp ${s + 1}${s === p.pos ? ' (Stay)' : ` (Rng ${Math.abs(s - o.pos)})`}</button>`).join('')}
+        <button type="button" class="cancel-btn" onclick="G.setMode('awaiting_action', {}); render();">Cancel</button>
+      </div>
+    </div>`;
+  } else if (g.mode === 'self_move_choice') {
+    const req = g.sel.request;
+    const p = g.human(), o = g.ai();
+    const spaces = (req && req.spaces) || [];
+    const modeTitle = req.mode === 'teleport' ? 'Teleport' : (req.mode === 'advance' ? 'Advance' : 'Move');
+    content = `<div class="stage-prompt-inline">
+      <span class="stage-prompt-title">${esc(req.cardName)} (${req.timing === 'after' ? 'After' : 'Before'}) — ${modeTitle} to space:</span>
+      <div class="btn-row">
+        ${spaces.map(s => {
+          const dist = Math.abs(s - o.pos);
+          const crossed = (p.pos < o.pos && s > o.pos) || (p.pos > o.pos && s < o.pos);
+          const inBand = req.timing === 'before' && req.cardRange && dist >= req.cardRange[0] && dist <= req.cardRange[1];
+          const label = `Sp ${s + 1}${s === p.pos ? ' (Stay)' : ` · R${dist}`}${crossed ? ' ⇄' : ''}${inBand ? ' ✓' : ''}`;
+          return `<button type="button" class="big-btn" onclick="G.resolveSelfMoveChoice(${s})">${esc(label)}</button>`;
+        }).join('')}
+      </div>
+    </div>`;
+  } else if (g.mode === 'deck_arrange_choice') {
+    content = `<div class="stage-prompt-inline">
+      <span class="stage-prompt-title">${esc((g.sel && g.sel.promptText) || 'Arrange top of deck')}</span>
+      <div class="btn-row">
+        <button type="button" class="big-btn" onclick="G.confirmDeckArrange()">Confirm Arrangement</button>
         <button type="button" class="cancel-btn" onclick="G.setMode('awaiting_action', {}); render();">Cancel</button>
       </div>
     </div>`;
@@ -2555,6 +2609,13 @@ function actionPromptBarHTML(g) {
       ${!drawMode ? `<button type="button" class="cancel-btn" onclick="G.confirmDeckLookChoice(null, null)">Discard all</button>` : ''}
     </div>`;
   }
+  if (g.mode === 'deck_arrange_choice') {
+    return `<div class="action-prompt-row">
+      <span class="prompt-label">${esc((g.sel && g.sel.promptText) || 'Arrange top of deck')}</span>
+      <button type="button" class="big-btn" onclick="G.confirmDeckArrange()">Confirm</button>
+      <button type="button" class="cancel-btn" onclick="G.setMode('awaiting_action', {}); render();">Cancel</button>
+    </div>`;
+  }
 
   return `<div class="action-prompt-row"><span class="prompt-label">Resolve prompt above to continue</span></div>`;
 }
@@ -2606,6 +2667,25 @@ function unifiedHandDockHTML(g) {
           : `<button type="button" onclick="G.confirmDeckLookChoice('${c.uid}','boost')">Boost</button><button type="button" onclick="G.confirmDeckLookChoice('${c.uid}','strike')">Strike</button>`}
       </div>
     </div>`).join('');
+    return `<div id="unified-hand-dock" class="hand-dock-band"><div class="hand-row${peeked.length > 7 ? ' hand-row-scroll' : ''}">${inner}</div></div>`;
+  }
+  if (g.mode === 'deck_arrange_choice') {
+    const peeked = (g.sel && g.sel.peeked) || [];
+    const pickToHand = (g.sel && g.sel.pickToHand) || 0;
+    const handUid = g.sel && g.sel.handUid;
+    const placements = (g.sel && g.sel.placements) || {};
+    const inner = peeked.map(c => {
+      const isHand = pickToHand > 0 && c.uid === handUid;
+      const where = placements[c.uid] || 'top';
+      return `<div class="decklook-tile-wrap">
+        ${cardTile(c, { selected: isHand })}
+        <div class="btn-row decklook-tile-btns">
+          ${pickToHand > 0 ? `<button type="button" class="${isHand ? 'active' : ''}" onclick="G.setDeckArrangeHand('${c.uid}')">Hand</button>` : ''}
+          <button type="button" class="${!isHand && where === 'top' ? 'active' : ''}" onclick="G.toggleDeckArrangePlacement('${c.uid}','top')" ${isHand ? 'disabled' : ''}>Top</button>
+          <button type="button" class="${!isHand && where === 'bottom' ? 'active' : ''}" onclick="G.toggleDeckArrangePlacement('${c.uid}','bottom')" ${isHand ? 'disabled' : ''}>Bottom</button>
+        </div>
+      </div>`;
+    }).join('');
     return `<div id="unified-hand-dock" class="hand-dock-band"><div class="hand-row${peeked.length > 7 ? ' hand-row-scroll' : ''}">${inner}</div></div>`;
   }
 

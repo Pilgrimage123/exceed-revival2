@@ -104,8 +104,15 @@ const SimulateStrikePreview = (() => {
     return out;
   }
 
-  function hasFreeCriticalBoost(simMe) {
-    return (simMe.boostsInPlay || []).some((b) => b.card && b.card.boost && b.card.boost.forcesFreeCritical);
+  function hasFreeCriticalBoost(simMe, simOpp) {
+    if ((simMe.boostsInPlay || []).some((b) => b.card && b.card.boost && b.card.boost.forcesFreeCritical)) {
+      return true;
+    }
+    const char = (typeof CHARACTERS !== 'undefined' && CHARACTERS[simMe.characterKey]) || {};
+    if (char.freeCriticalMinRange && simMe.exceeded && simOpp) {
+      if (Math.abs(simMe.pos - simOpp.pos) >= char.freeCriticalMinRange) return true;
+    }
+    return false;
   }
 
   function gaugeCostsAreFree(simMe) {
@@ -126,7 +133,7 @@ const SimulateStrikePreview = (() => {
     };
   }
 
-  function computeEffectiveRange(simMe, simOpp, card, fakeEngine, isInitiator) {
+  function computeEffectiveRange(simMe, simOpp, card, fakeEngine, isInitiator, criticalActive = false) {
     if (!card || !card.range) {
       return {
         minRange: null,
@@ -138,6 +145,7 @@ const SimulateStrikePreview = (() => {
     const char = (typeof CHARACTERS !== 'undefined' && CHARACTERS[simMe.characterKey]) || {};
     const printedMin = card.range[0];
     const printedMax = card.range[1];
+    let minR = printedMin;
     let maxR = printedMax;
 
     if (card.hooks && card.hooks.rangeMaxBonusIfInitiating && isInitiator) {
@@ -148,6 +156,9 @@ const SimulateStrikePreview = (() => {
         maxR += b.card.boost.rangeMaxBonus;
       }
     }
+    if (card.type === 'normal' && char.normalsRangeMinBonus) {
+      minR += readNumericBonus(char.normalsRangeMinBonus(simMe));
+    }
     if (card.type === 'normal' && char.normalsRangeBonus) {
       maxR += readNumericBonus(char.normalsRangeBonus(simMe));
     }
@@ -157,12 +168,15 @@ const SimulateStrikePreview = (() => {
     if (simMe.strikeState && simMe.strikeState.setOptionRangeBonus) {
       maxR += simMe.strikeState.setOptionRangeBonus;
     }
+    if (criticalActive && card.critical && card.critical.rangeMaxBonus) {
+      maxR += card.critical.rangeMaxBonus;
+    }
     if (card.hooks && card.hooks.dynamicRangeMaxBonus) {
       maxR += readNumericBonus(card.hooks.dynamicRangeMaxBonus(simMe, simOpp, fakeEngine, isInitiator));
     }
 
     return {
-      minRange: printedMin,
+      minRange: minR,
       maxRange: maxR,
       printedMinRange: printedMin,
       printedMaxRange: printedMax,
@@ -260,7 +274,7 @@ const SimulateStrikePreview = (() => {
     }
     if (card.hooks && card.hooks.selfArmorZero) statTotal.arm = 0;
 
-    const rangeInfo = computeEffectiveRange(simMe, simOpp, card, fakeEngine, initiator);
+    const rangeInfo = computeEffectiveRange(simMe, simOpp, card, fakeEngine, initiator, criticalActive);
     const oppRangeImmune = computeOppVisibleRangeImmunity(simOpp);
 
     return {
@@ -308,6 +322,7 @@ const SimulateStrikePreview = (() => {
       branches.push({ id: 'optionalRetreat', type: 'before', label: `Retreat ${hooks.optionalRetreat}` });
     }
     const forceSpecs = [];
+    if (hooks.beforeOptionalForceSpendForPow) forceSpecs.push(hooks.beforeOptionalForceSpendForPow);
     if (hooks.optionalForceSpendForPow) forceSpecs.push(hooks.optionalForceSpendForPow);
     if (hooks.optionalForceSpendPow) {
       forceSpecs.push({ max: hooks.optionalForceSpendPow.force || 1, powPerForce: hooks.optionalForceSpendPow.pow || 1 });
@@ -471,7 +486,7 @@ const SimulateStrikePreview = (() => {
     const rawHandCount = Array.isArray(mePub.handKeys) ? mePub.handKeys.filter(k => k === rawCard.key).length : 0;
     const invalidStrikeCard = !!(char && char.invalidStrikeCard && char.invalidStrikeCard(simMe, rawCard));
     const canPreviewEX = !invalidStrikeCard && rawHandCount >= 2 && (rawCard.type !== 'ultra' || simMe.gauge.length >= exUltraCost);
-    const criticalFree = hasFreeCriticalBoost(simMe);
+    const criticalFree = hasFreeCriticalBoost(simMe, simOpp);
     const hasCritEffect = !!(
       card.critical ||
       (char.extraCriticalStatsIfOpponentAtRange1 && initialDist === 1) ||
@@ -727,6 +742,53 @@ const SimulateStrikePreview = (() => {
         card.hooks.before(simCtx);
       } catch (_) {}
     }
+    if (card.hooks && card.hooks.beforeInteractiveMove) {
+      const spec = card.hooks.beforeInteractiveMove;
+      const minR = stats.minRange != null ? stats.minRange : 1;
+      const maxR = stats.maxRange != null ? stats.maxRange : 1;
+      if (spec.kind === 'advance') {
+        const minSt = spec.min || 0;
+        const maxSt = spec.max || 3;
+        const wantsCross = !!(card.hooks.bonusIfSideSwapped || simMe.exceeded);
+        let bestSteps = minSt;
+        let bestScore = -Infinity;
+        for (let st = minSt; st <= maxSt; st++) {
+          const cappedAmt = cappedSelfMove(simMe, simOpp, st, false);
+          const simRes = Engine.simulateMovementPath(simMe.pos, simOpp.pos, cappedAmt, 'advance', {});
+          const d = Math.abs(simRes.endSpace - simOpp.pos);
+          const inBand = d >= minR && d <= maxR;
+          let sc = (inBand ? 10 : -Math.abs(d - minR)) + (wantsCross && simRes.didCrossUp ? 3 : 0);
+          if (sc > bestScore) { bestScore = sc; bestSteps = st; }
+        }
+        if (bestSteps > 0) {
+          const beforeSide = simMe.pos < simOpp.pos;
+          applyBeforeMove(bestSteps, 'advance');
+          if (beforeSide !== (simMe.pos < simOpp.pos)) simCtx.sideSwapped = true;
+        }
+      } else if (spec.kind === 'teleport') {
+        const maxDist = spec.maxDist || 3;
+        let bestSpace = simMe.pos;
+        let bestScore = -Infinity;
+        for (let sp = Math.max(0, simMe.pos - maxDist); sp <= Math.min(BOARD_SIZE - 1, simMe.pos + maxDist); sp++) {
+          if (sp === simOpp.pos) continue;
+          const d = Math.abs(sp - simOpp.pos);
+          const inBand = d >= minR && d <= maxR;
+          const sc = (inBand ? 10 : -Math.abs(d - minR)) - Math.abs(sp - 4) * 0.1;
+          if (sc > bestScore) { bestScore = sc; bestSpace = sp; }
+        }
+        if (bestSpace !== simMe.pos) {
+          const beforeSide = simMe.pos < simOpp.pos;
+          beforeMoveKind = 'Teleport';
+          beforeMoveReq = Math.abs(bestSpace - simMe.pos);
+          simMe.pos = bestSpace;
+          movementPath.push(bestSpace);
+          if (beforeSide !== (simMe.pos < simOpp.pos)) {
+            didCrossUp = true;
+            simCtx.sideSwapped = true;
+          }
+        }
+      }
+    }
     if (criticalActive && card.critical && card.critical.before) {
       try {
         card.critical.before(simCtx);
@@ -739,6 +801,11 @@ const SimulateStrikePreview = (() => {
     }
 
     if (simCtx.sideSwapped) didCrossUp = true;
+    if (card.hooks && card.hooks.bonusIfSideSwapped && didCrossUp) {
+      const bsw = card.hooks.bonusIfSideSwapped;
+      if (bsw.pow) powBonus += bsw.pow;
+      if (bsw.ignoreGuard) simCtx.ignoreGuardThisHit = true;
+    }
     const postBeforeSpace = simMe.pos;
     if (simMe.strikeState.unhittable) effectsSet.add('Unhittable (Cross-Up)');
 
@@ -746,6 +813,9 @@ const SimulateStrikePreview = (() => {
     const usesEddie = !!(char.specialsRangeFromEddie && char.usesEddie && simMe.eddiePos != null && (card.type === 'special' || card.type === 'ultra'));
     const attackOrigin = usesEddie ? simMe.eddiePos : postBeforeSpace;
     const postBeforeDist = Math.abs(attackOrigin - simOpp.pos);
+    if (card.hooks && card.hooks.liveRangePowBonus && postBeforeDist === card.hooks.liveRangePowBonus.range) {
+      powBonus += card.hooks.liveRangePowBonus.pow || 0;
+    }
 
     const hitboxSpaces = computeHitboxSpaces(attackOrigin, stats.minRange, stats.maxRange, card);
     const passiveRangeInclude = !!(char.sideSwapRangeInclude && didCrossUp) || !!(card.rangeIncludeIfSideSwapped && didCrossUp);

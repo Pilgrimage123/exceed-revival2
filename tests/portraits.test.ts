@@ -126,10 +126,10 @@ function loadPortraitsAndRoster() {
   };
 }
 
-test('Portrait Manifest covers all 41 CHARACTERS with valid Source Art paths and status invariants', () => {
+test('Portrait Manifest covers all 43 CHARACTERS with valid Source Art paths and status invariants', () => {
   const { characters, photos, headshots, manifest } = loadPortraitsAndRoster();
   const rosterKeys = Object.keys(characters);
-  assert.equal(rosterKeys.length, 41, 'Expected 41 CHARACTERS');
+  assert.equal(rosterKeys.length, 43, 'Expected 43 CHARACTERS');
   assert.equal(manifest.version, 1);
   assert.ok(manifest.fighters && typeof manifest.fighters === 'object');
 
@@ -228,7 +228,7 @@ test('1:1 square portrait pipeline math preserves 480x720 inner band, distortion
 test('Pop-out fighters have valid 720x720 alpha WebP base+overhang layers, locked hashes, and clean applyOverhangMask behavior', () => {
   const { popouts, manifest } = loadPortraitsAndRoster();
   const allFighterKeys = Object.keys(manifest.fighters);
-  assert.equal(allFighterKeys.length, 41, `Expected 41 fighters in manifest (got ${allFighterKeys.length})`);
+  assert.equal(allFighterKeys.length, 43, `Expected 43 fighters in manifest (got ${allFighterKeys.length})`);
   for (const key of allFighterKeys) {
     assert.equal(manifest.fighters[key]?.popout?.enabled, true, `Expected ${key} pop-out to be enabled in manifest`);
     assert.equal(manifest.fighters[key]?.locked, true, `Expected ${key} to be locked after verification`);

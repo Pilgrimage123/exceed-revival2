@@ -82,6 +82,9 @@ function makeStrikeState() {
     setOptionRangeBonus: 0,
     setOptionAfter: null,
     wasHit: false,
+    movedThisStrike: false,
+    movedPastOpponent: false,
+    immuneToMinRangeAtLeast: null,
   };
 }
 
@@ -96,6 +99,9 @@ function resetStrikeState(player) {
   s.setOptionRangeBonus = 0;
   s.setOptionAfter = null;
   s.wasHit = false;
+  s.movedThisStrike = false;
+  s.movedPastOpponent = false;
+  s.immuneToMinRangeAtLeast = null;
 }
 
 function makeTurnState() {
@@ -312,6 +318,92 @@ class Engine {
       peeked.push(player.deck.pop());
     }
     return peeked;
+  }
+
+  // Default heuristic arrangement for deck_arrange boosts (Yoga Meditation / Agni's Discipline)
+  // when invoked by AI or headless callers without an explicit deckArrange payload.
+  chooseDefaultDeckArrange(player, opponent, peeked, spec = {}, afterArrange = null) {
+    const dist = opponent ? this.range(player, opponent) : 3;
+    const char = CHARACTERS[player.characterKey] || {};
+    const gaugeLen = this.gaugeCount(player);
+    const scoreForHand = (c) => {
+      let sc = (c.pow || 0) * 0.4 + (c.spd || 0) * 0.35;
+      if (c.type === 'ultra') sc += gaugeLen >= (c.gaugeCost || 0) ? 3.0 : -1.5;
+      if (c.range) {
+        const minR = c.range[0] + (c.type === 'normal' && char.normalsRangeMinBonus ? (char.normalsRangeMinBonus(player) || 0) : 0);
+        const maxR = c.range[1] + (c.type === 'normal' && char.normalsRangeBonus ? (char.normalsRangeBonus(player) || 0) : 0);
+        if (dist >= minR && dist <= maxR) sc += 2.5;
+      } else if (dist === 1) {
+        sc += 2.0; // Block is valuable at Range 1
+      }
+      return sc;
+    };
+    const sorted = [...peeked].sort((a, b) => scoreForHand(b) - scoreForHand(a));
+    let handUid = null;
+    const remaining = [...sorted];
+    if ((spec.pickToHand || 0) > 0 && remaining.length > 0) {
+      handUid = remaining.shift().uid;
+    }
+    const willGaugeTop = !!(afterArrange && afterArrange.gaugeTopIfRangeAtLeast && opponent && dist >= afterArrange.gaugeTopIfRangeAtLeast);
+    const topUids = [];
+    const bottomUids = [];
+    if (willGaugeTop && remaining.length > 0) {
+      // Put the weakest remaining card on top so it converts into Gauge immediately
+      const fodder = remaining.pop();
+      topUids.push(fodder.uid);
+    }
+    for (const c of remaining) {
+      if (scoreForHand(c) >= 2.5) topUids.push(c.uid);
+      else bottomUids.push(c.uid);
+    }
+    return { handUid, topUids, bottomUids };
+  }
+
+  // Resolves a deck_arrange boost (Dhalsim's Yoga Meditation & Agni's Discipline):
+  // takes `peeked` (already popped via peekTopN), moves optional handUid to hand,
+  // places topUids back on top of deck (topUids[0] ends up topmost) and bottomUids
+  // on bottom of deck, and applies any afterArrange bonus (e.g. Range 4+ top to Gauge).
+  resolveDeckArrange(player, opponent, peeked, spec = {}, choice = null, afterArrange = null, label = 'Deck Arrange') {
+    const resolved = choice || this.chooseDefaultDeckArrange(player, opponent, peeked, spec, afterArrange);
+    const byUid = new Map(peeked.map(c => [c.uid, c]));
+    const used = new Set();
+    let addedToHand = null;
+    if ((spec.pickToHand || 0) > 0 && peeked.length > 0) {
+      const targetUid = (resolved.handUid && byUid.has(resolved.handUid)) ? resolved.handUid : peeked[0].uid;
+      addedToHand = byUid.get(targetUid);
+      used.add(targetUid);
+      player.hand.push(addedToHand);
+    }
+    const topList = [];
+    for (const u of (resolved.topUids || [])) {
+      if (byUid.has(u) && !used.has(u)) { topList.push(byUid.get(u)); used.add(u); }
+    }
+    const bottomList = [];
+    for (const u of (resolved.bottomUids || [])) {
+      if (byUid.has(u) && !used.has(u)) { bottomList.push(byUid.get(u)); used.add(u); }
+    }
+    // Any unplaced card defaults to top of deck
+    for (const c of peeked) {
+      if (!used.has(c.uid)) { topList.push(c); used.add(c.uid); }
+    }
+    // Push topList in reverse so topList[0] is at deck[deck.length - 1] (topmost)
+    for (let i = topList.length - 1; i >= 0; i--) {
+      player.deck.push(topList[i]);
+    }
+    // Unshift bottomList so bottomList[0] is at the bottom
+    for (let i = bottomList.length - 1; i >= 0; i--) {
+      player.deck.unshift(bottomList[i]);
+    }
+    this.logMsg(
+      `${player.name} arranges the top ${peeked.length} cards (${label}): ` +
+      `${addedToHand ? `took ${addedToHand.name} to hand, ` : ''}${topList.length} on top, ${bottomList.length} on bottom.`,
+      'draw', player.id,
+    );
+    let gaugedCard = null;
+    if (afterArrange && afterArrange.gaugeTopIfRangeAtLeast && opponent && this.range(player, opponent) >= afterArrange.gaugeTopIfRangeAtLeast) {
+      gaugedCard = this.addTopDeckToGauge(player, label);
+    }
+    return { addedToHand, topCount: topList.length, bottomCount: bottomList.length, gaugedCard };
   }
 
   // Resolves what happens to the cards peekTopN returned: `chosenUid` (or null
@@ -642,11 +734,21 @@ class Engine {
   // cappedSelfMove's own comment) explicitly says it must not.
   advanceSelf(mover, opponent, amount, allowPass, forced) {
     if (!forced) amount = this.cappedSelfMove(mover, amount); // Iron Tager's "move only 2 instead"
+    const beforePos = mover.pos;
+    const beforeSide = opponent ? (mover.pos < opponent.pos) : false;
     const mode = allowPass ? 'advance' : 'close';
     const res = Engine.simulateMovementPath(mover.pos, opponent.pos, amount, mode, {
       blocksPassThrough: !!opponent.strikeState.blocksOpponentPassThrough,
     });
     mover.pos = res.endSpace;
+    if (mover.pos !== beforePos && mover.strikeState) {
+      mover.strikeState.movedThisStrike = true;
+    }
+    if (!forced && allowPass && opponent && beforeSide !== (mover.pos < opponent.pos)) {
+      if (mover.strikeState) mover.strikeState.movedPastOpponent = true;
+      const char = CHARACTERS[mover.characterKey];
+      if (char && char.onPassThroughOpponent) char.onPassThroughOpponent(this, mover, opponent);
+    }
   }
 
   // Close: like advance but stops at range 1, never passes.
@@ -656,15 +758,115 @@ class Engine {
 
   retreatSelf(mover, opponent, amount) {
     amount = this.cappedSelfMove(mover, amount); // Iron Tager's "move only 2 instead"
+    const beforePos = mover.pos;
     const res = Engine.simulateMovementPath(mover.pos, opponent.pos, amount, 'retreat');
     mover.pos = res.endSpace;
+    if (mover.pos !== beforePos && mover.strikeState) {
+      mover.strikeState.movedThisStrike = true;
+    }
+  }
+
+  // Unoccupied spaces within `maxDist` arithmetic spaces of `player.pos` (counting occupied spaces).
+  getTeleportSpaces(player, opponent, maxDist) {
+    const out = [];
+    for (let s = 0; s < BOARD_SIZE; s++) {
+      if (opponent && s === opponent.pos) continue;
+      if (Math.abs(s - player.pos) <= maxDist) out.push(s);
+    }
+    return out;
+  }
+
+  // Unique reachable landing spaces for "Advance min..max" (respecting pass-through block & caps).
+  getAdvanceSpaces(player, opponent, minSteps = 0, maxSteps = 3) {
+    const cappedMax = this.cappedSelfMove(player, maxSteps, true);
+    const spaces = [];
+    const stepBySpace = {};
+    const seen = new Set();
+    const lo = Math.max(0, minSteps | 0);
+    const hi = Math.max(lo, cappedMax | 0);
+    for (let st = lo; st <= hi; st++) {
+      const res = st === 0
+        ? { endSpace: player.pos }
+        : Engine.simulateMovementPath(player.pos, opponent.pos, st, 'advance', {
+          blocksPassThrough: !!(opponent && opponent.strikeState && opponent.strikeState.blocksOpponentPassThrough),
+        });
+      if (!seen.has(res.endSpace)) {
+        seen.add(res.endSpace);
+        spaces.push(res.endSpace);
+        stepBySpace[res.endSpace] = st;
+      }
+    }
+    return { spaces, stepBySpace };
+  }
+
+  // Unique reachable spaces for "Move up to maxSteps" (Retreat 0..max or Advance 0..max).
+  getSelfMoveSpaces(player, opponent, minSteps = 0, maxSteps = 2) {
+    const cappedMax = this.cappedSelfMove(player, maxSteps, true);
+    const spaces = [];
+    const moveBySpace = {};
+    const seen = new Set();
+    const add = (pos, info) => {
+      if (pos < 0 || pos >= BOARD_SIZE || (opponent && pos === opponent.pos)) return;
+      if (!seen.has(pos)) {
+        seen.add(pos);
+        spaces.push(pos);
+        moveBySpace[pos] = info;
+      }
+    };
+    if (minSteps <= 0) add(player.pos, { dir: 'stay', steps: 0 });
+    for (let st = Math.max(1, minSteps); st <= cappedMax; st++) {
+      const adv = Engine.simulateMovementPath(player.pos, opponent.pos, st, 'advance', {
+        blocksPassThrough: !!(opponent && opponent.strikeState && opponent.strikeState.blocksOpponentPassThrough),
+      });
+      add(adv.endSpace, { dir: 'advance', steps: st });
+      const ret = Engine.simulateMovementPath(player.pos, opponent.pos, st, 'retreat');
+      add(ret.endSpace, { dir: 'retreat', steps: st });
+    }
+    spaces.sort((a, b) => a - b);
+    return { spaces, moveBySpace };
+  }
+
+  chooseDefaultTeleportSpace(player, opponent, spaces, card = null) {
+    if (!spaces || spaces.length === 0) return player.pos;
+    let best = spaces[0];
+    let bestScore = -Infinity;
+    for (const s of spaces) {
+      const d = opponent ? Math.abs(s - opponent.pos) : 3;
+      let sc = (s === 0 || s === BOARD_SIZE - 1) ? -1.2 : 0.4 * (1 - Math.abs(s - 4) / 4);
+      if (card && card.range) {
+        if (d >= card.range[0] && d <= card.range[1]) sc += 5.0;
+        else sc -= Math.abs(d - card.range[0]);
+      } else {
+        // Default neutral spacing preference: Range 3-4 for zoners, Range 2 otherwise
+        const char = CHARACTERS[player.characterKey] || {};
+        const targetD = (char.normalsRangeMinBonus || char.normalsRangeBonus) ? 3.5 : 2;
+        sc -= Math.abs(d - targetD) * 0.7;
+      }
+      if (sc > bestScore) { bestScore = sc; best = s; }
+    }
+    return best;
+  }
+
+  placeSelf(mover, opponent, targetPos, why) {
+    if (!Number.isInteger(targetPos) || targetPos < 0 || targetPos >= BOARD_SIZE) return false;
+    if (opponent && targetPos === opponent.pos) return false;
+    const beforePos = mover.pos;
+    mover.pos = targetPos;
+    if (mover.pos !== beforePos) {
+      if (mover.strikeState) mover.strikeState.movedThisStrike = true;
+      this.logMsg(`${mover.name} teleports to space ${targetPos + 1}${why ? ` (${why})` : ''}.`, 'move', mover.id);
+    }
+    return mover.pos !== beforePos;
   }
 
   // ---- PAID movement (the "Move" action) ----
-  // Passing through the opponent's space costs 2 Force for that one space; all other
-  // space-transitions cost 1 Force. Free card-effect movement (advanceSelf/closeSelf/
+  // Passing through the opponent's space costs 2 Force for that one space (or 1 Force
+  // when `mover`'s character grants `freePassThroughMove`, e.g., Blanka's Lightning Beast);
+  // all other space-transitions cost 1 Force. Free card-effect movement (advanceSelf/closeSelf/
   // retreatSelf above) does NOT have this extra pass cost, per the rulebook clarification.
-  simulateAdvance(fromPos, oppPos, requestedSpaces) {
+  simulateAdvance(fromPos, oppPos, requestedSpaces, mover = null) {
+    const char = mover ? CHARACTERS[mover.characterKey] : null;
+    const freePass = !!(char && char.freePassThroughMove && char.freePassThroughMove(mover));
     const dir = fromPos <= oppPos ? 1 : -1;
     let pos = fromPos, spacesLeft = requestedSpaces, force = 0;
     while (spacesLeft > 0) {
@@ -673,7 +875,7 @@ class Engine {
       if (next === oppPos) {
         const landing = next + dir;
         if (landing < 0 || landing > BOARD_SIZE - 1) break;
-        pos = landing; force += 2; spacesLeft -= 1;
+        pos = landing; force += freePass ? 1 : 2; spacesLeft -= 1;
       } else { pos = next; force += 1; spacesLeft -= 1; }
     }
     return { pos, force };
@@ -697,15 +899,23 @@ class Engine {
 
   advanceSelfPaid(mover, opponent, requestedSpaces) {
     const allowed = this.cappedSelfMove(mover, requestedSpaces);
-    if (allowed <= 0) return 0;
-    const { pos, force } = this.simulateAdvance(mover.pos, opponent.pos, allowed);
+    if (allowed <= 0) { mover._lastPaidMoveCrossed = false; return 0; }
+    const beforeSide = mover.pos < opponent.pos;
+    const { pos, force } = this.simulateAdvance(mover.pos, opponent.pos, allowed, mover);
     mover.pos = pos;
+    const crossed = beforeSide !== (mover.pos < opponent.pos);
+    mover._lastPaidMoveCrossed = crossed;
+    if (crossed) {
+      const char = CHARACTERS[mover.characterKey];
+      if (char && char.onPassThroughOpponent) char.onPassThroughOpponent(this, mover, opponent);
+    }
     this.recordObservation(mover, { type: 'move', dist: Math.abs(pos - opponent.pos) });
     return force;
   }
 
   retreatSelfPaid(mover, opponent, requestedSpaces) {
     const allowed = this.cappedSelfMove(mover, requestedSpaces);
+    mover._lastPaidMoveCrossed = false;
     if (allowed <= 0) return 0;
     const dir = mover.pos <= opponent.pos ? -1 : 1;
     const target = this.clampPos(mover.pos + dir * allowed);
@@ -734,10 +944,10 @@ class Engine {
     let n = 0;
     if (mode === 'advance') {
       for (let s = 1; s <= 8; s++) {
-        const sim = this.simulateAdvance(mover.pos, opponent.pos, s);
+        const sim = this.simulateAdvance(mover.pos, opponent.pos, s, mover);
         if (sim.pos === mover.pos && s > 1) break;
         n = s;
-        const check = this.simulateAdvance(mover.pos, opponent.pos, s + 1);
+        const check = this.simulateAdvance(mover.pos, opponent.pos, s + 1, mover);
         if (check.pos === sim.pos) break;
       }
     } else if (mode === 'retreat') {
@@ -1001,6 +1211,11 @@ class Engine {
   // resolveCriticalChoice and aiDecideCritical BEFORE the normal pay-1-Gauge
   // flow, so this bypasses that entirely rather than just changing its cost.
   hasFreeCriticalBoost(player, card = null) {
+    const char = CHARACTERS[player.characterKey];
+    if (char && char.freeCriticalMinRange && player.exceeded) {
+      const opp = this.P(this.other(player.id));
+      if (opp && this.range(player, opp) >= char.freeCriticalMinRange) return true;
+    }
     const baseKey = card ? ((card._baseCard && card._baseCard.key) || card.key) : null;
     return player.boostsInPlay.some(b => {
       if (!b.card.boost) return false;
@@ -1385,6 +1600,33 @@ class Engine {
     const gained = player.life - before;
     if (gained > 0) this.logMsg(`${player.name} gains ${gained} life (now ${player.life}/${player.maxLife}).`, 'heal', player.id, { amount: gained });
     return gained;
+  }
+
+  // Direct Life loss (non-attack-damage, bypasses Armor and does not Stun — e.g. Blanka's
+  // Lightning Beast, Electric Thunder, Overcharge). Can still KO the target at 0 Life.
+  loseLife(target, amount, why) {
+    if (!target || amount <= 0 || target.life <= 0) return 0;
+    const before = target.life;
+    target.life = Math.max(0, target.life - amount);
+    const lost = before - target.life;
+    if (lost > 0) {
+      this.logMsg(`${target.name} loses ${lost} Life${why ? ` (${why})` : ''}. ${target.name}: ${target.life}/${target.maxLife} life.`, 'hit', target.id, { amount: lost });
+    }
+    if (target.life <= 0 && !this.gameOver) {
+      this.gameOver = true;
+      this.winner = this.other(target.id);
+      const winPlayer = this.P(this.winner);
+      this.logMsg(`${winPlayer.name} wins by KO!`, 'ko', this.winner);
+    }
+    return lost;
+  }
+
+  addTopDeckToGauge(player, why) {
+    if (!player || player.deck.length === 0) return null;
+    const top = player.deck.pop();
+    player.gauge.push(top);
+    this.logMsg(`${player.name} adds the top card of their deck to Gauge${why ? ` (${why})` : ''}.`, 'gauge', player.id);
+    return top;
   }
 
   // Iron Tager's Innate AND Exceed: "When you would Advance or Retreat 3 or more,
@@ -1865,11 +2107,15 @@ class Engine {
       // surfaced as its own result flag rather than folded into that one —
       // see ui.js's doBoost/runAITurn continuations, which prompt (human) or
       // heuristically decide (AI) whether to take it.
-      mayTriggerStrike = !!CHARACTERS[player.characterKey].mayStrikeAfterContinuousBoost;
-      freeCriticalOnFollowupStrike = mayTriggerStrike && player.exceeded;
+      mayTriggerStrike = !!CHARACTERS[player.characterKey].mayStrikeAfterContinuousBoost || !!card.boost.mayTriggerStrike;
+      freeCriticalOnFollowupStrike = mayTriggerStrike && player.exceeded && !!CHARACTERS[player.characterKey].mayStrikeAfterContinuousBoost;
       if (card.boost.nowDraw) this.draw(player, card.boost.nowDraw);
       // Zangief's Atomic Suplex boost: "Now: Close 2." — mirrors nowDraw's shape.
       if (card.boost.nowClose) this.closeSelf(player, opponent, card.boost.nowClose);
+      if (card.boost.choice && card.boost.choice.kind === 'deck_arrange') {
+        const peeked = this.peekTopN(player, card.boost.choice.count || 3);
+        this.resolveDeckArrange(player, opponent, peeked, card.boost.choice, extra && extra.deckArrange, card.boost.afterArrange, card.name);
+      }
       if (card.boost.resolve) card.boost.resolve(ctx);
       triggersStrike = !!card.boost.triggersStrike || !!ctx.grantTriggersStrike;
       // C. Viper's Burning Dance boost: continuous AND "Now: ...Take another
@@ -1878,6 +2124,10 @@ class Engine {
       // until this card), so it fell through unread here.
       bonusAction = !!card.boost.bonusAction || !!ctx.grantBonusAction;
     } else {
+      if (card.boost.choice && card.boost.choice.kind === 'deck_arrange') {
+        const peeked = this.peekTopN(player, card.boost.choice.count || 3);
+        this.resolveDeckArrange(player, opponent, peeked, card.boost.choice, extra && extra.deckArrange, card.boost.afterArrange, card.name);
+      }
       if (card.boost.resolve) card.boost.resolve(ctx);
       // GG Cross: "if the opponent was Pulled past you, add this card to your
       // Gauge" instead of the normal discard-after-a-one-shot-boost fate — the
@@ -1889,6 +2139,7 @@ class Engine {
       } else player.discard.push(card);
       bonusAction = !!card.boost.bonusAction || !!ctx.grantBonusAction;
       triggersStrike = !!card.boost.triggersStrike || !!ctx.grantTriggersStrike;
+      mayTriggerStrike = !!card.boost.mayTriggerStrike || !!ctx.grantMayTriggerStrike;
     }
     boostObs.postBoostDist = Math.abs(player.pos - (opponent ? opponent.pos : player.pos));
     return { ok: true, triggersStrike, bonusAction, card, mayTriggerStrike, freeCriticalOnFollowupStrike };
@@ -2395,6 +2646,38 @@ class Engine {
     };
     A.strikeState.rangeImmune = computeRangeImmunity(A, aCard, !!gp[A.id]);
     D.strikeState.rangeImmune = computeRangeImmunity(D, dCard, !!gp[D.id]);
+    A.strikeState.immuneToMinRangeAtLeast = (gp[A.id] && aCard.critical && aCard.critical.immuneToMinRangeAtLeast) || null;
+    D.strikeState.immuneToMinRangeAtLeast = (gp[D.id] && dCard.critical && dCard.critical.immuneToMinRangeAtLeast) || null;
+
+    const getEffectiveRangeBand = (owner, opponent, card, criticalPaid, isInit) => {
+      if (!card || !card.range) return { minR: null, maxR: null };
+      const ownerChar = CHARACTERS[owner.characterKey] || {};
+      let minR = card.range[0];
+      let maxR = card.range[1];
+      if (card.type === 'normal' && ownerChar.normalsRangeMinBonus) {
+        minR += ownerChar.normalsRangeMinBonus(owner) || 0;
+      }
+      if (card.hooks && card.hooks.rangeMaxBonusIfInitiating && isInit) {
+        maxR += card.hooks.rangeMaxBonusIfInitiating;
+      }
+      for (const b of owner.boostsInPlay) {
+        if (b.card.boost && b.card.boost.rangeMaxBonus) maxR += b.card.boost.rangeMaxBonus;
+      }
+      if (card.type === 'normal' && ownerChar.normalsRangeBonus) {
+        maxR += ownerChar.normalsRangeBonus(owner) || 0;
+      }
+      if (ownerChar.attackRangeBonus) {
+        maxR += ownerChar.attackRangeBonus(owner, card) || 0;
+      }
+      if (criticalPaid && card.critical && card.critical.rangeMaxBonus) {
+        maxR += card.critical.rangeMaxBonus;
+      }
+      maxR += owner.strikeState.setOptionRangeBonus || 0;
+      if (card.hooks && card.hooks.dynamicRangeMaxBonus) {
+        maxR += card.hooks.dynamicRangeMaxBonus(owner, opponent, this, isInit) || 0;
+      }
+      return { minR, maxR };
+    };
 
     // Folds in `critical.statMods`/`critical.ignoreArmor`/`critical.ignoreGuard` when
     // that side actually paid — applied here (not deeper in activateStep) so a
@@ -2630,6 +2913,35 @@ class Engine {
     // Reuses the existing per-Strike `_unhittableThisStrike` flag (Dive's side-swap
     // protection) rather than adding a second miss condition to the range check — it is
     // decided here, right after both sides' Speed is final and before anything acts on it.
+    // Opponent-attack conditional stat bonuses (Blanka's Amazon River Run, Vertical Roll, Coward Crouch).
+    // Pass 1 evaluates opponent Range conditions (which can alter Speed, e.g. Amazon River Run +2 SPD
+    // vs Min Range 2+); Pass 2 evaluates opponent Speed conditions (e.g. Vertical Roll +3 GRD vs SPD 5+).
+    const aRangeSet = getEffectiveRangeBand(A, D, aCard, !!gp[A.id], A.id === initiator);
+    const dRangeSet = getEffectiveRangeBand(D, A, dCard, !!gp[D.id], D.id === initiator);
+    const applyVsOppMods = (owner, card, stats, info) => {
+      const add = (m) => {
+        if (!m) return;
+        stats.pow += m.pow || 0;
+        stats.spd += m.spd || 0;
+        stats.arm += m.arm || 0;
+        stats.grd += m.grd || 0;
+      };
+      if (card && card.hooks && card.hooks.statModsVsOpponentAttack) {
+        add(card.hooks.statModsVsOpponentAttack(info));
+      }
+      for (const b of owner.boostsInPlay) {
+        if (b.card && b.card.boost && b.card.boost.liveStatModsVsOpponentAttack) {
+          add(b.card.boost.liveStatModsVsOpponentAttack(info));
+        }
+      }
+    };
+    applyVsOppMods(A, aCard, aStats, { oppMinRange: dRangeSet.minR, oppMaxRange: dRangeSet.maxR, oppSpd: null });
+    applyVsOppMods(D, dCard, dStats, { oppMinRange: aRangeSet.minR, oppMaxRange: aRangeSet.maxR, oppSpd: null });
+    const aSpdAfterRange = aStats.spd;
+    const dSpdAfterRange = dStats.spd;
+    applyVsOppMods(A, aCard, aStats, { oppMinRange: null, oppMaxRange: null, oppSpd: dSpdAfterRange });
+    applyVsOppMods(D, dCard, dStats, { oppMinRange: null, oppMaxRange: null, oppSpd: aSpdAfterRange });
+
     if (aCard.hooks && aCard.hooks.hitImmuneToFasterAttacks && dStats.spd > aStats.spd) A.strikeState.unhittable = true;
     if (dCard.hooks && dCard.hooks.hitImmuneToFasterAttacks && aStats.spd > dStats.spd) D.strikeState.unhittable = true;
 
@@ -2798,7 +3110,110 @@ class Engine {
           fromWildSwing: !!(whoTag === 'A' ? attackerSel.fromWildSwing : defenderSel.fromWildSwing),
         });
       }
+      function* spendForPow(spec, timing = 'hit') {
+        const byCost = [...attacker.hand, ...attacker.gauge].sort((a, b) =>
+          (engine.forceValueOfCard(a) - engine.forceValueOfCard(b)) || ((a.pow || 0) - (b.pow || 0)));
+        const capacity = byCost.reduce((s, c) => s + engine.forceValueOfCard(c), 0);
+        const maxForce = Math.min(spec.max, capacity);
+        if (maxForce <= 0) return;
+        const defCritPaid = !!gp[defender.id];
+        const defStunImmune = !!(defCard && defCard.critical && defCard.critical.stunImmune && defCritPaid) ||
+          !!(defCard && defCard.hooks && defCard.hooks.stunImmune) ||
+          defender.boostsInPlay.some(b => b.card.boost && b.card.boost.stunImmune);
+        const doublePos = !!(attCard.hooks && attCard.hooks.doublePositivePowBonuses) ||
+          attacker.boostsInPlay.some(b => b.card.boost && b.card.boost.doublePositivePowBonuses);
+        const ans = yield {
+          type: 'optional_force_spend_pow', playerId: attacker.id, max: maxForce,
+          timing,
+          cardName: attCard.name, cardKey: attCard.key,
+          currentPow: (attStats.pow || 0) + (ctx.powBonus || 0),
+          powPerForce: (spec.powPerForce || 1) * (doublePos ? 2 : 1),
+          defenderArm: attStats.ignoreArmor ? 0 : (defStats.arm || 0),
+          defenderGrd: (ctx.ignoreGuardThisHit || attStats.ignoreGuard) ? 0 : (defStats.grd || 0),
+          defenderLife: defender.life,
+          defenderStunImmune: defStunImmune,
+          isFirstActivation: whoTag === first,
+        };
+        const want = Math.max(0, Math.min(maxForce, ans | 0));
+        if (want > 0) {
+          const discardFromZone = (uid) => {
+            const taken = engine.discardFromHand(attacker, uid);
+            if (taken) return taken;
+            const gi = attacker.gauge.findIndex(c => c.uid === uid);
+            if (gi !== -1) {
+              const [gCard] = attacker.gauge.splice(gi, 1);
+              attacker.discard.push(gCard);
+              return gCard;
+            }
+            return null;
+          };
+          const spentCards = [];
+          let spent = 0;
+          for (const c of byCost) {
+            const v = engine.forceValueOfCard(c);
+            if (spent + v > want) continue;
+            const taken = discardFromZone(c.uid);
+            if (taken) { spentCards.push(taken); spent += v; }
+            if (spent >= want) break;
+          }
+          if (spent < want) {
+            for (const c of byCost) {
+              if (spentCards.some(sc => sc.uid === c.uid)) continue;
+              const taken = discardFromZone(c.uid);
+              if (taken) { spentCards.push(taken); spent += engine.forceValueOfCard(c); }
+              if (spent >= want) break;
+            }
+          }
+          const gained = Math.min(spec.max, spent) * (spec.powPerForce || 1);
+          ctx.powBonus += gained;
+          engine.logMsg(`${attacker.name} spends ${spent} Force for +${gained}POW (${attCard.name}): discards ${spentCards.map(c => c.name).join(', ')}.`, 'force', attacker.id);
+        }
+      }
+
       if (attCard.hooks && attCard.hooks.before) attCard.hooks.before(ctx);
+      if (attCard.hooks && attCard.hooks.beforeInteractiveMove) {
+        const spec = attCard.hooks.beforeInteractiveMove;
+        if (spec.kind === 'advance') {
+          const { spaces, stepBySpace } = engine.getAdvanceSpaces(attacker, defender, spec.min || 0, spec.max || 3);
+          const defaultSpace = engine.chooseDefaultTeleportSpace(attacker, defender, spaces, attCard);
+          const answer = yield {
+            type: 'self_move', timing: 'before', mode: 'advance',
+            playerId: attacker.id, cardName: attCard.name, cardKey: attCard.key,
+            spaces, stepBySpace, selfPos: attacker.pos, opponentPos: defender.pos, defaultSpace,
+            cardRange: attCard.range ? [attCard.range[0], attCard.range[1]] : null,
+            prefersCrossUp: !!(attCard.hooks.bonusIfSideSwapped || (attCriticalPaid && attCard.key === 'blanka_rolling_attack') || attacker.exceeded),
+          };
+          const targetPos = (Number.isInteger(answer) && spaces.includes(answer)) ? answer : defaultSpace;
+          const steps = stepBySpace[targetPos] != null ? stepBySpace[targetPos] : 0;
+          if (steps > 0) {
+            const beforeSide = attacker.pos < defender.pos;
+            engine.advanceSelf(attacker, defender, steps, true);
+            if (beforeSide !== (attacker.pos < defender.pos)) ctx.sideSwapped = true;
+            engine.logMsg(`${attacker.name} advances ${engine.spaceWord(steps)} (${attCard.name}).`, 'move', attacker.id);
+          }
+        } else if (spec.kind === 'teleport') {
+          const spaces = engine.getTeleportSpaces(attacker, defender, spec.maxDist || 3);
+          const defaultSpace = engine.chooseDefaultTeleportSpace(attacker, defender, spaces, attCard);
+          const answer = yield {
+            type: 'self_move', timing: 'before', mode: 'teleport',
+            playerId: attacker.id, cardName: attCard.name, cardKey: attCard.key,
+            spaces, selfPos: attacker.pos, opponentPos: defender.pos, defaultSpace,
+            cardRange: attCard.range ? [attCard.range[0], attCard.range[1]] : null,
+          };
+          const targetPos = (Number.isInteger(answer) && spaces.includes(answer)) ? answer : defaultSpace;
+          if (targetPos !== attacker.pos) {
+            engine.placeSelf(attacker, defender, targetPos, attCard.name);
+          }
+        }
+      }
+      if (attCard.hooks && attCard.hooks.beforeOptionalForceSpendForPow) {
+        yield* spendForPow(attCard.hooks.beforeOptionalForceSpendForPow, 'before');
+      }
+      if (attCard.hooks && attCard.hooks.bonusIfSideSwapped && (ctx.sideSwapped || attacker.strikeState.movedPastOpponent)) {
+        const bsw = attCard.hooks.bonusIfSideSwapped;
+        if (bsw.pow) ctx.powBonus += bsw.pow;
+        if (bsw.ignoreGuard) ctx.ignoreGuardThisHit = true;
+      }
       if (attCriticalPaid && attCard.critical && attCard.critical.before) attCard.critical.before(ctx);
       // Rainwater's "Before: You may Retreat 1." — a real yielded choice, not
       // auto-resolved, since retreating changes whether THIS card's own Hit
@@ -2815,85 +3230,24 @@ class Engine {
         }
       }
       pushTimeline({ phase: 'before', actor: attacker.id, sideSwapped: !!ctx.sideSwapped });
-      // Note: a `ctx.selfArmorOverride` field applied here (mutating attStats.arm
-      // right after the Before-hook) used to exist for Sickle Storm's "Lose all
-      // Armor". Removed — see the `selfArmorZero` comment in liveStats above:
-      // that's the WRONG timing for an unconditional self-Armor modifier, since
-      // this point only runs during THIS card's own activateStep call, which the
-      // OPPONENT's activation may already have passed if they're faster. A
-      // future card with a genuinely CONDITIONAL self-Armor change (depending on
-      // this card's own Before-movement outcome) could still reuse this exact
-      // spot — just be aware of that ordering hazard before doing so.
+      if (defender.life <= 0) {
+        if (whoTag === first) secondHappens = false;
+        koWinnerId = attacker.id;
+        return ctx;
+      }
 
-      // range check (with Knee Bash-style initiator bonus). `attackRange` is
-      // `range(attacker, defender)` for everyone except Zato-1 measuring a
-      // Special/Ultra from Eddie while Eddie is on the board (see attackSourcePos).
+      // range check (with Knee Bash-style initiator bonus, Dhalsim's +1~1 Normals,
+      // and Critical +maxRange bonuses). `attackRange` is `range(attacker, defender)`
+      // for everyone except Zato-1 measuring a Special/Ultra from Eddie.
       const rng = engine.attackRange(attacker, defender, attCard);
-      let maxR = attCard.range ? attCard.range[1] : null;
-      if (attCard.hooks && attCard.hooks.rangeMaxBonusIfInitiating && attacker.id === initiator) {
-        maxR += attCard.hooks.rangeMaxBonusIfInitiating;
-      }
-      // Zangief's Banishing Flat boost: "+0~1RNG" (a continuous max-range bonus,
-      // always active while the boost persists — unlike Knee Bash's above, which
-      // is card-hook-driven and initiator-conditional). "Up to 1" auto-resolves to
-      // +1, per this codebase's established "up to X" simplification (see cards.js
-      // header comment) — it's not a real per-strike decision.
-      if (maxR != null) {
-        for (const b of attacker.boostsInPlay) {
-          if (b.card.boost && b.card.boost.rangeMaxBonus) maxR += b.card.boost.rangeMaxBonus;
-        }
-        // Axl's Innate/Exceed: "Your Normals have +0~2 Range" — a character-level
-        // (not card-hook, not boost) max-range bonus, gated on card.type ===
-        // 'normal'. Data-driven off CHARACTERS[key].normalsRangeBonus(player);
-        // see the matching normalsStatMods comment in liveStats above for why
-        // this is split into two extension points instead of one.
-        if (attCard.type === 'normal' && attChar.normalsRangeBonus) {
-          maxR += attChar.normalsRangeBonus(attacker) || 0;
-        }
-        // Nu-13's Exceed ("your attacks have +0~4RNG") — the ungated sibling of
-        // normalsRangeBonus just above, applying to any card she sets. "+0~N"
-        // auto-resolves to the max, per this codebase's "up to X" convention.
-        if (attChar.attackRangeBonus) maxR += attChar.attackRangeBonus(attacker, attCard) || 0;
-        // Set-time option (Nu-13's Innate: "spend {1} for +3~4RNG") — see
-        // applySetTimeOption; cleared at the end of the Strike.
-        maxR += attacker.strikeState.setOptionRangeBonus || 0;
-        // Card-level dynamic max-range bonus (Jack-O's "+0~1RNG per Boost you have in
-        // play" / "+0~3RNG if you have a Boost in play") — the per-card sibling of
-        // normalsRangeBonus/attackRangeBonus above, computed live rather than declared.
-        if (attCard.hooks && attCard.hooks.dynamicRangeMaxBonus) maxR += attCard.hooks.dynamicRangeMaxBonus(attacker, defender, engine, attacker.id === initiator) || 0;
-      }
-      // Range immunity (see engine.computeRangeImmunity — Cammy's Dive Kick/CQC/
-      // Gyro Drive Smasher/Razor's Edge Slicer): if the DEFENDER is immune to
-      // attacks at exactly this range this Strike, the attack cannot connect no
-      // matter what the attacking card's own range band says.
-      const rangeImmune = defender.strikeState.rangeImmune && defender.strikeState.rangeImmune.includes(rng);
-      // Cammy's passive (Innate/Exceeded): if her Before-movement carried her past
-      // the opponent this Strike (ctx.sideSwapped, already set by the `before` hook
-      // above by the time we get here), her attack's range "includes them" —
-      // i.e. it connects regardless of the card's printed range band. Data-driven
-      // off CHARACTERS[key].sideSwapRangeInclude (see cards.js) rather than an
-      // identity check, per the project's established extension-point pattern.
-      // Two sources for the same exception: Cammy's is a CHARACTER passive that
-      // applies to everything she sets, while Chun-Li's Head Stomp prints the clause
-      // on the card itself ("If you moved past the opponent with this movement, your
-      // attack's range includes them") — and that card has no printed range at all
-      // (the workbook shows RNG "X"), so this is its only way to connect.
+      const { minR, maxR } = getEffectiveRangeBand(attacker, defender, attCard, attCriticalPaid, attacker.id === initiator);
+      const minRangeImmune = !!(defender.strikeState.immuneToMinRangeAtLeast != null && minR != null && minR >= defender.strikeState.immuneToMinRangeAtLeast);
+      const rangeImmune = minRangeImmune || !!(defender.strikeState.rangeImmune && defender.strikeState.rangeImmune.includes(rng));
       const passiveRangeInclude = !!(attChar.sideSwapRangeInclude && ctx.sideSwapped) ||
         !!(attCard.rangeIncludeIfSideSwapped && ctx.sideSwapped);
-      // C. Viper's Burst Time: "If you do not have any Continuous Boosts in
-      // play, your attack does not hit" — an extra miss condition alongside
-      // range/rangeImmune, checked against the ATTACKER's own boostsInPlay.
       const burstTimeBlocked = !!(attCard.noHitWithoutContinuousBoost && attacker.boostsInPlay.length === 0);
-      // Dive/GG Dive's "If side swap, cannot be hit": set on the DEFENDER's own
-      // player object by their card's `before` hook when IT side-swapped earlier
-      // this Strike (see cards.js) — read here regardless of which card is
-      // currently activating, so it protects against the opponent's attack too.
-      // Ragna's Gauntlet Hades: "If you Advanced past the opponent, this attack does
-      // not hit." Unlike Dive's `_unhittableThisStrike` (which protects the mover from
-      // the OPPONENT's attack), this switches off the moving card's OWN attack, so it
-      // is a per-activation ctx flag set by that card's Before hook just above.
       const inRange = !rangeImmune && !attCard.alwaysMiss && !burstTimeBlocked && !ctx.selfCannotHit && !defender.strikeState.unhittable &&
-        ((attCard.range && rng >= attCard.range[0] && rng <= maxR) || passiveRangeInclude);
+        ((minR != null && maxR != null && rng >= minR && rng <= maxR) || passiveRangeInclude);
       pushTimeline({ phase: 'range', actor: attacker.id, hitLanded: !!inRange, range: rng });
       if (burstTimeBlocked) engine.logMsg(`${attacker.name}'s ${attCard.name} does not hit \u2014 no Continuous Boost in play.`, 'miss', defender.id, { attackerId: attacker.id });
 
@@ -2905,8 +3259,8 @@ class Engine {
         type: 'activate',
         attackerId: attacker.id, defenderId: defender.id,
         cardName: attCard.name, rng,
-        bandMin: attCard.range ? attCard.range[0] : 0,
-        bandMax: attCard.range ? maxR : 0,
+        bandMin: minR != null ? minR : 0,
+        bandMax: maxR != null ? maxR : 0,
         inRange,
         missReason: inRange ? null : (rangeImmune ? 'range_immune'
           : (attCard.alwaysMiss || burstTimeBlocked || ctx.selfCannotHit || defender.strikeState.unhittable) ? 'cannot_hit'
@@ -3006,70 +3360,18 @@ class Engine {
         // the same two bugs Block's reactive spend had. The comment here used to claim
         // "which specific cards isn't a strategically meaningful choice", which isn't
         // true once the cards differ in both Force value and play value.
-        function* spendForPow(spec) {
-          const byCost = [...attacker.hand, ...attacker.gauge].sort((a, b) =>
-            (engine.forceValueOfCard(a) - engine.forceValueOfCard(b)) || ((a.pow || 0) - (b.pow || 0)));
-          const capacity = byCost.reduce((s, c) => s + engine.forceValueOfCard(c), 0);
-          const maxForce = Math.min(spec.max, capacity);
-          if (maxForce <= 0) return;
-          const defCritPaid = !!gp[defender.id];
-          const defStunImmune = !!(defCard && defCard.critical && defCard.critical.stunImmune && defCritPaid) ||
-            !!(defCard && defCard.hooks && defCard.hooks.stunImmune) ||
-            defender.boostsInPlay.some(b => b.card.boost && b.card.boost.stunImmune);
-          const doublePos = !!(attCard.hooks && attCard.hooks.doublePositivePowBonuses) ||
-            attacker.boostsInPlay.some(b => b.card.boost && b.card.boost.doublePositivePowBonuses);
-          const ans = yield {
-            type: 'optional_force_spend_pow', playerId: attacker.id, max: maxForce,
-            cardName: attCard.name, cardKey: attCard.key,
-            currentPow: (attStats.pow || 0) + (ctx.powBonus || 0),
-            powPerForce: (spec.powPerForce || 1) * (doublePos ? 2 : 1),
-            defenderArm: attStats.ignoreArmor ? 0 : (defStats.arm || 0),
-            defenderGrd: (ctx.ignoreGuardThisHit || attStats.ignoreGuard) ? 0 : (defStats.grd || 0),
-            defenderLife: defender.life,
-            defenderStunImmune: defStunImmune,
-            isFirstActivation: whoTag === first,
-          };
-          const want = Math.max(0, Math.min(maxForce, ans | 0));
-          if (want > 0) {
-            const discardFromZone = (uid) => {
-              const taken = engine.discardFromHand(attacker, uid);
-              if (taken) return taken;
-              const gi = attacker.gauge.findIndex(c => c.uid === uid);
-              if (gi !== -1) {
-                const [gCard] = attacker.gauge.splice(gi, 1);
-                attacker.discard.push(gCard);
-                return gCard;
-              }
-              return null;
-            };
-            const spentCards = [];
-            let spent = 0;
-            for (const c of byCost) {
-              const v = engine.forceValueOfCard(c);
-              if (spent + v > want) continue;
-              const taken = discardFromZone(c.uid);
-              if (taken) { spentCards.push(taken); spent += v; }
-              if (spent >= want) break;
-            }
-            if (spent < want) {
-              for (const c of byCost) {
-                if (spentCards.some(sc => sc.uid === c.uid)) continue;
-                const taken = discardFromZone(c.uid);
-                if (taken) { spentCards.push(taken); spent += engine.forceValueOfCard(c); }
-                if (spent >= want) break;
-              }
-            }
-            const gained = Math.min(spec.max, spent) * (spec.powPerForce || 1);
-            ctx.powBonus += gained;
-            engine.logMsg(`${attacker.name} spends ${spent} Force for +${gained}POW (${attCard.name}): discards ${spentCards.map(c => c.name).join(', ')}.`, 'force', attacker.id);
-          }
+        if (attCard.hooks && attCard.hooks.liveRangePowBonus && rng === attCard.hooks.liveRangePowBonus.range) {
+          ctx.powBonus += attCard.hooks.liveRangePowBonus.pow || 0;
+        }
+        if (attCard.hooks && attCard.hooks.powAndGuardBonusIfOppMoved && defender.strikeState.movedThisStrike) {
+          ctx.powBonus += attCard.hooks.powAndGuardBonusIfOppMoved.pow || 0;
         }
         if (attCard.hooks && attCard.hooks.optionalForceSpendForPow) {
-          yield* spendForPow(attCard.hooks.optionalForceSpendForPow);
+          yield* spendForPow(attCard.hooks.optionalForceSpendForPow, 'hit');
         }
         for (const b of attacker.boostsInPlay) {
           if (b.card.boost.optionalForceSpendForPowOnHit) {
-            yield* spendForPow(b.card.boost.optionalForceSpendForPowOnHit);
+            yield* spendForPow(b.card.boost.optionalForceSpendForPowOnHit, 'hit');
           }
           if (b.card.boost.onHit) {
             b.card.boost.onHit(ctx);
@@ -3081,7 +3383,9 @@ class Engine {
           attacker.boostsInPlay.some(b => b.card.boost && b.card.boost.doublePositivePowBonuses);
         const effHitPowBonus = (doublePosPow && rawHitPowBonus > 0) ? rawHitPowBonus * 2 : rawHitPowBonus;
         const effPow = attStats.pow + effHitPowBonus;
-        const baseDef = { arm: defStats.arm, grd: defStats.grd };
+        const defMovedGuardBonus = (defCard && defCard.hooks && defCard.hooks.powAndGuardBonusIfOppMoved && attacker.strikeState.movedThisStrike)
+          ? (defCard.hooks.powAndGuardBonusIfOppMoved.grd || 0) : 0;
+        const baseDef = { arm: defStats.arm, grd: defStats.grd + defMovedGuardBonus };
         let bonusArm = 0;
         // Block's reactive Force-for-Armor: only relevant if defender's set card is Block
         // Block's reactive Force-for-Armor — also matches GG Block ('gg_block',
@@ -3190,11 +3494,30 @@ class Engine {
           isEX: !!attCard.isEX,
           criticalPaid: !!attCriticalPaid,
         });
+        // Range-1 defensive retaliation hooks (Blanka's Lightning Beast, Electric Thunder, Static Charge).
+        if (rng === 1) {
+          const defChar = CHARACTERS[defender.characterKey];
+          if (defChar && defChar.onWasHitAtRange1) {
+            defChar.onWasHitAtRange1(engine, attacker, defender);
+          }
+          if (defCard && defCard.hooks && defCard.hooks.onWasHitAtRange1) {
+            defCard.hooks.onWasHitAtRange1(ctx);
+          }
+          for (const b of defender.boostsInPlay) {
+            if (b.card && b.card.boost && b.card.boost.onWasHitAtRange1) {
+              b.card.boost.onWasHitAtRange1(ctx);
+            }
+          }
+          if (attacker.life <= 0 && !koWinnerId) {
+            koWinnerId = defender.id;
+            if (whoTag === first) secondHappens = false;
+          }
+        }
       } else {
         if (rangeImmune) {
           engine.logMsg(`${attacker.name}'s ${attCard.name} misses \u2014 ${defender.name} is immune to attacks at range ${rng} this Strike.`, 'miss', defender.id, { attackerId: attacker.id });
         } else {
-          engine.logMsg(`${attacker.name}'s ${attCard.name} misses (range ${rng}, needs ${attCard.range ? attCard.range[0] + '-' + maxR : 'N/A'}).`, 'miss', defender.id, { attackerId: attacker.id });
+          engine.logMsg(`${attacker.name}'s ${attCard.name} misses (range ${rng}, needs ${minR != null ? minR + '-' + maxR : 'N/A'}).`, 'miss', defender.id, { attackerId: attacker.id });
         }
       }
       // Check KO & Stun immediately after damage (for BOTH first and second activations;
@@ -3254,6 +3577,23 @@ class Engine {
         }
       } else if (attCard.hooks && attCard.hooks.after) {
         attCard.hooks.after(ctx);
+      }
+      if (attCard.hooks && attCard.hooks.afterSelfMove && attacker.life > 0 && defender.life > 0) {
+        const spec = attCard.hooks.afterSelfMove;
+        const { spaces, moveBySpace } = engine.getSelfMoveSpaces(attacker, defender, spec.min || 0, spec.max || 2);
+        const defaultSpace = engine.chooseDefaultTeleportSpace(attacker, defender, spaces, null);
+        const answer = yield {
+          type: 'self_move', timing: 'after', mode: 'move',
+          playerId: attacker.id, cardName: attCard.name, cardKey: attCard.key,
+          spaces, moveBySpace, selfPos: attacker.pos, opponentPos: defender.pos, defaultSpace,
+        };
+        const targetPos = (Number.isInteger(answer) && spaces.includes(answer)) ? answer : defaultSpace;
+        const mv = moveBySpace[targetPos];
+        if (mv && mv.steps > 0) {
+          if (mv.dir === 'advance') engine.advanceSelf(attacker, defender, mv.steps, true);
+          else if (mv.dir === 'retreat') engine.retreatSelf(attacker, defender, mv.steps);
+          engine.logMsg(`${attacker.name} moves to space ${attacker.pos + 1} (${attCard.name}).`, 'move', attacker.id);
+        }
       }
       if ((attCard.hooks && attCard.hooks.afterLoseAllArmor) ||
           attacker.boostsInPlay.some(b => b.card.boost && b.card.boost.afterLoseAllArmor)) {
@@ -3372,6 +3712,15 @@ class Engine {
     // stunned by ANYTHING this Strike, regardless of which cards were actually
     // set — so it's checked generically here in cleanupBoosts, the same place
     // toGaugeIfHitThisStrike already is, rather than tied to one card's hooks.
+    // End-of-Strike continuous boost triggers (Blanka's Overcharge: if opponent at Range 1~2, lose 2 Life).
+    for (const [owner, opp] of [[A, D], [D, A]]) {
+      for (const b of owner.boostsInPlay) {
+        if (b.card && b.card.boost && b.card.boost.onEndOfStrike) {
+          b.card.boost.onEndOfStrike(this, owner, opp);
+          if (opp.life <= 0 && !koWinnerId) koWinnerId = owner.id;
+        }
+      }
+    }
     yield* this.cleanupBoosts(A, aCard ? aCard.type : null, wasHit(A), stunnedPlayerId === D.id, stunnedPlayerId === A.id, didHit(A));
     yield* this.cleanupBoosts(D, dCard ? dCard.type : null, wasHit(D), stunnedPlayerId === A.id, stunnedPlayerId === D.id, didHit(D));
     // Card-level cleanup effects (Nagoriyuki's Specials have "Cleanup: Draw 4. Discard 2.")
@@ -4079,7 +4428,7 @@ class Engine {
       const byTarget = new Map();
       const maxAdv = this.maxUsefulSpaces(player, opp, 'advance');
       for (let s = 1; s <= maxAdv; s++) {
-        const sim = this.simulateAdvance(player.pos, opp.pos, s);
+        const sim = this.simulateAdvance(player.pos, opp.pos, s, player);
         if (sim.pos === player.pos || sim.pos === opp.pos) continue;
         if (sim.force <= 0 || sim.force > totalForce) continue;
         if (!this.canPayForce(player, sim.force)) continue;
@@ -4153,7 +4502,7 @@ class Engine {
 
     // 6. Character Innate / Exceed Action
     const char = CHARACTERS[player.characterKey];
-    if (char && char.action) {
+    if (char && char.action && !(char.action.normalOnly && player.exceeded)) {
       const actionCost = this.actionForceCostFor(player);
       const canAfford = actionCost === 0 || this.canPayForce(player, actionCost);
       if (canAfford) {
@@ -4166,6 +4515,10 @@ class Engine {
               needsHandToGaugeChoice: true,
               maxHandToGauge: Math.min(maxH2G, player.hand.length),
             });
+          }
+        } else if (char.action.needsAdvanceSteps) {
+          for (const st of char.action.needsAdvanceSteps) {
+            actions.push({ type: 'action', steps: st, forceCost: actionCost });
           }
         } else if (char.action.needsDirection) {
           actions.push({ type: 'action', direction: 'advance', forceCost: actionCost });
@@ -4466,7 +4819,7 @@ class Engine {
           return { ok: false, reason: 'move_exceeds_cap' };
         }
         if (dir === 'advance') {
-          const sim = this.simulateAdvance(player.pos, opp.pos, steps);
+          const sim = this.simulateAdvance(player.pos, opp.pos, steps, player);
           if (sim.pos !== ts || sim.force <= 0) return { ok: false, reason: 'move_blocked' };
           force = sim.force;
         } else {
@@ -4480,7 +4833,7 @@ class Engine {
         steps = Math.min(Math.max(1, steps | 0), maxAllowed);
         if (steps <= 0) return { ok: false, reason: 'move_blocked' };
         if (dir === 'advance') {
-          const sim = this.simulateAdvance(player.pos, opp.pos, steps);
+          const sim = this.simulateAdvance(player.pos, opp.pos, steps, player);
           if (sim.pos === player.pos || sim.force <= 0) return { ok: false, reason: 'move_blocked' };
           force = sim.force;
         } else {
@@ -4496,6 +4849,24 @@ class Engine {
       this.payForceFromHandOrGauge(player, uids, 'move');
       if (dir === 'advance') this.advanceSelfPaid(player, opp, steps);
       else this.retreatSelfPaid(player, opp, steps);
+      if (dir === 'advance' && player._lastPaidMoveCrossed && !this.gameOver && char && char.mayStrikeOnMovePassThrough && char.mayStrikeOnMovePassThrough(player)) {
+        const wantsStrike = typeof action.followUpStrike === 'boolean'
+          ? action.followUpStrike
+          : (typeof opts.wantsMovePassThroughStrike === 'function' ? !!opts.wantsMovePassThroughStrike(this, player, opp) : true);
+        if (wantsStrike) {
+          return {
+            ok: true,
+            type: 'move',
+            needsStrike: true,
+            freeCritical: false,
+            canceled: false,
+            sameTurnContinue: false,
+            nextActive: playerId,
+            gameOver: this.gameOver,
+            winner: this.winner,
+          };
+        }
+      }
       const end = this.finishNonStrikeTurn(playerId, opts);
       return { ok: true, type: 'move', needsStrike: false, freeCritical: false, canceled: false, ...end };
     }
@@ -4553,7 +4924,7 @@ class Engine {
     }
 
     if (action.type === 'action') {
-      if (!char || !char.action) return { ok: false, reason: 'no_character_action' };
+      if (!char || !char.action || (char.action.normalOnly && player.exceeded)) return { ok: false, reason: 'no_character_action' };
       if (char.action.needsHandToGaugeChoice) {
         return runHandToGauge(action.handToGaugeUids || null);
       }
@@ -4584,7 +4955,7 @@ class Engine {
       }
       this.startRound();
       if (actionCost > 0) this.payForceFromHandOrGauge(player, paidUids, 'character action');
-      const res = char.action.resolve(this, player, opp, action.direction) || {};
+      const res = char.action.resolve(this, player, opp, action.steps != null ? action.steps : action.direction) || {};
       if (res.triggersStrike) {
         player.turnState.actionStrikeThisTurn = true;
         return {
@@ -5551,7 +5922,7 @@ class Engine {
             const dir = movingTowardOpp ? 'advance' : 'retreat';
             const crossed = (player.pos < opp.pos && ts > opp.pos) || (player.pos > opp.pos && ts < opp.pos);
             const steps = Math.abs(ts - player.pos) - (crossed ? 1 : 0);
-            const force = dir === 'advance' ? e.simulateAdvance(player.pos, opp.pos, steps).force : steps;
+            const force = dir === 'advance' ? e.simulateAdvance(player.pos, opp.pos, steps, player).force : steps;
             const uids = steps > 0 ? policy.chooseForcePayment(e, player, opp, force, null, { afterEndTurnDraw: true }) : null;
             if (uids && steps > 0) {
               e.startRound();
@@ -5578,7 +5949,7 @@ class Engine {
               const payCap = pool.reduce((s, c) => s + e.forceValueOfCard(c), 0);
               const desired = Math.min(max, Math.abs(dist - action.target) || 1);
               for (let d = desired; d > 0; d--) {
-                const force = dir === 'advance' ? e.simulateAdvance(player.pos, opp.pos, d).force : d;
+                const force = dir === 'advance' ? e.simulateAdvance(player.pos, opp.pos, d, player).force : d;
                 if (force > payCap) continue;
                 const uids = policy.chooseForcePayment(e, player, opp, force, null, { afterEndTurnDraw: true });
                 if (uids) {
