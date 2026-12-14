@@ -31,7 +31,7 @@ var FighterPreview = (() => {
     bang:       { score: 3.5, stars: '★★★½',  rank: 11, tier: 'High',         hook: 'Top-2 deck-sifting Action, Overdrive recursion raking every matching card copy from discard to hand, and EX bonus' },
     goldlewis:  { score: 3.5, stars: '★★★½',  rank: 12, tier: 'High',         hook: 'Non-standard 36-card deck with 10 distinct kit cards, 9-card hand limit, +2 opening hand draw, and four boost choices' },
     cammy:      { score: 3.5, stars: '★★★½',  rank: 13, tier: 'High',         hook: 'Pass-through range inclusion (sideSwapRangeInclude), stacked range-immunity windows, and sustain cleanup prompt' },
-    dhalsim:    { score: 3.5, stars: '★★★½',  rank: 14, tier: 'High',         hook: '+1~1 RNG shifted onto all Normals, top-3 deck arrangement (Yoga Meditation & Agni’s Discipline), 3-space Yoga Teleport, and free Criticals at Range 3+ in Exceed' },
+    dhalsim:    { score: 3.5, stars: '★★★½',  rank: 14, tier: 'High',         hook: '+1~1 RNG shifted onto all Normals, free top-4 and top-3 deck digs (Yoga Meditation & Agni’s Discipline), 3-space Yoga Teleport, and free Criticals at Range 3+ in Exceed' },
     jin:        { score: 3.0, stars: '★★★',   rank: 15, tier: 'Intermediate', hook: 'Set-time 1-Gauge prompt for After: Draw 2, Exceed on-hit forced discard, Overdrive draw loop, and five strike boosts' },
     mbison:     { score: 3.0, stars: '★★★',   rank: 16, tier: 'Intermediate', hook: 'Bespoke multi-card hand-to-Gauge selection mode (1–3 cards) with replacement draws and immediate Exceed Action prompt' },
     testament:  { score: 3.0, stars: '★★★',   rank: 17, tier: 'Intermediate', hook: 'Character-level normalsHitHook prompting for optional Push or Pull 1 on every connecting Normal (+Draw 1 in Exceed)' },
@@ -343,6 +343,7 @@ var FighterPreview = (() => {
       seasonKey,
       complexity,
       difficulty,
+      isCustom: !!char.isCustom,
       life,
       exceedCostLabel,
       maxHand,
@@ -418,7 +419,7 @@ var FighterPreview = (() => {
     const hudHTML = `
       <div class="fp-portrait-hud">
         <div class="fp-portrait-hud-row">
-          <span class="fp-portrait-season">${esc(stats.season)}</span>
+          <span class="fp-portrait-season">${esc(stats.season)}${stats.isCustom ? ' <span class="fp-portrait-custom-badge" title="Custom Fighter">CUSTOM</span>' : ''}</span>
           <span class="fp-portrait-delta delta-${esc(diff.deltaType)}" title="${esc(diff.divergenceLabel)}">Δ ${esc(diff.deltaFormatted)}</span>
         </div>
         <div class="fp-portrait-meters">

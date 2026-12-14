@@ -3,6 +3,7 @@
  */
 
 export * from './types.ts';
+export * from './persona.ts';
 export * from './force-pruner.ts';
 export * from './neutral-evaluator.ts';
 export * from './ismcts.ts';

@@ -81,7 +81,7 @@ export function chooseModernMulliganKeys(
 
     if (c.alwaysMiss) {
       // Passive Block on Turn 1 is low utility unless its boost is strong economy
-      const hasEconBoost = c.boost && (c.boost.draw || c.boost.gainGauge || c.boost.bonusAction);
+      const hasEconBoost = c.boost && (c.boost.draw || c.boost.gainGauge || c.boost.bonusAction || c.boost.grantsAnotherTurn);
       score -= hasEconBoost ? 0.2 : 1.5;
     }
 
@@ -95,7 +95,7 @@ export function chooseModernMulliganKeys(
     }
 
     if (c.boost) {
-      if (c.boost.continuous || c.boost.draw || c.boost.bonusAction || c.boost.advance || c.boost.close) {
+      if (c.boost.continuous || c.boost.draw || c.boost.bonusAction || c.boost.grantsAnotherTurn || c.boost.advance || c.boost.close) {
         score += 0.7;
       }
       if ((c.boost.forceCost || 0) === 0) score += 0.35;
@@ -170,6 +170,7 @@ export function createModernAiPolicy(
     const infoSet = engine.getInformationSet(player.id);
     const eq = solveStrike(infoSet, globals, {
       mode: 'waterfill',
+      beliefMode: cfg.beliefMode,
       actorInitiates: isInitiator,
       maxIterations: cfg.rolloutStrikeIterations,
       exploitLambda: cfg.rnrLambda,
@@ -614,6 +615,9 @@ export function createModernAiPolicy(
       const infoSet = engine.getInformationSet(player.id);
       const eq = solveStrike(infoSet, globals, {
         mode: 'harsanyi',
+        beliefMode: cfg.beliefMode,
+        personaWeight: cfg.personaWeight,
+        strikeSharpening: cfg.strikeSharpening,
         actorInitiates: ctx.iAmInitiator,
         sampleCount: opts.rootStrikeSamples ?? cfg.rootStrikeSamples,
         maxIterations: opts.rootStrikeIterations ?? cfg.rootStrikeIterations,

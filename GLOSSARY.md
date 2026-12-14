@@ -41,8 +41,12 @@ The opponent seat's decision-making at the selected **Difficulty Tier**, restric
 _Avoid_: CPU AI, opponent AI, bot
 
 **Difficulty Tier**:
-A named strength setting of the **Enemy CPU** (Student, Warrior, Champion), where the top tier aims at expert-level play and lower tiers are weaker versions of the same policy rather than separate behaviours.
+A named strength setting of the **Enemy CPU** (`Student`, `Warrior`, `Champion`), scaling from predictable, **Character Persona**-driven play at lower tiers to unexploitable, bias-free expert play at `Champion` without injecting artificial randomness.
 _Avoid_: AI level, randomness setting
+
+**Character Persona**:
+A fighter's declarative, lore- and kit-grounded combat tendencies (preferred **Range** band, stance, and signature moves) that shape predictable **Enemy CPU** habits on lower **Difficulty Tiers** and drop to zero at `Champion`.
+_Avoid_: AI script, character hack, personality table
 
 **Rules Oracle**:
 The single canonical rules engine that defines legal actions and state transitions for both live play and the **Modern Planner**'s **Headless Forward Model**, prohibiting duplicate or regex-approximated rules engines.
@@ -103,6 +107,18 @@ _Avoid_: Priority, extra turn
 **Stun**:
 The interruption state triggered immediately when a faster attack deals damage strictly greater than the defender's effective Guard, discarding the slower card before it can activate.
 _Avoid_: Guard break, cancel
+
+**Place**:
+Repositioning a fighter or board token directly to a target **Arena Space** (such as teleporting or placing Eddie), distinct from moving — does not count as a Move, does not trigger pass-through effects, and does not count as having moved during a Strike.
+_Avoid_: Teleport move, warp step
+
+**Life Loss**:
+Direct reduction of a fighter's life total from a non-attack effect, distinct from attack damage — bypasses Armor and cannot cause **Stun**.
+_Avoid_: Burn damage, true damage, chip damage
+
+**Custom Fighter**:
+A community or homebrew fighter created specifically for *Exceed Revival* rather than adapted from an official published Exceed set, tagged with `isCustom` and optionally hideable on Fighter Select.
+_Avoid_: Mod fighter, OC, fan character
 
 **Reshuffle**:
 Returning the discard pile to form a new deck, allowed once per game (either manually or automatically on an empty-deck draw/Wild Swing); needing a second reshuffle loses the game immediately.

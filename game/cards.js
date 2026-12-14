@@ -95,7 +95,7 @@ const NORMALS = [
     // (Range shows as N/A via the stats row itself, so "Can't hit" doesn't need to
     // be spelled out in the text too; the UI-prompt aside likewise belongs in code,
     // not on the card).
-    text: 'When hit, spend any amount of Force for +2 Armor for each Force.\nAfter: Add to Gauge at end of Strike.',
+    text: 'When hit, spend any amount of Force for +2 ARM for each Force.\nAfter: Add to Gauge at end of Strike.',
     boostText: 'Name a card. Opponent must discard that card or reveal hand without it.',
     hooks: { goesToGaugeEvenOnMiss: true },
     // Block's reactive Force-for-Armor is handled centrally in engine.activateStep
@@ -163,7 +163,7 @@ const NORMALS = [
     key: 'grasp', name: 'Grasp', type: 'normal', owner: 'shared',
     range: [1, 1], pow: 3, spd: 7, arm: 0, grd: 0,
     text: 'Hit: Move opponent 1-2.',
-    boostText: '+2 Power.',
+    boostText: '[+] +2 POW.',
     hooks: { interactiveHit: 'grasp_move' },
     boost: { force: 0, continuous: true, statMods: { pow: 2 } }
   },
@@ -171,7 +171,7 @@ const NORMALS = [
     key: 'spike', name: 'Spike', type: 'normal', owner: 'shared',
     range: [2, 3], pow: 5, spd: 3, arm: 0, grd: 4,
     text: 'Ignore Guard, Armor.',
-    boostText: '+1 Armor, +3 Guard.',
+    boostText: '[+] +1 ARM, +3 GRD.',
     hooks: { ignoreArmor: true, ignoreGuard: true },
     boost: { force: 0, continuous: true, statMods: { arm: 1, grd: 3 } }
   },
@@ -179,7 +179,7 @@ const NORMALS = [
     key: 'sweep', name: 'Sweep', type: 'normal', owner: 'shared',
     range: [1, 3], pow: 6, spd: 2, arm: 0, grd: 6,
     text: 'Hit: Opponent discards 1 at random.',
-    boostText: '+2 Speed.',
+    boostText: '[+] +2 SPD.',
     hooks: { hit(ctx) { ctx.engine.randomDiscardFromHand(ctx.defender, 1); } },
     boost: { force: 0, continuous: true, statMods: { spd: 2 } }
   },
@@ -239,7 +239,7 @@ const GG_NORMALS = [
   {
     key: 'gg_block', name: 'Block', type: 'normal', owner: 'shared',
     range: null, pow: 0, spd: 0, arm: 2, grd: 3, alwaysMiss: true,
-    text: 'When hit, spend any amount of Force for +2 Armor for each Force.\nAfter: Add to Gauge at end of Strike.',
+    text: 'When hit, spend any amount of Force for +2 ARM for each Force.\nAfter: Add to Gauge at end of Strike.',
     boostText: 'Name a card. The opponent must discard a copy of that card or reveal a hand with none.',
     hooks: { goesToGaugeEvenOnMiss: true },
     boost: { force: 0, continuous: false, choice: { kind: 'card_name' },
@@ -300,7 +300,7 @@ const GG_NORMALS = [
     key: 'gg_dust', name: 'Dust', type: 'normal', owner: 'shared',
     range: [2, 3], pow: 5, spd: 3, arm: 0, grd: 4,
     text: 'Ignore Guard, Armor.',
-    boostText: '+4 Guard. At the start of your turn, add this card to your Gauge.',
+    boostText: '[+] +4 GRD. At the start of your turn, add this card to your Gauge.',
     hooks: { ignoreArmor: true, ignoreGuard: true },
     boost: { force: 0, continuous: true, statMods: { grd: 4 }, expireToGaugeAtStartOfNextTurn: true, gaugeBattery: 'start_of_turn', cancelable: true }
   },
@@ -308,7 +308,7 @@ const GG_NORMALS = [
     key: 'gg_focus', name: 'Focus', type: 'normal', owner: 'shared',
     range: [1, 2], pow: 4, spd: 1, arm: 2, grd: 5,
     text: "Opponents can't Push or Pull you. After: Draw 1.",
-    boostText: 'When you initiate a Strike, the opponent must respond with a Wild Swing.',
+    boostText: '[+] When you initiate a Strike, the opponent must respond with a Wild Swing.',
     hooks: { after(ctx) { ctx.engine.draw(ctx.attacker, 1); ctx.engine.logMsg(`${ctx.attacker.name} draws 1 (Focus).`); } , movementImmune: true },
     boost: { force: 0, continuous: true, forcesOpponentWildSwingOnInitiate: true, cancelable: true }
   },
@@ -316,7 +316,7 @@ const GG_NORMALS = [
     key: 'gg_grasp', name: 'Grasp', type: 'normal', owner: 'shared',
     range: [1, 1], pow: 3, spd: 7, arm: 0, grd: 0,
     text: 'Hit: Push or Pull opponent 1-2.',
-    boostText: 'Now: Draw 1. Hit: +1 Power. Add this card to your Gauge.',
+    boostText: '[+] Now: Draw 1. Hit: +1 POW. Add this card to your Gauge.',
     hooks: { interactiveHit: 'grasp_move' },
     boost: { force: 0, continuous: true, nowDraw: 1, statMods: { pow: 1 }, toGaugeIfHitThisStrike: true, gaugeBattery: 'on_hit' }
   },
@@ -336,7 +336,7 @@ const GG_NORMALS = [
     key: 'gg_sweep', name: 'Sweep', type: 'normal', owner: 'shared',
     range: [1, 3], pow: 6, spd: 2, arm: 0, grd: 6,
     text: 'Hit: Opponent discards 1 at random.',
-    boostText: 'Your attack is considered to be an EX Attack: +1 Power, +1 Speed, +1 Armor, +1 Guard.',
+    boostText: '[+] Your attack is considered to be an EX Attack: +1 POW, +1 SPD, +1 ARM, +1 GRD.',
     hooks: { hit(ctx) { ctx.engine.randomDiscardFromHand(ctx.defender, 1); } },
     boost: { force: 0, continuous: true, statMods: { pow: 1, spd: 1, arm: 1, grd: 1 }, cancelable: true }
   },
@@ -360,8 +360,8 @@ const RYU = [
     key: 'hadoken_ryu', name: 'Hadoken', type: 'special', owner: 'ryu',
     range: [3, 6], pow: 4, spd: 4, arm: 0, grd: 0,
     text: 'After: If you hit, you may return this card to the top of your Deck; if you do, put the top card of your discard into your Gauge.',
-    boostText: '+2 Power, +1 Armor.',
-    criticalText: 'Critical: +2 Speed.',
+    boostText: '[+] +2 POW, +1 ARM.',
+    criticalText: 'Critical: +2 SPD.',
     hooks: {
       // Real decision (yielded) — see interactiveAfter === 'hadoken_recycle' handling in
       // engine.js's activateStep. The attacker is asked whether to recycle.
@@ -375,7 +375,7 @@ const RYU = [
     range: [1, 1], pow: 5, spd: 3, arm: 0, grd: 6,
     text: 'Ignore Armor. Hit: Push 3.',
     boostText: 'Move 1, then take another action.',
-    criticalText: 'Critical: +2 Armor.',
+    criticalText: 'Critical: +2 ARM.',
     hooks: { hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 3); ctx.engine.logMsg(`${ctx.defender.name} is pushed ${ctx.engine.spaceWord(3)} (One Inch Punch).`); } , ignoreArmor: true },
     critical: { statMods: { arm: 2 } },
     boost: { force: 0, continuous: false, bonusAction: true, choice: { kind: 'direction', amount: 1 },
@@ -388,7 +388,7 @@ const RYU = [
   {
     key: 'shoryuken_ryu', name: 'Shoryuken', type: 'special', owner: 'ryu',
     range: [1, 1], pow: 4, spd: 5, arm: 0, grd: 0,
-    text: 'If opponent initiated the Strike, +2 Speed.',
+    text: 'If opponent initiated the Strike, +2 SPD.',
     boostText: '[+] Ignore Armor. Now: Strike. Hit: this card goes to Gauge.',
     criticalText: 'Critical, Before: Close 1.',
     hooks: {
@@ -402,7 +402,7 @@ const RYU = [
     key: 'tatsumaki_ryu', name: 'Tatsumaki Senpukyaku', type: 'special', owner: 'ryu',
     range: [1, 2], pow: 5, spd: 3, arm: 0, grd: 4,
     text: 'Before: Advance 2. Hit: If you moved past the opponent this strike, Advantage.',
-    boostText: '+1 Power, +1 Speed.',
+    boostText: '[+] +1 POW, +1 SPD.',
     hooks: {
       before(ctx) {
         const before = ctx.attacker.pos < ctx.defender.pos;
@@ -418,14 +418,14 @@ const RYU = [
     key: 'metsu_hadoken', name: 'Metsu Hadoken', type: 'ultra', owner: 'ryu', gaugeCost: 3,
     range: [3, 5], pow: 7, spd: 5, arm: 0, grd: 0,
     text: 'After: Move up to 2.',
-    boostText: '+2 Power, +2 Speed.',
+    boostText: '[+] +2 POW, +2 SPD.',
     hooks: { after(ctx) { ctx.engine.moveChoice(ctx.attacker, 2); ctx.engine.logMsg(`${ctx.attacker.name} moves up to ${ctx.engine.spaceWord(2)} (Metsu Hadoken).`); } },
     boost: { force: 1, continuous: true, statMods: { pow: 2, spd: 2 } }
   },
   {
     key: 'metsu_shoryuken', name: 'Metsu Shoryuken', type: 'ultra', owner: 'ryu', gaugeCost: 4,
     range: [1, 1], pow: 7, spd: 5, arm: 0, grd: 0,
-    text: 'If opponent initiated the Strike, +3 Speed.',
+    text: 'If opponent initiated the Strike, +3 SPD.',
     boostText: 'Move 2, then Strike.',
     hooks: { spdBonusIfDefending: 3 },
     boost: { force: 1, continuous: false, triggersStrike: true, choice: { kind: 'direction', amount: 2 },
@@ -447,7 +447,7 @@ const KEN = [
     // "Critical: +2SPD." is its own third line, gated independently.
     text: 'Ignore Armor. Before: Close 1.',
     boostText: 'Add this card to your Gauge.',
-    criticalText: 'Critical: +2 Speed.',
+    criticalText: 'Critical: +2 SPD.',
     hooks: { before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 1); ctx.engine.logMsg(`${ctx.attacker.name}'s Axe Kick closes 1 space.`); } , ignoreArmor: true },
     critical: { statMods: { spd: 2 } },
     boost: { force: 0, continuous: false, toGaugeInstead: true, resolve() {} }
@@ -456,8 +456,8 @@ const KEN = [
     key: 'hadoken_ken', name: 'Hadoken', type: 'special', owner: 'ken',
     range: [3, 6], pow: 4, spd: 4, arm: 0, grd: 0,
     text: 'After: If you hit, you may return this card to the top of your Deck; if you do, put the top card of your discard into your Gauge.',
-    boostText: '+1 Power. Now: Strike.',
-    criticalText: 'Critical: +2 Power.',
+    boostText: '[+] +1 POW. Now: Strike.',
+    criticalText: 'Critical: +2 POW.',
     hooks: {
       // Real decision (yielded) — see interactiveAfter === 'hadoken_recycle' handling in
       // engine.js's activateStep. The attacker is asked whether to recycle.
@@ -469,8 +469,8 @@ const KEN = [
   {
     key: 'knee_bash', name: 'Knee Bash', type: 'special', owner: 'ken',
     range: [1, 2], pow: 5, spd: 2, arm: 0, grd: 5,
-    text: 'If you initiated this Strike, +0~1 Range.',
-    boostText: 'Now: Draw 2. Hit: Advantage.',
+    text: 'If you initiated this Strike, +0~1 RNG.',
+    boostText: '[+] Now: Draw 2. Hit: Advantage.',
     criticalText: 'Critical, Before: Close 2.',
     hooks: { rangeMaxBonusIfInitiating: 1 },
     critical: { before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2); } },
@@ -479,8 +479,8 @@ const KEN = [
   {
     key: 'shoryuken_ken', name: 'Shoryuken', type: 'special', owner: 'ken',
     range: [1, 1], pow: 4, spd: 5, arm: 0, grd: 4,
-    text: 'If you initiated this Strike, +2 Speed.',
-    boostText: '+1 Speed. Now: Draw 1.',
+    text: 'If you initiated this Strike, +2 SPD.',
+    boostText: '[+] +1 SPD. Now: Draw 1.',
     criticalText: 'Critical, Before: Close 1.',
     hooks: { spdBonusIfInitiating: 2 },
     critical: { before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 1); } },
@@ -490,7 +490,7 @@ const KEN = [
     key: 'tatsumaki_ken', name: 'Tatsumaki Senpukyaku', type: 'special', owner: 'ken',
     range: [1, 2], pow: 5, spd: 3, arm: 0, grd: 0,
     text: 'Before: Advance 2. Hit: If you moved past the opponent this strike, Ignore Guard.',
-    boostText: '+1 Speed. Now: Strike.',
+    boostText: '[+] +1 SPD. Now: Strike.',
     hooks: {
       before(ctx) {
         const before = ctx.attacker.pos < ctx.defender.pos;
@@ -505,8 +505,8 @@ const KEN = [
   {
     key: 'guren_senpukyaku', name: 'Guren Senpukyaku', type: 'ultra', owner: 'ken', gaugeCost: 3,
     range: [1, 2], pow: 5, spd: 4, arm: 0, grd: 4,
-    text: 'Before: Advance 2. If you did NOT pass the opponent, +3 Power.',
-    boostText: '+2 Power, +2 Speed.',
+    text: 'Before: Advance 2. If you did NOT pass the opponent, +3 POW.',
+    boostText: '[+] +2 POW, +2 SPD.',
     hooks: {
       before(ctx) {
         const before = ctx.attacker.pos < ctx.defender.pos;
@@ -522,7 +522,7 @@ const KEN = [
   {
     key: 'shinryuken', name: 'Shinryuken', type: 'ultra', owner: 'ken', gaugeCost: 4,
     range: [1, 1], pow: 7, spd: 6, arm: 0, grd: 0,
-    text: 'If you initiated this Strike, +4 Power.',
+    text: 'If you initiated this Strike, +4 POW.',
     boostText: 'Close 3, then Strike.',
     hooks: { powBonusIfInitiating: 4 },
     boost: { force: 1, continuous: false, triggersStrike: true,
@@ -550,7 +550,7 @@ const CAMMY = [
     key: 'cannonball', name: 'Cannonball', type: 'special', owner: 'cammy',
     range: [1, 1], pow: 5, spd: 3, arm: 0, grd: 0,
     text: 'Before: Advance 3. Hit: Pull 3, Advantage.',
-    boostText: '+2 Speed. At the end of your next turn, add this card to your Gauge.',
+    boostText: '[+] +2 SPD. At the end of your next turn, add this card to your Gauge.',
     criticalText: 'Critical: Ignore Guard.',
     hooks: {
       before: beforeAdvance(3),
@@ -580,7 +580,7 @@ const CAMMY = [
     // player-facing string. Moved here as a real comment instead; the sustain
     // choice itself is still a genuine yielded decision, not auto-resolved — see
     // engine.js's cleanupBoosts, a generator specifically because of that.)
-    boostText: "Your Normals have \"Before: Advance 3.\" Cleanup: If you didn't use a Normal, you may sustain this card.",
+    boostText: "[+] Your Normals have \"Before: Advance 3.\" Cleanup: If you didn't use a Normal, you may sustain this card.",
     hooks: {
       before: beforeAdvance(2),
       // Order-dependent (this card's OWN activation must actually resolve its
@@ -594,7 +594,7 @@ const CAMMY = [
   {
     key: 'razors_edge_slicer', name: "Razor's Edge Slicer", type: 'special', owner: 'cammy',
     range: [1, 1], pow: 4, spd: 1, arm: 0, grd: 0,
-    text: 'Before: Advance 4. Hit: If the opponent is at the edge of the arena, +2 Power.',
+    text: 'Before: Advance 4. Hit: If the opponent is at the edge of the arena, +2 POW.',
     boostText: 'Move 3.',
     criticalText: "Critical: Attacks at range 4 or 5 don't hit you.",
     hooks: {
@@ -613,7 +613,7 @@ const CAMMY = [
     range: [1, 1], pow: 5, spd: 4, arm: 0, grd: 0,
     text: 'Before: Advance 4.',
     boostText: 'If the opponent is at range 1, Push 3.',
-    criticalText: 'Critical: +1 Armor, +4 Guard.',
+    criticalText: 'Critical: +1 ARM, +4 GRD.',
     hooks: { before: beforeAdvance(4) },
     critical: { statMods: { arm: 1, grd: 4 } },
     boost: { force: 0, continuous: false,
@@ -623,14 +623,14 @@ const CAMMY = [
     key: 'cqc', name: 'CQC', type: 'ultra', owner: 'cammy', gaugeCost: 3,
     range: [1, 1], pow: 6, spd: 2, arm: 0, grd: 0,
     text: "Attacks at range 1 don't hit you. Hit: Push or Pull any number of spaces.",
-    boostText: "Attacks at range 1 don't hit you. At the end of your next turn, add this card to your Gauge.",
+    boostText: "[+] Attacks at range 1 don't hit you. At the end of your next turn, add this card to your Gauge.",
     hooks: { interactiveHit: 'grasp_move', moveMin: 0, moveMax: 8 , rangeImmuneRanges: [1] },
     boost: { force: 0, continuous: true, rangeImmuneRanges: [1], expireToGaugeAfterTurns: 1 }
   },
   {
     key: 'gyro_drive_smasher', name: 'Gyro Drive Smasher', type: 'ultra', owner: 'cammy', gaugeCost: 2,
     range: [1, 1], pow: 5, spd: 2, arm: 0, grd: 0,
-    text: "Attacks at range 4 or 5 don't hit you. Before: Advance as far as possible. Hit: Pull any number of spaces; +1 Power for each space pulled this way.",
+    text: "Attacks at range 4 or 5 don't hit you. Before: Advance as far as possible. Hit: Pull any number of spaces; +1 POW for each space pulled this way.",
     boostText: 'Retreat up to 3, then Strike.',
     hooks: {
       rangeImmuneRanges: [4, 5],
@@ -657,7 +657,7 @@ const ZANGIEF = [
     key: 'atomic_suplex', name: 'Atomic Suplex', type: 'special', owner: 'zangief',
     range: [1, 1], pow: 4, spd: 6, arm: 0, grd: 0,
     text: 'Hit: Push 3.',
-    boostText: '+2 Armor. Now: Close 2.',
+    boostText: '[+] +2 ARM. Now: Close 2.',
     criticalText: 'Critical, After: Close 3.',
     hooks: { hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 3); ctx.engine.logMsg(`${ctx.defender.name} is pushed ${ctx.engine.spaceWord(3)} (Atomic Suplex).`); } },
     critical: { after(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 3); ctx.engine.logMsg(`${ctx.attacker.name} closes ${ctx.engine.spaceWord(3)} (Atomic Suplex Critical).`); } },
@@ -669,7 +669,7 @@ const ZANGIEF = [
     text: 'After: Close 2.',
     // "+0~1 Range" is auto-resolved to +1 per the header comment's "up to X" rule —
     // that's an implementation note, not player-facing text, so it stays out of boostText.
-    boostText: "+0~1 Range. Now: Strike.",
+    boostText: "[+] +0~1 RNG. Now: Strike.",
     criticalText: "Critical: Attacks at range 4 or more don't hit you.",
     hooks: { after(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2); ctx.engine.logMsg(`${ctx.attacker.name} closes ${ctx.engine.spaceWord(2)} (Banishing Flat).`); } },
     critical: { rangeImmuneRanges: [4, 5, 6, 7, 8] },
@@ -721,7 +721,7 @@ const ZANGIEF = [
     key: 'spinning_piledriver', name: 'Spinning Piledriver', type: 'special', owner: 'zangief',
     range: [1, 1], pow: 5, spd: 4, arm: 0, grd: 0,
     text: 'Ignore Armor, Guard. Hit: The opponent must discard a card at random.',
-    boostText: '+2 Armor. After: If you were hit this Strike, add this card to your Gauge.',
+    boostText: '[+] +2 ARM. After: If you were hit this Strike, add this card to your Gauge.',
     hooks: { hit(ctx) { ctx.engine.randomDiscardFromHand(ctx.defender, 1); } , ignoreArmor: true, ignoreGuard: true },
     boost: { force: 0, continuous: true, statMods: { arm: 2 }, toGaugeIfWasHitThisStrike: true }
   },
@@ -742,7 +742,7 @@ const ZANGIEF = [
     key: 'ultimate_atomic_buster', name: 'Ultimate Atomic Buster', type: 'ultra', owner: 'zangief', gaugeCost: 4,
     range: [1, 1], pow: 11, spd: 5, arm: 0, grd: 0,
     text: 'Hit: You and the opponent discard all cards.',
-    boostText: '+1 Power, Stun Immunity. After: If you were hit this Strike, add this card to your Gauge.',
+    boostText: '[+] +1 POW, Stun Immunity. After: If you were hit this Strike, add this card to your Gauge.',
     hooks: { hit(ctx) { ctx.engine.discardAllHand(ctx.attacker); ctx.engine.discardAllHand(ctx.defender); ctx.engine.logMsg(`${ctx.attacker.name} and ${ctx.defender.name} discard all cards.`); } },
     boost: { force: 0, continuous: true, statMods: { pow: 1 }, stunImmune: true, toGaugeIfWasHitThisStrike: true }
   },
@@ -905,7 +905,8 @@ const CVIPER = [
   {
     key: 'burning_kick', name: 'Burning Kick', type: 'special', owner: 'cviper',
     range: [2, 3], pow: 4, spd: 5, arm: 0, grd: 0,
-    text: 'Critical, Hit: Opponent has -2 POW, Advantage.\nAfter: Close 1.',
+    text: 'After: Close 1.',
+    criticalText: 'Critical, Hit: Opponent has -2 POW, Advantage.',
     boostText: '[+] +1 POW, Ignore Armor.',
     hooks: {
       after(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 1); ctx.engine.logMsg(`${ctx.attacker.name}'s Burning Kick closes 1 space.`); }
@@ -938,7 +939,8 @@ const CVIPER = [
   {
     key: 'seismic_hammer', name: 'Seismic Hammer', type: 'special', owner: 'cviper',
     range: [2, 5], pow: 5, spd: 1, arm: 0, grd: 0,
-    text: 'Critical: +3 SPD.\nAfter: Move up to 2.',
+    text: 'After: Move up to 2.',
+    criticalText: 'Critical: +3 SPD.',
     boostText: '[+] +1 POW, +5 GRD.',
     hooks: {
       after(ctx) {
@@ -957,7 +959,8 @@ const CVIPER = [
   {
     key: 'temple_massage', name: 'Temple Massage', type: 'special', owner: 'cviper',
     range: [1, 1], pow: 4, spd: 4, arm: 0, grd: 0,
-    text: 'Critical,\nHit: Draw 3 cards.\nHit: Spend up to {4} Force; +1 POW each.',
+    text: 'Hit: Spend up to {4}; +1 POW each.',
+    criticalText: 'Critical, Hit: Draw 3 cards.',
     boostText: 'Search discard for a Continuous Boost.\nYou may play it, paying costs.',
     hooks: {
       optionalForceSpendForPow: { max: 4, powPerForce: 1 }
@@ -970,8 +973,9 @@ const CVIPER = [
   {
     key: 'thunder_knuckle', name: 'Thunder Knuckle', type: 'special', owner: 'cviper',
     range: [1, 1], pow: 3, spd: 5, arm: 0, grd: 0,
-    text: 'Critical: Ignore Guard.\nBefore: Close 1.',
-    boostText: '[+] Hit: Spend up to {4} Force; +1 POW each.',
+    text: 'Before: Close 1.',
+    criticalText: 'Critical: Ignore Guard.',
+    boostText: '[+] Hit: Spend up to {4}; +1 POW each.',
     hooks: {
       before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 1); }
     },
@@ -1010,7 +1014,8 @@ const VEGA = [
   {
     key: 'flying_barcelona_attack', name: 'Flying Barcelona Attack', type: 'special', owner: 'vega',
     range: [1, 2], pow: 5, spd: 3, arm: 0, grd: 0,
-    text: 'Critical: +2 POW.\nBefore: Advance as far as possible, then Close 1.',
+    text: 'Before: Advance as far as possible, then Close 1.',
+    criticalText: 'Critical: +2 POW.',
     boostText: 'Advance as far as possible.',
     hooks: {
       before(ctx) {
@@ -1045,7 +1050,8 @@ const VEGA = [
   {
     key: 'pounce', name: 'Pounce', type: 'special', owner: 'vega',
     range: [1, 2], pow: 5, spd: 2, arm: 0, grd: 4,
-    text: 'Critical: +2 ARM.\nBefore: Close 2.\nHit: Opponent discards a random card.',
+    text: 'Before: Close 2.\nHit: Opponent discards a random card.',
+    criticalText: 'Critical: +2 ARM.',
     boostText: 'Retreat up to 2, then Strike.',
     hooks: {
       before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2); },
@@ -1078,7 +1084,8 @@ const VEGA = [
   {
     key: 'scarlet_terror', name: 'Scarlet Terror', type: 'special', owner: 'vega',
     range: [1, 2], pow: 3, spd: 4, arm: 0, grd: 0,
-    text: 'Critical: +2 SPD.\nBefore: Close 2.',
+    text: 'Before: Close 2.',
+    criticalText: 'Critical: +2 SPD.',
     boostText: 'If at edge of arena, move to any space and Strike.\nYou get innate bonuses during this Strike.',
     hooks: {
       before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2); }
@@ -1092,7 +1099,8 @@ const VEGA = [
   {
     key: 'sky_high_claw', name: 'Sky High Claw', type: 'special', owner: 'vega',
     range: [1, 1], pow: 4, spd: 3, arm: 0, grd: 0,
-    text: 'Critical: +2 POW.\nBefore: Close 3.',
+    text: 'Before: Close 3.',
+    criticalText: 'Critical: +2 POW.',
     boostText: 'Move 3.\nIf moved past opponent,\nput a Continuous Boost from discard into play.',
     hooks: {
       before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 3); }
@@ -1153,7 +1161,8 @@ const AKUMA = [
   {
     key: 'gohadoken', name: 'Gohadoken', type: 'special', owner: 'akuma',
     range: [2, 6], pow: 5, spd: 4, arm: 0, grd: 0,
-    text: 'Critical: +1 SPD, -2 POW.',
+    text: '',
+    criticalText: 'Critical: +1 SPD, -2 POW.',
     boostText: '[+] +1 POW.\nNow: Spend up to 5 life to draw that many cards.',
     critical: { statMods: { spd: 1, pow: -2 } },
     // HARD PART: "spend up to X life to draw that many cards" needs a new
@@ -1180,7 +1189,8 @@ const AKUMA = [
   {
     key: 'hyakkishu', name: 'Hyakkishu', type: 'special', owner: 'akuma',
     range: [1, 1], pow: 4, spd: 4, arm: 0, grd: 0,
-    text: "Critical: Ignore Armor.\nBefore: Close 2.\nAfter: For the rest of the Strike, attacks at range 1 don't hit you.",
+    text: "Before: Close 2.\nAfter: For the rest of the Strike, attacks at range 1 don't hit you.",
+    criticalText: "Critical: Ignore Armor.",
     boostText: '[+] Now: Strike. The opponent sets their card first.\nAfter: Add this card to your Gauge.',
     notes: 'You still win SPD ties.',
     critical: { ignoreArmor: true },
@@ -1209,7 +1219,8 @@ const AKUMA = [
   {
     key: 'zugaihasatsu', name: 'Zugaihasatsu', type: 'special', owner: 'akuma',
     range: [1, 2], pow: 3, spd: 5, arm: 0, grd: 0,
-    text: 'Critical, Hit: Advantage.\nHit: If the opponent has 4+ Guard, +2 POW.',
+    text: 'Hit: If the opponent has 4+ Guard, +2 POW.',
+    criticalText: 'Critical, Hit: Advantage.',
     boostText: '[+] +2 POW.\nHit: Add this card to your Gauge.',
     critical: { hit(ctx) { ctx.engine.grantAdvantage(ctx.attacker, 'Zugaihasatsu'); } },
     hooks: {
@@ -1257,7 +1268,8 @@ const GUILE = [
   {
     key: 'flash_kick', name: 'Flash Kick', type: 'special', owner: 'guile',
     range: [1, 2], pow: 4, spd: 3, arm: 1, grd: 4,
-    text: 'Critical: +2 POW.\nHit: Push 2.\nAfter: Move 1.',
+    text: 'Hit: Push 2.\nAfter: Move 1.',
+    criticalText: 'Critical: +2 POW.',
     boostText: '[+] +2 POW.\nAt the end of your next turn, add this card to your Gauge.',
     critical: { statMods: { pow: 2 } },
     hooks: {
@@ -1272,7 +1284,8 @@ const GUILE = [
   {
     key: 'reverse_spin_kick', name: 'Reverse Spin Kick', type: 'special', owner: 'guile',
     range: [1, 2], pow: 5, spd: 3, arm: 0, grd: 0,
-    text: 'Ignore Guard.\nCritical, Hit: The opponent must discard 2 cards at random.',
+    text: 'Ignore Guard.',
+    criticalText: 'Critical, Hit: The opponent must discard 2 cards at random.',
     boostText: '[+] +1 ARM, +3 GRD.\nAt the end of your next turn, add this card to your Gauge.',
     critical: { hit(ctx) { ctx.engine.randomDiscardFromHand(ctx.defender, 2); } },
     hooks: { ignoreGuard: true },
@@ -1281,7 +1294,8 @@ const GUILE = [
   {
     key: 'sonic_boom', name: 'Sonic Boom', type: 'special', owner: 'guile',
     range: [3, 8], pow: 4, spd: 3, arm: 0, grd: 5,
-    text: 'Critical: +2 POW.\nAfter: Move 1 or 2.',
+    text: 'After: Move 1 or 2.',
+    criticalText: 'Critical: +2 POW.',
     boostText: '[+] +2 SPD.\nAt the end of your next turn, add this card to your Gauge.',
     critical: { statMods: { pow: 2 } },
     // DEFERRED: "After: Move 1 or 2"
@@ -1294,7 +1308,8 @@ const GUILE = [
   {
     key: 'spinning_back_knuckle', name: 'Spinning Back Knuckle', type: 'special', owner: 'guile',
     range: [1, 2], pow: 5, spd: 4, arm: 0, grd: 0,
-    text: 'Critical: +2 POW.\nHit: Move 1. The opponent must discard 1 card at random.',
+    text: 'Hit: Move 1. The opponent must discard 1 card at random.',
+    criticalText: 'Critical: +2 POW.',
     boostText: 'Close 2. If you are not at range 1 after this, you may take another action.',
     critical: { statMods: { pow: 2 } },
     hooks: {
@@ -1344,7 +1359,8 @@ const CHUNLI = [
   {
     key: 'flipping_axe_kick', name: 'Flipping Axe Kick', type: 'special', owner: 'chunli',
     range: [1, 2], pow: 3, spd: 5, arm: 0, grd: 0,
-    text: 'Critical: +2 POW.\nBefore: Advance 2.',
+    text: 'Before: Advance 2.',
+    criticalText: 'Critical: +2 POW.',
     boostText: '[+] +1 POW.\nHit: Advantage and add this card to your Gauge.',
     critical: { statMods: { pow: 2 } },
     hooks: {
@@ -1359,7 +1375,8 @@ const CHUNLI = [
     // It previously carried an invented `range: [1,1]`, which let it hit at range 1
     // without ever moving past the opponent — a stat that does not exist on the card.
     range: null, rangeIncludeIfSideSwapped: true, pow: 5, spd: 5, arm: 0, grd: 0,
-    text: "Before: Advance 3. If you moved past the opponent with this movement, your attack's range includes them.\nCritical, Hit: +1 POW and draw 1.",
+    text: "Before: Advance 3. If you moved past the opponent with this movement, your attack's range includes them.",
+    criticalText: "Critical, Hit: +1 POW and draw 1.",
     boostText: '[+] +1 SPD.\nHit: Advantage and add this card to your Gauge.',
     critical: { hit(ctx) { ctx.powBonus = (ctx.powBonus || 0) + 1; ctx.engine.draw(ctx.attacker, 1); } },
     hooks: {
@@ -1379,7 +1396,8 @@ const CHUNLI = [
   {
     key: 'kikoken', name: 'Kikoken', type: 'special', owner: 'chunli',
     range: [3, 5], pow: 4, spd: 2, arm: 0, grd: 4,
-    text: 'Critical: +4 ARM.\nAfter: Lose all Armor, then Move 1.',
+    text: 'After: Lose all Armor, then Move 1.',
+    criticalText: 'Critical: +4 ARM.',
     boostText: '[+] Ignore Armor\nNow: Strike.\nHit: Add this card to your Gauge.',
     critical: { statMods: { arm: 4 } },
     // DEFERRED: "After: Lose all Armor, then Move 1"
@@ -1392,7 +1410,8 @@ const CHUNLI = [
   {
     key: 'lightning_legs', name: 'Lightning Legs', type: 'special', owner: 'chunli',
     range: [1, 2], pow: 3, spd: 6, arm: 0, grd: 0,
-    text: 'Critical,\nAfter: If you hit, you may return this card to the top of your deck. If you do, sustain one of your Boosts.',
+    text: '',
+    criticalText: 'Critical, After: If you hit, you may return this card to the top of your deck. If you do, sustain one of your Boosts.',
     boostText: '[+] After: If you hit, return your attack to the top of your deck and add this card to your Gauge.',
     critical: {},
     // DEFERRED: "return this card to top of deck" / "sustain one of your Boosts"
@@ -1425,7 +1444,8 @@ const CHUNLI = [
   {
     key: 'hosenka', name: 'Hosenka', type: 'ultra', owner: 'chunli', gaugeCost: 4,
     range: [1, 2], pow: 9, spd: 4, arm: 0, grd: 0,
-    text: 'Critical: +2 POW.\nBefore: Close 2.',
+    text: 'Before: Close 2.',
+    criticalText: 'Critical: +2 POW.',
     boostText: 'The opponent must discard 3 Normals, or reveal their hand and discard all Normals.',
     critical: { statMods: { pow: 2 } },
     hooks: {
@@ -1585,7 +1605,8 @@ const MBISON = [
   {
     key: 'devil_reverse', name: 'Devil Reverse', type: 'special', owner: 'mbison',
     range: [1, 2], pow: 5, spd: 5, arm: 0, grd: 0,
-    text: 'Critical, Hit: Advance or Retreat 3.\nAfter: Retreat up to 2.',
+    text: 'After: Retreat up to 2.',
+    criticalText: 'Critical, Hit: Advance or Retreat 3.',
     boostText: 'If the opponent has more cards in hand than you, draw 3. Add this card to your Gauge.',
     notes: "It's called Bison Dollars.",
     critical: {
@@ -1603,7 +1624,8 @@ const MBISON = [
   {
     key: 'head_stomp_mbison', name: 'Head Stomp', type: 'special', owner: 'mbison',
     range: [2, 3], pow: 5, spd: 5, arm: 0, grd: 0,
-    text: 'Critical: +1 POW, +1 SPD.\nAfter: Close 2. If the opponent is stunned, Push or Pull up to 2.',
+    text: 'After: Close 2. If the opponent is stunned, Push or Pull up to 2.',
+    criticalText: 'Critical: +1 POW, +1 SPD.',
     boostText: '[+] Stun Immunity\nYour attacks are Critical.',
     critical: { statMods: { pow: 1, spd: 1 } },
     hooks: {
@@ -1616,7 +1638,8 @@ const MBISON = [
   {
     key: 'psycho_crusher', name: 'Psycho Crusher', type: 'special', owner: 'mbison',
     range: [1, 2], pow: 4, spd: 4, arm: 0, grd: 0,
-    text: 'Before: Advance 3.\nCritical, Hit: Advance or Retreat 3, then draw.',
+    text: 'Before: Advance 3.',
+    criticalText: 'Critical, Hit: Advance or Retreat 3, then draw.',
     boostText: '[+] +1 POW for each card in your Gauge (max 5)',
     hooks: {
       before(ctx) { ctx.engine.advanceSelf(ctx.attacker, ctx.defender, 3, true); },
@@ -1631,7 +1654,8 @@ const MBISON = [
   {
     key: 'sliding_kick', name: 'Sliding Kick', type: 'special', owner: 'mbison',
     range: [1, 1], pow: 4, spd: 5, arm: 0, grd: 3,
-    text: 'Before: Close 2.\nCritical, Hit: +2 POW, Push 2.',
+    text: 'Before: Close 2.',
+    criticalText: 'Critical, Hit: +2 POW, Push 2.',
     boostText: 'Retreat 2. If you are at range 3, take another action.',
     hooks: {
       before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2); },
@@ -1647,7 +1671,8 @@ const MBISON = [
   {
     key: 'somersault_skull_diver', name: 'Somersault Skull Diver', type: 'special', owner: 'mbison',
     range: [1, 1], pow: 4, spd: 4, arm: 0, grd: 0,
-    text: 'Critical: +1 POW, +6 GRD and Ignore Armor.\nBefore: Advance 1 or 2.\nHit: Push 2.',
+    text: 'Before: Advance 1 or 2.\nHit: Push 2.',
+    criticalText: 'Critical: +1 POW, +6 GRD and Ignore Armor.',
     boostText: 'Name a card. Opponent must discard that card or reveal a hand with none.\nIf a card was discarded this way, Strike.',
     critical: { statMods: { pow: 1, grd: 6 }, ignoreArmor: true },
     hooks: {
@@ -1673,7 +1698,8 @@ const MBISON = [
   {
     key: 'nightmare_booster', name: 'Nightmare Booster', type: 'ultra', owner: 'mbison', gaugeCost: 3,
     range: [2, 3], pow: 6, spd: 6, arm: 0, grd: 0,
-    text: "Critical, Hit: Opponent's attack doesn't hit, Advantage.\nAfter: Close 1 or 2.",
+    text: "After: Close 1 or 2.",
+    criticalText: "Critical, Hit: Opponent's attack doesn't hit, Advantage.",
     boostText: 'Reveal your hand. Add the top 3 cards of discard to Gauge.',
     critical: {
       hit(ctx) {
@@ -1698,7 +1724,8 @@ const MBISON = [
   {
     key: 'psycho_punisher', name: 'Psycho Punisher', type: 'ultra', owner: 'mbison', gaugeCost: 3,
     range: [1, 2], pow: 7, spd: 4, arm: 0, grd: 4,
-    text: 'Before: Close 2.\nCritical, Hit: +2 POW, Advantage.\nAfter: Advance 1 or 2.',
+    text: 'Before: Close 2.\nAfter: Advance 1 or 2.',
+    criticalText: 'Critical, Hit: +2 POW, Advantage.',
     boostText: 'Move up to 5.',
     hooks: {
       before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2); },
@@ -1719,7 +1746,8 @@ const SAGAT = [
   {
     key: 'low_step_kick', name: 'Low Step Kick', type: 'special', owner: 'sagat',
     range: [1, 2], pow: 2, spd: 5, arm: 0, grd: 0,
-    text: 'Critical: Ignore Guard.\nBefore: Close 1.',
+    text: 'Before: Close 1.',
+    criticalText: 'Critical: Ignore Guard.',
     boostText: '[+] If your next attack is "Tiger Uppercut", it has +2 POW, +2 SPD, +2 GRD, and is Critical.',
     critical: { ignoreGuard: true },
     hooks: {
@@ -1738,7 +1766,8 @@ const SAGAT = [
   {
     key: 'low_tiger_shot', name: 'Low Tiger Shot', type: 'special', owner: 'sagat',
     range: [3, 8], pow: 5, spd: 2, arm: 0, grd: 5,
-    text: 'Critical, Hit: +1 POW, draw 1.\nHit: Push 1.\nAfter: If you hit, you may return this card to the top of your deck. If you do, add top of discard to Gauge.',
+    text: 'Hit: Push 1.\nAfter: If you hit, you may return this card to the top of your deck. If you do, add top of discard to Gauge.',
+    criticalText: 'Critical, Hit: +1 POW, draw 1.',
     boostText: 'Retreat 2. If you are at range 3, take another action.',
     critical: { hit(ctx) { ctx.powBonus = (ctx.powBonus || 0) + 1; ctx.engine.draw(ctx.attacker, 1); } },
     hooks: {
@@ -1755,7 +1784,8 @@ const SAGAT = [
   {
     key: 'tiger_knee', name: 'Tiger Knee', type: 'special', owner: 'sagat',
     range: [1, 1], pow: 5, spd: 3, arm: 0, grd: 4,
-    text: 'Before: Close 2.\nHit: Advantage.\nCritical, After: If the opponent is stunned, Push 3.',
+    text: 'Before: Close 2.\nHit: Advantage.',
+    criticalText: 'Critical, After: If the opponent is stunned, Push 3.',
     boostText: '[+] +1 SPD.\nHit: Add this card to your Gauge.',
     hooks: {
       before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2); },
@@ -1770,12 +1800,14 @@ const SAGAT = [
         if (opponentWasStunned && ctx.criticalPaid) ctx.engine.pushAway(ctx.defender, ctx.attacker, 3);
       },
     },
+    critical: { inlineEffect: true },
     boost: { force: 0, continuous: true, statMods: { spd: 1 }, toGaugeIfHitThisStrike: true }
   },
   {
     key: 'tiger_shot', name: 'Tiger Shot', type: 'special', owner: 'sagat',
     range: [2, 5], pow: 3, spd: 4, arm: 0, grd: 0,
-    text: 'Critical, Hit: Draw 1, then opponent must discard 1.\nHit: Push 1. Add the top card of your discard to Gauge, then draw 1.',
+    text: 'Hit: Push 1. Add the top card of your discard to Gauge, then draw 1.',
+    criticalText: 'Critical, Hit: Draw 1, then opponent must discard 1.',
     boostText: '[+] +0~1 RNG.\nNow: Strike.',
     critical: { hit(ctx) { ctx.engine.draw(ctx.attacker, 1); ctx.engine.randomDiscardFromHand(ctx.defender, 1); } },
     hooks: {
@@ -1792,7 +1824,8 @@ const SAGAT = [
   {
     key: 'tiger_uppercut', name: 'Tiger Uppercut', type: 'special', owner: 'sagat',
     range: [1, 1], pow: 4, spd: 4, arm: 3, grd: 3,
-    text: 'Before: Close 1.\nCritical, Hit: Push 2.\nAfter: Lose all Armor.',
+    text: 'Before: Close 1.\nAfter: Lose all Armor.',
+    criticalText: 'Critical, Hit: Push 2.',
     boostText: 'If the opponent is at range 1, they must discard 2 cards at random. Then, Strike.',
     critical: { hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 2); } },
     hooks: {
@@ -1836,8 +1869,9 @@ const BLANKA = [
   {
     key: 'blanka_rolling_attack', name: 'Rolling Attack', type: 'special', owner: 'blanka',
     range: [1, 2], pow: 4, spd: 4, arm: 0, grd: 0,
-    text: 'Before: Advance up to 3.\nHit: Retreat 2.\nCritical: +2 POW. If you moved past your opponent during this Strike, After: Retreat 2.',
-    boostText: '[+] Coward Crouch — If the opponent\'s attack has a Max Range of 3 or greater, +2 ARM and +2 GRD.',
+    text: 'Before: Advance up to 3.\nHit: Retreat 2.',
+    boostText: '[+] If the opponent\'s attack has a Max Range of 3 or greater, +2 ARM and +2 GRD.',
+    criticalText: 'Critical: +2 POW. If you moved past your opponent during this Strike, After: Retreat 2.',
     hooks: {
       beforeInteractiveMove: { kind: 'advance', min: 0, max: 3 },
       hit(ctx) { ctx.engine.retreatSelf(ctx.attacker, ctx.defender, 2); },
@@ -1860,8 +1894,9 @@ const BLANKA = [
   {
     key: 'blanka_electric_thunder', name: 'Electric Thunder', type: 'special', owner: 'blanka',
     range: [1, 1], pow: 4, spd: 4, arm: 0, grd: 5,
-    text: 'Whenever your opponent hits you at Range 1 during this Strike, they lose 2 Life.\nHit: You may Push 1.\nCritical: +1 Max Range and +2 GRD.',
-    boostText: '[+] Static Charge — +2 POW, +2 GRD. Whenever your opponent hits you at Range 1 during this Strike, gain 1 Gauge and draw 1 card.',
+    text: 'Whenever your opponent hits you at Range 1 during this Strike, they lose 2 Life.\nHit: You may Push 1.',
+    boostText: '[+] +2 POW, +2 GRD. Whenever your opponent hits you at Range 1 during this Strike, gain 1 Gauge and draw 1 card.',
+    criticalText: 'Critical: +0~1 RNG and +2 GRD.',
     hooks: {
       onWasHitAtRange1(ctx) {
         ctx.engine.loseLife(ctx.attacker, 2, `${ctx.defender.name}'s Electric Thunder`);
@@ -1880,8 +1915,9 @@ const BLANKA = [
   {
     key: 'blanka_vertical_roll', name: 'Vertical Roll', type: 'special', owner: 'blanka',
     range: [1, 2], pow: 4, spd: 4, arm: 0, grd: 4,
-    text: 'If the opponent\'s attack has Speed 5 or greater, +3 GRD.\nAfter: Retreat 1.\nCritical: +2 POW and Ignore Armor.',
-    boostText: 'Backstep Roll — Retreat 1, then Advance up to 3.',
+    text: 'If the opponent\'s attack has Speed 5 or greater, +3 GRD.\nAfter: Retreat 1.',
+    boostText: 'Retreat 1, then Advance up to 3.',
+    criticalText: 'Critical: +2 POW and Ignore Armor.',
     hooks: {
       statModsVsOpponentAttack(info) {
         return (info && info.oppSpd != null && info.oppSpd >= 5) ? { grd: 3 } : {};
@@ -1894,7 +1930,7 @@ const BLANKA = [
       choice: { kind: 'self_advance', retreatFirst: 1, min: 0, max: 3 },
       resolve(ctx) {
         ctx.engine.retreatSelf(ctx.player, ctx.opponent, 1);
-        const steps = (ctx.extra && ctx.extra.advanceSteps != null) ? Math.max(0, Math.min(3, ctx.extra.advanceSteps | 0)) : 3;
+        const steps = (ctx.advanceSteps != null) ? Math.max(0, Math.min(3, ctx.advanceSteps | 0)) : 3;
         if (steps > 0) ctx.engine.advanceSelf(ctx.player, ctx.opponent, steps, true);
       },
     },
@@ -1902,8 +1938,9 @@ const BLANKA = [
   {
     key: 'blanka_wild_fang', name: 'Wild Fang', type: 'special', owner: 'blanka',
     range: [1, 1], pow: 3, spd: 5, arm: 0, grd: 0,
-    text: 'Ignore Guard.\nBefore: You may spend up to 2 Force. This attack gains +2 POW for each Force spent.\nHit: Retreat 2, then Pull 1.\nCritical: +1 SPD. Hit: Gain Advantage.',
-    boostText: '[+] Overcharge — +1 POW. At the end of the Strike, if your opponent is at Range 1~2, they lose 2 Life.',
+    text: 'Ignore Guard.\nBefore: You may spend up to {2}. This attack gains +2 POW for each Force spent.\nHit: Retreat 2, then Pull 1.',
+    boostText: '[+] +1 POW. At the end of the Strike, if your opponent is at Range 1~2, they lose 2 Life.',
+    criticalText: 'Critical: +1 SPD. Hit: Gain Advantage.',
     hooks: {
       ignoreGuard: true,
       beforeOptionalForceSpendForPow: { max: 2, powPerForce: 2 },
@@ -1918,6 +1955,7 @@ const BLANKA = [
     },
     boost: {
       force: 1, continuous: true, statMods: { pow: 1 },
+      onEndOfStrikeMaxRange: 2,
       onEndOfStrike(engine, owner, opponent) {
         const d = engine.range(owner, opponent);
         if (d >= 1 && d <= 2 && opponent.life > 0) {
@@ -1929,8 +1967,9 @@ const BLANKA = [
   {
     key: 'blanka_amazon_river_run', name: 'Amazon River Run', type: 'special', owner: 'blanka',
     range: [1, 1], pow: 4, spd: 3, arm: 0, grd: 4,
-    text: 'If the opponent\'s attack has a Min Range of 2 or greater, +2 SPD and +2 GRD.\nBefore: Close 2.\nHit: Gain Advantage.\nCritical: +1 POW. Opponent\'s attacks with a Min Range of 2 or greater do not hit you.',
-    boostText: 'Jungle Stalker — Advance up to 2, then Strike.',
+    text: 'If the opponent\'s attack has a Min Range of 2 or greater, +2 SPD and +2 GRD.\nBefore: Close 2.\nHit: Gain Advantage.',
+    boostText: 'Advance up to 2, then Strike.',
+    criticalText: 'Critical: +1 POW. Opponent\'s attacks with a Min Range of 2 or greater do not hit you.',
     hooks: {
       statModsVsOpponentAttack(info) {
         return (info && info.oppMinRange != null && info.oppMinRange >= 2) ? { spd: 2, grd: 2 } : {};
@@ -1944,7 +1983,7 @@ const BLANKA = [
       choice: { kind: 'self_advance', min: 0, max: 2 },
       triggersStrike: true,
       resolve(ctx) {
-        const steps = (ctx.extra && ctx.extra.advanceSteps != null) ? Math.max(0, Math.min(2, ctx.extra.advanceSteps | 0)) : 2;
+        const steps = (ctx.advanceSteps != null) ? Math.max(0, Math.min(2, ctx.advanceSteps | 0)) : 2;
         if (steps > 0) ctx.engine.advanceSelf(ctx.player, ctx.opponent, steps, true);
       },
     },
@@ -1953,7 +1992,7 @@ const BLANKA = [
     key: 'blanka_ground_shave_rolling', name: 'Ground Shave Rolling', type: 'ultra', owner: 'blanka', gaugeCost: 2,
     range: [1, 2], pow: 5, spd: 4, arm: 0, grd: 2,
     text: 'Before: Advance up to 3.\nIf you moved past your opponent during this Strike, +2 POW and Ignore Guard.\nAfter: Retreat 1.',
-    boostText: '[+] Primal Roar — +2 POW and +1 SPD.',
+    boostText: '[+] +2 POW and +1 SPD.',
     hooks: {
       beforeInteractiveMove: { kind: 'advance', min: 0, max: 3 },
       bonusIfSideSwapped: { pow: 2, ignoreGuard: true },
@@ -1965,7 +2004,7 @@ const BLANKA = [
     key: 'blanka_shout_of_earth', name: 'Shout of Earth', type: 'ultra', owner: 'blanka', gaugeCost: 3,
     range: [1, 3], pow: 7, spd: 3, arm: 0, grd: 0,
     text: 'Stun Immunity and Ignore Armor.\nWhile at Range 1, +2 POW.\nHit: You may Push 2.',
-    boostText: '[+] Direct Current — +1 POW, Ignore Armor, and Stun Immunity.',
+    boostText: '[+] +1 POW, Ignore Armor, and Stun Immunity.',
     hooks: {
       stunImmune: true,
       ignoreArmor: true,
@@ -1980,35 +2019,37 @@ const BLANKA = [
 const DHALSIM = [
   {
     key: 'dhalsim_yoga_fire', name: 'Yoga Fire', type: 'special', owner: 'dhalsim',
-    range: [2, 5], pow: 3, spd: 4, arm: 0, grd: 0,
-    text: 'Hit: Push 1.\nCritical: +2 POW and +0~1 RNG.',
-    boostText: 'Yoga Meditation — Look at the top 3 cards of your deck. Put 1 into your hand and the rest on the top or bottom of your deck in any order. If you are at Range 4 or greater, add the top card of your deck to your Gauge.',
+    range: [2, 5], pow: 4, spd: 5, arm: 0, grd: 0,
+    text: 'Hit: Push 1.',
+    boostText: 'Look at the top 4 cards of your deck. Put 1 into your hand and the rest on the top or bottom of your deck in any order.\nTake another action.',
+    criticalText: 'Critical: +1 POW and +0~1 RNG.',
     hooks: {
       hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 1); },
     },
-    critical: { statMods: { pow: 2 }, rangeMaxBonus: 1 },
+    critical: { statMods: { pow: 1 }, rangeMaxBonus: 1 },
     boost: {
-      force: 0, continuous: false,
-      choice: { kind: 'deck_arrange', count: 3, pickToHand: 1 },
-      afterArrange: { gaugeTopIfRangeAtLeast: 4 },
+      force: 0, continuous: false, bonusAction: true,
+      choice: { kind: 'deck_arrange', count: 4, pickToHand: 1 },
     },
   },
   {
     key: 'dhalsim_yoga_flame', name: 'Yoga Flame', type: 'special', owner: 'dhalsim',
-    range: [1, 2], pow: 5, spd: 3, arm: 0, grd: 3,
-    text: 'Hit: Push 2.\nCritical: +1 POW and Ignore Guard.',
-    boostText: '[+] Breath of Agni — +2 POW and Ignore Guard.',
+    range: [1, 2], pow: 5, spd: 3, arm: 0, grd: 4,
+    text: 'Hit: Push 2.',
+    boostText: '[+] +2 POW and Ignore Guard.',
+    criticalText: 'Critical: +1 POW, Ignore Armor, and Ignore Guard.',
     hooks: {
       hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 2); },
     },
-    critical: { statMods: { pow: 1 }, ignoreGuard: true },
+    critical: { statMods: { pow: 1 }, ignoreArmor: true, ignoreGuard: true },
     boost: { force: 1, continuous: true, statMods: { pow: 2 }, ignoreGuard: true },
   },
   {
     key: 'dhalsim_yoga_blast', name: 'Yoga Blast', type: 'special', owner: 'dhalsim',
     range: [1, 3], pow: 4, spd: 3, arm: 0, grd: 3,
-    text: 'If the opponent moved during this Strike, this attack has +2 POW and +3 GRD.\nHit: Push 2.\nCritical: +1 POW and +2 GRD.',
-    boostText: '[+] Agni\'s Discipline — Now: Look at the top 3 cards of your deck and put them back on the top or bottom of your deck in any order.\n+1 SPD. Hit: Push 1.',
+    text: 'If the opponent moved at least 1 space during this Strike, this attack has +2 POW and +3 GRD.\nHit: Push 2.',
+    boostText: '[+] Now: Look at the top 3 cards of your deck. Put 1 into your hand and the rest on the top or bottom of your deck in any order.\n+1 SPD. Hit: Push 1.',
+    criticalText: 'Critical: +1 POW and +2 GRD.',
     hooks: {
       powAndGuardBonusIfOppMoved: { pow: 2, grd: 3 },
       hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 2); },
@@ -2017,15 +2058,16 @@ const DHALSIM = [
     boost: {
       force: 1, continuous: true,
       statMods: { spd: 1 },
-      choice: { kind: 'deck_arrange', count: 3, pickToHand: 0 },
+      choice: { kind: 'deck_arrange', count: 3, pickToHand: 1 },
       onHit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 1); },
     },
   },
   {
     key: 'dhalsim_yoga_mummy', name: 'Yoga Mummy', type: 'special', owner: 'dhalsim',
     range: [1, 2], pow: 3, spd: 5, arm: 0, grd: 0,
-    text: 'Before: Close 2.\nHit: Push 1.\nCritical: +1 POW. Hit: Gain Advantage.',
-    boostText: 'Yoga Float — Move 1, then you may Strike.',
+    text: 'Before: Close 2.\nHit: Push 1.',
+    boostText: 'Move up to 2, then Strike.',
+    criticalText: 'Critical: +1 POW. Hit: Gain Advantage.',
     hooks: {
       before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2); },
       hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 1); },
@@ -2035,21 +2077,22 @@ const DHALSIM = [
       hit(ctx) { ctx.engine.grantAdvantage(ctx.attacker, 'Yoga Mummy Critical'); },
     },
     boost: {
-      force: 1, continuous: false,
-      choice: { kind: 'direction', amount: 1 },
-      mayTriggerStrike: true,
+      force: 0, continuous: false,
+      choice: { kind: 'direction', amount: 2 },
+      triggersStrike: true,
       resolve(ctx) {
-        const dir = (ctx.extra && ctx.extra.moveDirection) || 'retreat';
-        if (dir === 'advance') ctx.engine.advanceSelf(ctx.player, ctx.opponent, 1, true);
-        else ctx.engine.retreatSelf(ctx.player, ctx.opponent, 1);
+        const dir = ctx.moveDirection || 'retreat';
+        if (dir === 'advance') ctx.engine.advanceSelf(ctx.player, ctx.opponent, 2, true);
+        else ctx.engine.retreatSelf(ctx.player, ctx.opponent, 2);
       },
     },
   },
   {
     key: 'dhalsim_yoga_teleport', name: 'Yoga Teleport', type: 'special', owner: 'dhalsim',
     range: [1, 2], pow: 2, spd: 5, arm: 0, grd: 0,
-    text: 'Before: Place yourself in any unoccupied space up to 3 spaces away (counting occupied spaces).\nCritical: +2 POW. Hit: Gain Advantage.',
-    boostText: 'Yoga Illusion — Place yourself in any unoccupied space up to 3 spaces away (counting occupied spaces). Take another turn.',
+    text: 'Before: Place yourself in any unoccupied space up to 3 spaces away (counting occupied spaces).',
+    boostText: 'Place yourself in any unoccupied space up to 3 spaces away (counting occupied spaces). Take another action.',
+    criticalText: 'Critical: +2 POW. Hit: Gain Advantage.',
     hooks: {
       beforeInteractiveMove: { kind: 'teleport', maxDist: 3 },
     },
@@ -2058,24 +2101,23 @@ const DHALSIM = [
       hit(ctx) { ctx.engine.grantAdvantage(ctx.attacker, 'Yoga Teleport Critical'); },
     },
     boost: {
-      force: 2, continuous: false,
+      force: 2, continuous: false, bonusAction: true,
       choice: { kind: 'teleport_space', maxDist: 3 },
       resolve(ctx) {
-        const dest = ctx.extra && ctx.extra.teleportSpace;
+        const dest = ctx.teleportSpace;
         const legal = ctx.engine.getTeleportSpaces(ctx.player, ctx.opponent, 3);
         const target = (Number.isInteger(dest) && legal.includes(dest)) ? dest : ctx.engine.chooseDefaultTeleportSpace(ctx.player, ctx.opponent, legal);
         if (target != null && target !== ctx.player.pos) {
           ctx.engine.placeSelf(ctx.player, ctx.opponent, target, 'Yoga Illusion');
         }
-        ctx.engine.grantAdvantage(ctx.player, 'Yoga Illusion');
       },
     },
   },
   {
-    key: 'dhalsim_yoga_inferno', name: 'Yoga Inferno', type: 'ultra', owner: 'dhalsim', gaugeCost: 3,
-    range: [1, 4], pow: 7, spd: 4, arm: 0, grd: 3,
+    key: 'dhalsim_yoga_inferno', name: 'Yoga Inferno', type: 'ultra', owner: 'dhalsim', gaugeCost: 2,
+    range: [1, 4], pow: 6, spd: 4, arm: 0, grd: 3,
     text: 'While at Range 3 or greater, this attack has +1 SPD.\nIgnore Armor.\nHit: Push 3.',
-    boostText: '[+] Spirit of Agni — +3 POW and Ignore Armor.',
+    boostText: '[+] +3 POW and Ignore Armor.',
     hooks: {
       liveStatMods(owner, opponent, engine) {
         return engine.range(owner, opponent) >= 3 ? { spd: 1 } : {};
@@ -2089,7 +2131,7 @@ const DHALSIM = [
     key: 'dhalsim_yoga_catastrophe', name: 'Yoga Catastrophe', type: 'ultra', owner: 'dhalsim', gaugeCost: 2,
     range: [2, 6], pow: 5, spd: 2, arm: 0, grd: 0,
     text: 'Stun Immunity.\nHit: Push 2 and gain Advantage.\nAfter: Move up to 2.',
-    boostText: '[+] Yoga Sunburst — +2 POW, +0~1 RNG, and Stun Immunity.',
+    boostText: '[+] +2 POW, +0~1 RNG, and Stun Immunity.',
     hooks: {
       stunImmune: true,
       hit(ctx) {
@@ -2127,7 +2169,7 @@ const AXL = [
     key: 'rainwater', name: 'Rainwater', type: 'special', owner: 'axl',
     range: [2, 4], pow: 4, spd: 4, arm: 0, grd: 3,
     text: 'Before: You may Retreat 1.\nHit: Retreat 1.',
-    boostText: '[+] +1 Speed. Now: Advance or Retreat 1.',
+    boostText: '[+] +1 SPD. Now: Advance or Retreat 1.',
     hooks: {
       optionalRetreat: 1,
       hit(ctx) { ctx.engine.retreatSelf(ctx.attacker, ctx.defender, 1); },
@@ -2141,7 +2183,7 @@ const AXL = [
   {
     key: 'sickle_flash', name: 'Sickle Flash', type: 'special', owner: 'axl', copies: 4,
     range: [3, 8], pow: 2, spd: 5, arm: 0, grd: 0,
-    text: 'Hit: Push 1. If the opponent was Pushed fewer than 1 space, +2 Power.',
+    text: 'Hit: Push 1. If the opponent was Pushed fewer than 1 space, +2 POW.',
     boostText: 'Retreat 2 or 3.',
     hooks: {
       hit(ctx) {
@@ -4069,7 +4111,7 @@ const GOLDLEWIS = [
     key: 'gold_bt_spin', name: 'Behemoth Typhoon Spin', type: 'special', owner: 'goldlewis',
     range: [2, 3], pow: 6, spd: 2, arm: 1, grd: 4,
     text: 'If you initiated, +2 GRD.\nHit: Push or Pull 2, Advantage.',
-    boostText: 'Opponents cannot Advance past you.\nAt the start of your turn, add this to your Gauge.',
+    boostText: '[+] Opponents cannot Advance past you.\nAt the start of your turn, add this to your Gauge.',
     hooks: {
       liveStatMods(owner, opponent, engine, info) { return info.initiator ? { grd: 2 } : {}; },
       interactiveHit: 'grasp_move',
@@ -4432,7 +4474,7 @@ const JIN = [
     key: 'jin_crystal_strike', name: 'Crystal Strike', type: 'special', owner: 'jin',
     range: [1, 1], pow: 3, spd: 5, arm: 0, grd: 0,
     text: 'Before: Close 3.\nHit: Push 1.',
-    boostText: 'Ignore Armor.\nNow: Strike. Hit: Add this to your Gauge.',
+    boostText: '[+] Ignore Armor.\nNow: Strike. Hit: Add this to your Gauge.',
     hooks: {
       before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 3); },
       hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 1); },
@@ -5324,6 +5366,7 @@ const CHARACTERS = {
   ragna: {
     key: 'ragna', name: 'Ragna the Bloodedge', exceedCost: 4, isStreetFighter: false,
     specials: RAGNA,
+    persona: { style: 'rushdown', preferredRanges: [1, 2], aggression: 0.78, defensiveHabit: 0.35, signatureKeys: ['ragna_inferno_divider', 'ragna_hells_fang', 'ragna_carnage_scissors'] },
     innateText: 'Innate — Hit: Gain 1 life.',
     exceedText: 'Exceeded — When you Exceed, draw 1, Close up to 1, and Strike.\nHit: +1 POW and gain 2 life.',
     blurb: 'Lifesteal bruiser. Every hit heals, and Exceeding turns that into a real swing.',    overdrive: {
@@ -5358,6 +5401,7 @@ const CHARACTERS = {
   jin: {
     key: 'jin', name: 'Jin Kisaragi', exceedCost: 4, isStreetFighter: false,
     specials: JIN,
+    persona: { style: 'zoner', preferredRanges: [2, 5], aggression: 0.52, defensiveHabit: 0.58, signatureKeys: ['jin_ice_blade', 'jin_dual_ice_strike', 'jin_moonsong'] },
     innateText: 'Innate — When you set your attack, you may spend [1] to gain "After: Draw 2."',
     exceedText: 'Exceeded — When you Exceed, draw 2.\nHit: The opponent must discard a card. After: Draw 1.',
     blurb: 'Card-advantage zoner. Pays Gauge to refill, freezes the opponent in place.',    overdrive: { text: 'Draw 1.', resolve(engine, player) { engine.draw(player, 1); } },
@@ -5385,6 +5429,7 @@ const CHARACTERS = {
   noel: {
     key: 'noel', name: 'Noel Vermillion', exceedCost: 4, isStreetFighter: false,
     specials: NOEL,
+    persona: { style: 'mixup', preferredRanges: [2, 4], aggression: 0.68, defensiveHabit: 0.4, signatureKeys: ['noel_optic_barrel', 'noel_type_one', 'noel_bullet_storm'] },
     innateText: 'Innate — When you initiate a Strike, you may spend [1] for +1 SPD.',
     exceedText: 'Exceeded — When you initiate a Strike, your attack has +1 SPD and "Hit: Advantage."',
     blurb: 'Speed-race gunner. Buys initiative with Gauge, then keeps the turn.',    overdrive: {
@@ -5451,6 +5496,7 @@ const CHARACTERS = {
   tager: {
     key: 'tager', name: 'Iron Tager', exceedCost: 5, isStreetFighter: false,
     specials: TAGER,
+    persona: { style: 'grappler', preferredRanges: [1, 2], aggression: 0.65, defensiveHabit: 0.52, signatureKeys: ['tager_gigantic_tager_driver', 'tager_atomic_collider', 'tager_genesic_emerald_tager_buster'] },
     innateText: 'Innate — When you would Advance or Retreat 3 or more, instead move only 2.\nWhen you initiate a Strike, you may spend [1] to Pull 2.',
     exceedText: 'Exceeded — When you would Advance or Retreat 3 or more, you may instead move only 2.\nYour attacks have +1 POW and +4 GRD.',
     blurb: 'Immovable magnet. Slow on his own feet, but drags the opponent into Range 1 and keeps them there.',
@@ -5492,6 +5538,7 @@ const CHARACTERS = {
   nu13: {
     key: 'nu13', name: 'ν-No. 13', exceedCost: 3, isStreetFighter: false,
     specials: NU13,
+    persona: { style: 'zoner', preferredRanges: [3, 6], aggression: 0.52, defensiveHabit: 0.55, signatureKeys: ['nu_sword_summoner', 'nu_spike_chaser', 'nu_legacy_edge'] },
     innateText: 'Innate — When you set your attack, you may spend {1} for +3~4 RNG.',
     exceedText: 'Exceeded — When you Exceed, draw 1.\nYour attacks have +0~4 RNG and have "Hit: You may Advance 3."',
     blurb: 'Sword-summoning zoner. Buys reach with Force, then Exceeds into hitting from almost anywhere.',
@@ -5559,6 +5606,7 @@ const CHARACTERS = {
     // truth for cost and ai.js checks affordability separately; `planning` only ever
     // describes the benefit.
     action: {
+      normalOnly: true,
       needsDirection: false,
       needsDeckLook: 2,
       label: 'Look at the top 2 cards of your deck, draw 1, discard the other',
@@ -5587,6 +5635,7 @@ const CHARACTERS = {
   hakumen: {
     key: 'hakumen', name: 'Hakumen', exceedCost: 8, isStreetFighter: false,
     specials: HAKUMEN,
+    persona: { style: 'counter', preferredRanges: [1, 3], aggression: 0.45, defensiveHabit: 0.78, signatureKeys: ['haku_zantetsu', 'haku_yanagi', 'haku_kokuujin_yukikaze'] },
     overdrivePreference: 'value_mix',
     innateText: 'Innate — After drawing at the end of your turn, add the top card of your deck to your Gauge (face-up).',
     exceedText: 'Exceeded — When you Exceed, shuffle your discard into your deck.\nAll Gauge costs are reduced to 0 and treated as fully paid.',
@@ -5729,6 +5778,7 @@ const CHARACTERS = {
   potemkin: {
     key: 'potemkin', name: 'Potemkin', exceedCost: 4, isStreetFighter: false,
     normals: GG_NORMALS, specials: POTEMKIN,
+    persona: { style: 'grappler', preferredRanges: [1, 2], aggression: 0.62, defensiveHabit: 0.55, signatureKeys: ['potemkin_buster', 'hammer_fall', 'heavenly_potemkin_buster'] },
     innateText: 'Innate \u2014 When you initiate a Strike at Range 1, +1POW and +1ARM.',
     exceedText: 'Exceeded \u2014 When you Exceed, Close 2. When you initiate a Strike at Range 1, +2POW and +2ARM.',
     blurb: 'Grappler with heavy Range-1 payoff.',
@@ -5767,6 +5817,7 @@ const CHARACTERS = {
   millia: {
     key: 'millia', name: 'Millia Rage', exceedCost: 3, isStreetFighter: false,
     normals: GG_NORMALS, specials: MILLIA,
+    persona: { style: 'mixup', preferredRanges: [1, 2], aggression: 0.76, defensiveHabit: 0.35, signatureKeys: ['tandem_top', 'bad_moon', 'winger'] },
     stunGatedPayoff: 1.5,
     innateText: 'Innate \u2014 After: If the opponent is stunned, you may draw 1, Advance 2, or Retreat 2.',
     exceedText: 'Exceeded \u2014 After: If the opponent is stunned, you may draw 1, Advance 2, Retreat 2, or gain Advantage.',
@@ -5800,6 +5851,7 @@ const CHARACTERS = {
     blurb: 'Zoning-and-punish shoto. Hadoken threatens from range, Shoryuken punishes when you strike into him, Metsu Shoryuken closes games.',
     silhouettePose: 'grounded_guard',
     specials: RYU,
+    persona: { style: 'footsies', preferredRanges: [1, 4], aggression: 0.58, defensiveHabit: 0.55, signatureKeys: ['hadoken_ryu', 'shoryuken_ryu', 'metsu_hadoken'] },
     action: {
       needsDirection: true,
       // "Move 1" in either direction (Exceeded: also draw 1). Free repositioning, no
@@ -5821,6 +5873,7 @@ const CHARACTERS = {
     blurb: 'Relentless rushdown. Innate Close+draw keeps him in your face, Tatsumaki and Shinryuken reward closing distance fast.',
     silhouettePose: 'leaning_chamber',
     specials: KEN,
+    persona: { style: 'rushdown', preferredRanges: [1, 2], aggression: 0.82, defensiveHabit: 0.35, signatureKeys: ['shoryuken_ken', 'tatsumaki_ken', 'shinryuken'] },
     action: {
       needsDirection: false,
       // "Close 1, draw 1" (Exceeded: then you may Strike). Both halves are close to
@@ -5846,12 +5899,13 @@ const CHARACTERS = {
     // comment on `action` above already anticipated ("A character can omit
     // `action` entirely... a real supported shape for a passive-only Innate").
     innateText: "Innate \u2014 If you move past the opponent during a Strike, your attack's range includes them.",
-    exceedText: 'Exceeded \u2014 If you move past the opponent during a Strike, your attack\'s range includes them, and gains "Hit: +1 Power and Advantage."',
+    exceedText: 'Exceeded \u2014 If you move past the opponent during a Strike, your attack\'s range includes them, and gains "Hit: +1 POW and Advantage."',
     blurb: "Mobile in-and-out striker built around blowing past the opponent \u2014 several of her cards Advance far enough to swap sides, and her passive turns that swap into a guaranteed-range attack (with a bonus hit once Exceeded).",
     // No bespoke silhouette pose was created for her this session (see HANDOFF) \u2014
     // falls back to Ryu's grounded_guard pose, a purely cosmetic simplification.
     silhouettePose: 'grounded_guard',
     specials: CAMMY,
+    persona: { style: 'mixup', preferredRanges: [1, 2], aggression: 0.78, defensiveHabit: 0.32, signatureKeys: ['spiral_arrow', 'cannon_spike', 'gyro_drive_smasher'] },
     // Data-driven extension points consumed generically by engine.js's
     // resolveStrikeSteps/activateStep (search `sideSwapRangeInclude` and
     // `exceededSideSwapHit` there) \u2014 not a characterKey branch anywhere outside
@@ -5866,12 +5920,13 @@ const CHARACTERS = {
     key: 'zangief', name: 'Zangief', exceedCost: 3, isStreetFighter: true,
     // Also no `action` field — like Cammy, his Innate/Exceed text is entirely
     // conditional/passive, no "Action:" verb anywhere in it.
-    innateText: 'Innate \u2014 If the opponent is at range 1 when you set your attack, it gains Critical: +1 Power, +1 Speed.',
-    exceedText: 'Exceeded \u2014 When you Exceed, pull up to 2. If the opponent is at range 1 when you set your attack, it gains Critical: +3 Power, +1 Speed.',
+    innateText: 'Innate \u2014 If the opponent is at range 1 when you set your attack, it gains Critical: +1 POW, +1 SPD.',
+    exceedText: 'Exceeded \u2014 When you Exceed, pull up to 2. If the opponent is at range 1 when you set your attack, it gains Critical: +3 POW, +1 SPD.',
     blurb: "A grappler built around forcing and punishing Range 1 \u2014 several of his cards demand it, and his passive hands out free Critical stat bonuses for being there (still gated behind actually paying the 1 Gauge, same as any other Critical).",
     // No bespoke silhouette pose this session either \u2014 see HANDOFF.
     silhouettePose: 'grounded_guard',
     specials: ZANGIEF,
+    persona: { style: 'grappler', preferredRanges: [1, 1], aggression: 0.72, defensiveHabit: 0.48, signatureKeys: ['spinning_piledriver', 'banishing_flat', 'ultimate_atomic_buster'] },
     // Data-driven extension point (see engine.js's liveStats) \u2014 a future
     // character could grant an analogous conditional Critical bonus the same way.
     extraCriticalStatsIfOpponentAtRange1(player) {
@@ -5887,11 +5942,12 @@ const CHARACTERS = {
     key: 'axl', name: 'Axl Low', exceedCost: 3, isStreetFighter: false,
     // No `action` field — like Cammy/Zangief, his Innate/Exceed text has no
     // "Action:" verb, it's a pure passive stat modifier on his Normals.
-    innateText: 'Innate \u2014 Your Normals have +0~2 Range and -1 Speed.',
-    exceedText: 'Exceeded \u2014 When you Exceed, draw 2 and Retreat up to 2. Your Normals have +0~2 Range.',
+    innateText: 'Innate \u2014 Your Normals have +0~2 RNG and -1 SPD.',
+    exceedText: 'Exceeded \u2014 When you Exceed, draw 2 and Retreat up to 2. Your Normals have +0~2 RNG.',
     blurb: "A Guilty Gear zoner whose whole shared Normals pool runs on a different card set from the Street Fighter cast \u2014 his passive stretches their Range at the cost of Speed until he Exceeds, when the Speed cost goes away and the reach stays.",
     silhouettePose: 'grounded_guard',
     specials: AXL,
+    persona: { style: 'zoner', preferredRanges: [3, 6], aggression: 0.48, defensiveHabit: 0.6, signatureKeys: ['sickle_flash', 'rainwater', 'sickle_storm'] },
     // Points buildDeck() at the separate GG_NORMALS pool instead of the default
     // NORMALS (S1-5) \u2014 see engine.js's buildDeck and the GG_NORMALS header
     // comment above. A character with no `normals` field just gets the default
@@ -5927,6 +5983,7 @@ const CHARACTERS = {
     exceedText: 'Exceeded — When you Exceed, Strike.\nWhen you Strike, if you Canceled this turn, +2 POW.',
     blurb: 'GGST rushdown with Cancel chains. Gun Flame and other Cancelable Boosts loop into each other.',    normals: GG_NORMALS, // Uses GG-set Normals, not base NORMALS
     specials: SOL_BADGUY,
+    persona: { style: 'rushdown', preferredRanges: [1, 2], aggression: 0.84, defensiveHabit: 0.34, signatureKeys: ['volcanic_viper', 'bandit_bringer', 'tyrant_rave'] },
     // Innate: "if you Canceled this turn" is passive tracking via player.canceledThisTurn flag
     powBonusIfCanceledThisTurn(player) { return player.exceeded ? 2 : 1; },
     onExceed() { return { mayStrike: true }; },
@@ -5959,6 +6016,7 @@ const CHARACTERS = {
     innateText: 'Innate — Your attacks have "Critical: Both players have +2 POW."',
     exceedText: 'Exceeded — Your attacks have "Critical: Both players have +3 POW."',
     blurb: 'Mutual damage scaling. Critical bonuses apply to both players.',    specials: AKUMA,
+    persona: { style: 'rushdown', preferredRanges: [1, 3], aggression: 0.85, defensiveHabit: 0.3, signatureKeys: ['gohadoken', 'goshoryuken', 'wrath_of_the_raging_demon'] },
     // Data-driven extension point (see engine.js's liveStats) — same
     // function-per-player shape as Zangief's extraCriticalStatsIfOpponentAtRange1
     // and Vega's specialsUltrasStatModsIfAtEdge, but MUTUAL: unlike those two
@@ -5976,6 +6034,7 @@ const CHARACTERS = {
     innateText: 'Innate — When using a Change Cards action, the first Gauge spent generates an extra {2}.',
     exceedText: 'Exceeded — When using a Change Cards action, the first Gauge spent generates an extra {2}.\nIf you spent Gauge this way, you may then Strike (after drawing cards).',
     blurb: 'Resource generator. Change Cards grants bonus Force and post-Change Strike.',    specials: GUILE,
+    persona: { style: 'zoner', preferredRanges: [2, 5], aggression: 0.42, defensiveHabit: 0.72, signatureKeys: ['sonic_boom', 'flash_kick', 'sonic_hurricane'] },
     // UNBLOCKED 2026-08-17 by the source rulebook (Exceed Comprehensive Rulebook —
     // the Actions table and "Force Generation"), which settles what the earlier
     // BLOCKED note here could not decide from the card text alone:
@@ -6066,6 +6125,7 @@ const CHARACTERS = {
     innateText: 'Innate — When you initiate a Strike, you may place your attack face up for +1 SPD.',
     exceedText: 'Exceeded — When you Exceed, draw 2 and Retreat up to 2.\nWhen you initiate a Strike, you may place your attack face up for +1 POW and +1 SPD.',
     blurb: 'Face-up strike mechanic for stat bonuses. Exceeded boosts initiative.',    specials: SAGAT,
+    persona: { style: 'zoner', preferredRanges: [2, 5], aggression: 0.55, defensiveHabit: 0.58, signatureKeys: ['tiger_shot', 'tiger_uppercut', 'tiger_cannon'] },
     canGoFaceUp() { return true; },
     faceUpStatBonus(player) {
       return player.exceeded ? { pow: 1, spd: 1 } : { spd: 1 };
@@ -6080,11 +6140,12 @@ const CHARACTERS = {
   },
 
   blanka: {
-    key: 'blanka', name: 'Blanka', exceedCost: 3, isStreetFighter: true,
-    innateText: 'Innate — Surprise Hop (Action): Spend 1 Force: Advance 1 or 2. If you moved past your opponent, Strike.',
-    exceedText: 'Exceeded — Lightning Beast: Moving past your opponent costs no extra Force, and if you do so during a Move action, you may Strike. Whenever you move past your opponent or they hit you at Range 1, they lose 1 Life.',
+    key: 'blanka', name: 'Blanka', exceedCost: 3, isStreetFighter: true, isCustom: true,
+    innateText: 'Innate — {1} Action: Advance 1 or 2. If you moved past your opponent, Strike.',
+    exceedText: 'Exceeded — Moving past your opponent costs no extra Force, and if you do so during a Move action, you may Strike. Whenever you move past your opponent or they hit you at Range 1, they lose 1 Life.',
     blurb: 'Cross-up trickster and electrified rushdown. Hops past foes into sudden Strikes, then punishes close-range brawlers with automatic bio-electric Life drain in Lightning Beast mode.',
     specials: BLANKA,
+    persona: { style: 'mixup', preferredRanges: [1, 3], aggression: 0.74, defensiveHabit: 0.42, signatureKeys: ['blanka_rolling_attack', 'blanka_electric_thunder', 'blanka_wild_fang'] },
     actionForceCost(player) { return player.exceeded ? 999 : 1; },
     freePassThroughMove(player) { return !!player.exceeded; },
     mayStrikeOnMovePassThrough(player) { return !!player.exceeded; },
@@ -6115,16 +6176,17 @@ const CHARACTERS = {
         engine.logMsg(`${player.name} uses Surprise Hop (Advance ${steps})${crossed ? ' — crossed up into a Strike!' : '.'}`, 'move', player.id);
         return crossed ? { triggersStrike: true } : {};
       },
-      planning: { base: 0.25, closes: 2 },
+      planning: { base: 0.25, crossesUpToStrike: true },
     },
   },
 
   dhalsim: {
-    key: 'dhalsim', name: 'Dhalsim', exceedCost: 3, isStreetFighter: true,
-    innateText: 'Innate — Mysteries of Yoga: Your Normal Attacks have +1~1 Range.',
-    exceedText: 'Exceeded — Yoga Enlightenment: Your Normal Attacks have +1~1 Range. When you set an attack while at Range 3 or greater, you may activate its Critical effect without spending Gauge.',
+    key: 'dhalsim', name: 'Dhalsim', exceedCost: 2, isStreetFighter: true, isCustom: true,
+    innateText: 'Innate — Your Normal Attacks have +1~1 RNG.',
+    exceedText: 'Exceeded — Your Normal Attacks have +1~1 RNG. When you set an attack while at Range 3 or greater, you may activate its Critical effect without spending Gauge.',
     blurb: 'Long-range zoner and foresight master. Projects full-speed Normals outward at the cost of a strict Range 1 blindspot, stacking the top of his deck and firing free Criticals at Range 3+.',
     specials: DHALSIM,
+    persona: { style: 'zoner', preferredRanges: [3, 6], aggression: 0.45, defensiveHabit: 0.62, signatureKeys: ['dhalsim_yoga_fire', 'dhalsim_yoga_flame', 'dhalsim_yoga_teleport'] },
     normalsRangeMinBonus() { return 1; },
     normalsRangeBonus() { return 1; },
     freeCriticalMinRange: 3,
@@ -6135,6 +6197,7 @@ const CHARACTERS = {
     innateText: 'Innate — After: You may Advance or Retreat 1.',
     exceedText: 'Exceeded — When you Cancel, you may draw 1.\nAfter: You may Advance or Retreat 1.',
     blurb: 'Hit-and-run rushdown. Every exchange ends with him repositioning, and Cancels refill his hand.',    specials: CHIPP,
+    persona: { style: 'mixup', preferredRanges: [1, 2], aggression: 0.86, defensiveHabit: 0.25, signatureKeys: ['chipp_alpha_blade', 'chipp_beta_blade', 'chipp_banki_messai'] },
     onCancel(engine, player, opponent) {
       // Chipp's Exceed: "When you Cancel, you may draw 1."
       if (player.exceeded) engine.draw(player, 1);
@@ -6161,6 +6224,7 @@ const CHARACTERS = {
     innateText: 'Innate — The first time each turn you Cancel, you may Advance or Retreat 1.',
     exceedText: 'Exceeded — The first time each turn you Cancel, draw 1, then you may Advance or Retreat 1.',
     blurb: 'Balanced zoning. Cancel draw reinforces action economy.',    specials: KY,
+    persona: { style: 'footsies', preferredRanges: [1, 3], aggression: 0.6, defensiveHabit: 0.52, signatureKeys: ['ky_stun_edge', 'ky_vapor_thrust', 'ky_ride_the_lightning'] },
     onCancel(engine, player, opponent) {
       // Ky: first-time-per-turn gate on Cancel responses.
       if (!player.turnState.firstCancelThisTurn) return;
@@ -6239,6 +6303,7 @@ const CHARACTERS = {
   nagoriyuki: {
     key: 'nagoriyuki', name: 'Nagoriyuki', exceedCost: 0, isStreetFighter: false, normals: GG_NORMALS,
     specials: NAGORIYUKI,
+    persona: { style: 'footsies', preferredRanges: [1, 3], aggression: 0.66, defensiveHabit: 0.45, signatureKeys: ['nago_kamuriyuki', 'nago_shizuriyuki', 'nago_wasureyuki'] },
     innateText: 'Innate — When you Reshuffle, Exceed at end of turn.\nYour Specials have "Cleanup: Draw 4. Discard 2."',
     exceedText: 'Exceeded — Your Specials are invalid. Your Normals have +1 POW and "Cleanup: Lose all Armor. Take 2 non-lethal damage."',
     blurb: 'Blood Rage samurai. Reshuffling forces him into an Exceed that locks out his own Specials.',    // He has no printed Exceed cost and cannot take the ordinary Exceed action — the
@@ -6527,6 +6592,7 @@ const CHARACTERS = {
     innateText: 'Innate — Eddie begins out of play.\nYour Normals have "After: You may place Eddie in a space within this attack\'s Range."\nWhile Eddie is in play, your Specials and Ultras calculate Range from Eddie and have "Hit: Advantage." and "Cleanup: Remove Eddie from play."',
     exceedText: 'Exceeded — Your Normals have "After: You may place Eddie in any space."',
     blurb: 'Puppet zoner. Plant Eddie where the opponent is standing and every Special reaches from there instead of from Zato.',    specials: ZATO,
+    persona: { style: 'setup', preferredRanges: [2, 4], aggression: 0.56, defensiveHabit: 0.45, signatureKeys: ['zato_pierce', 'zato_oppose', 'zato_invite_hell'] },
     usesEddie: true,
     specialsRangeFromEddie: true,
     optionalExceedLifeThreshold: 10,

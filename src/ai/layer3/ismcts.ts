@@ -14,8 +14,7 @@
 
 import {
   CompiledBeliefModel,
-  buildCardPoolFromRawData,
-  createBeliefStateFromPublicSnapshot,
+  buildOpponentBeliefForTier,
 } from '../layer1/index.ts';
 import {
   StrikeTranspositionCache,
@@ -40,6 +39,7 @@ import {
   isSuicidalNeutralAction,
   scoreNeutralActionQuick,
 } from './neutral-evaluator.ts';
+import { scorePersonaNeutralBias } from './persona.ts';
 import {
   type BeliefMode,
   type DifficultyTier,
@@ -85,16 +85,47 @@ function softmax(scores: readonly number[], temperature = 1.0): number[] {
 
 /**
  * Canonical Information-Set hash for `actingId`.
- * Includes public board/resource state + ONLY `actingId`'s own private hand multiset.
- * Opponent's hidden hand is NEVER read -> eliminates Strategy Fusion & Reverse Leakage!
+ * For `rootActorId`, hashes public state + own private `handSig`.
+ * For the opponent (`actingId !== rootActorId`), hashes public state + a compact
+ * 6-state tactical hand-readiness bucket `(inRangeThreatTier, canPayMoveIntoRange)`
+ * instead of exact 5-card `handSig` — preventing tree collapse across determinizations.
  */
-function computeInfoSetKey(engine: Layer2EngineInstance, actingId: 'p1' | 'p2'): string {
+function computeInfoSetKey(
+  engine: Layer2EngineInstance,
+  actingId: 'p1' | 'p2',
+  rootActorId: 'p1' | 'p2',
+  globals: EngineGlobals,
+): string {
   const act = engine.P(actingId);
   const opp = engine.P(engine.other(actingId));
-  const handSig = act.hand
-    .map((c) => c.key)
-    .sort()
-    .join(',');
+  let handSig: string;
+  if (actingId === rootActorId) {
+    handSig = act.hand
+      .map((c) => c.key)
+      .sort()
+      .join(',');
+  } else {
+    const dist = Math.abs(act.pos - opp.pos);
+    const gauge = engine.gaugeCount(act);
+    const charDef = globals.CHARACTERS[act.characterKey] as Record<string, any> | undefined;
+    let inRangeCount = 0;
+    let hasStrongOrEx = false;
+    const keyCounts = new Map<string, number>();
+    let totalForce = 0;
+    for (const c of act.hand) {
+      totalForce += engine.forceValueOfCard(c);
+      keyCounts.set(c.key, (keyCounts.get(c.key) || 0) + 1);
+      if (!c.alwaysMiss && (c.gaugeCost || 0) <= gauge && canCardReachAtDist(c, dist, act, opp, charDef)) {
+        inRangeCount++;
+        if (c.type === 'ultra' || (c.pow || 0) >= 5 || (keyCounts.get(c.key) || 0) >= 2) {
+          hasStrongOrEx = true;
+        }
+      }
+    }
+    const threatTier = inRangeCount === 0 ? 0 : hasStrongOrEx || inRangeCount >= 3 ? 2 : 1;
+    const canMove = totalForce >= 1 ? 1 : 0;
+    handSig = `B:${threatTier}:${canMove}`;
+  }
   const actBoosts = act.boostsInPlay
     .map((b) => b.card.key)
     .sort()
@@ -183,17 +214,7 @@ function buildTierOpponentBelief(
   globals: EngineGlobals,
   beliefMode: BeliefMode,
 ): CompiledBeliefModel {
-  const oppChar = globals.CHARACTERS[infoSet.opponent.characterKey];
-  if (!oppChar) {
-    throw new Error(`Unknown opponent characterKey: ${infoSet.opponent.characterKey}`);
-  }
-  const pool = buildCardPoolFromRawData(oppChar, globals.NORMALS);
-  const belief = createBeliefStateFromPublicSnapshot(pool, infoSet.opponent);
-  if (beliefMode === 'flat' || beliefMode === 'conservation') {
-    // Zero out behavioral log-weight tilts for lower difficulty tiers
-    belief.logWeights.fill(0);
-  }
-  return new CompiledBeliefModel(belief, false);
+  return buildOpponentBeliefForTier(infoSet, globals, beliefMode).compiled;
 }
 
 /**
@@ -459,8 +480,9 @@ function runFastRolloutStrike(
 }
 
 /**
- * Executes a sampled Strike inside a search determinization `simEngine` using Layer 2
- * Single-Observer equilibrium strategies (`eq` solved from `rootActorId`'s perspective).
+ * Executes a sampled Strike inside a search determinization `simEngine` double-blind:
+ *   - AI (`rootActorId`) samples from its own InfoSet equilibrium `eq.strategy` (never peeking at opp hand)
+ *   - Opponent (`oppId`) picks from their concrete determinized hand using public state only (never peeking at AI hand)
  */
 function executeSampledStrikeInSearch(
   simEngine: Layer2EngineInstance,
@@ -479,18 +501,31 @@ function executeSampledStrikeInSearch(
 
   const rootIdx = sampleCategorical(eq.strategy, rng);
   const rootAct = eq.actions[rootIdx] || eq.chosenAction;
-  const oppAct = sampleLegalDefenderAction(eq, oppPlayer, rng);
 
   const rootIsInitiator = initiatorId === rootActorId;
-  const aSel = rootIsInitiator
-    ? materializeConcreteStrikeSelection(simEngine, rootPlayer, oppPlayer, rootAct, true, freeCritical)
-    : materializeConcreteStrikeSelection(simEngine, oppPlayer, rootPlayer, oppAct, true, freeCritical);
-  if (!aSel || simEngine.gameOver) return false;
+  const oppSel = pickFastRolloutStrikeSelection(
+    simEngine,
+    oppPlayer,
+    rootPlayer,
+    !rootIsInitiator,
+    !rootIsInitiator && freeCritical,
+    globals.CHARACTERS,
+    rng,
+  );
+  if (!oppSel || simEngine.gameOver) return false;
 
-  const dSel = rootIsInitiator
-    ? materializeConcreteStrikeSelection(simEngine, oppPlayer, rootPlayer, oppAct, false, false)
-    : materializeConcreteStrikeSelection(simEngine, rootPlayer, oppPlayer, rootAct, false, false);
-  if (!dSel || simEngine.gameOver) return false;
+  const rootSel = materializeConcreteStrikeSelection(
+    simEngine,
+    rootPlayer,
+    oppPlayer,
+    rootAct,
+    rootIsInitiator,
+    rootIsInitiator && freeCritical,
+  );
+  if (!rootSel || simEngine.gameOver) return false;
+
+  const aSel = rootIsInitiator ? rootSel : oppSel;
+  const dSel = rootIsInitiator ? oppSel : rootSel;
 
   initiator.turnState.strikeThisTurn = true;
   const gaugePay = {
@@ -605,6 +640,7 @@ export function planNeutralTurn(
     const rootInitiates = initiatorId === rootActorId;
     const eq = solveStrike(strikeInfo, globals, {
       mode: 'waterfill',
+      beliefMode,
       actorInitiates: rootInitiates,
       pendingFreeCritical: rootInitiates ? freeCritical : false,
       maxIterations: cfg.rolloutStrikeIterations,
@@ -620,7 +656,7 @@ export function planNeutralTurn(
 
   // Probe root engine to obtain initial root macro-actions & info key
   const probeEngine = globals.Engine.fromInformationSet(infoSet, null, { seed }) as unknown as Layer2EngineInstance;
-  const rootKey = computeInfoSetKey(probeEngine, rootActorId);
+  const rootKey = computeInfoSetKey(probeEngine, rootActorId, rootActorId, globals);
   const rootNode: InfoSetNode = {
     infoKey: rootKey,
     actingPlayer: rootActorId,
@@ -792,7 +828,7 @@ export function planNeutralTurn(
         return evalLeafState(simEngine);
       }
       const childActor = simEngine.active;
-      const childKey = computeInfoSetKey(simEngine, childActor);
+      const childKey = computeInfoSetKey(simEngine, childActor, rootActorId, globals);
       const childEdgeKey = `${chosen.actionId}>>${childKey}`;
       let child = node.children.get(childEdgeKey);
       if (!child) {
@@ -830,10 +866,7 @@ export function planNeutralTurn(
         if (!continued || simEngine.gameOver || simEngine.winner) {
           val = evalLeafState(simEngine);
         } else {
-          // Blend sampled post-Strike continuation with analytical Layer 2 value for low variance on 250 rollouts
-          const contVal = descendOrRollout(depth + 1);
-          const analytical = evaluateNormalizedUtility(eq.gameValue, 14.0);
-          val = 0.70 * analytical + 0.30 * contVal;
+          val = descendOrRollout(depth + 1);
         }
       }
     } else {
@@ -867,9 +900,7 @@ export function planNeutralTurn(
           if (!continued || simEngine.gameOver || simEngine.winner) {
             val = evalLeafState(simEngine);
           } else {
-            const contVal = descendOrRollout(depth + 1);
-            const analytical = evaluateNormalizedUtility(eq.gameValue, 14.0);
-            val = 0.70 * analytical + 0.30 * contVal;
+            val = descendOrRollout(depth + 1);
           }
         }
       } else {
@@ -913,11 +944,17 @@ export function planNeutralTurn(
     rolloutsCompleted++;
   }
 
-  // Build sorted root action summaries
+  // Build sorted root action summaries (with Character Persona bias on lower tiers)
   const totalRootVisits = Math.max(1, rootNode.totalVisits);
+  const probeActor = probeEngine.P(rootActorId);
+  const probeOpp = probeEngine.P(probeEngine.other(rootActorId));
+  const probeChar = globals.CHARACTERS[probeActor.characterKey] as Record<string, any> | undefined;
+  const personaWeight = cfg.personaWeight;
   const rootActions: RootActionSummary[] = [];
   for (const e of rootNode.edges.values()) {
-    const q = e.visits > 0 ? e.valueSum / e.visits : 0;
+    const rawQ = e.visits > 0 ? e.valueSum / e.visits : 0;
+    const pBias = personaWeight > 0 ? scorePersonaNeutralBias(e.action, probeEngine, probeActor, probeOpp, probeChar, personaWeight) : 0;
+    const q = rawQ + pBias * 0.25;
     rootActions.push({
       actionId: e.action.actionId,
       label: e.action.label,
@@ -954,13 +991,20 @@ export function planNeutralTurn(
     };
   }
 
-  // Sort by visits descending, tie-break by qValue descending
-  rootActions.sort((a, b) => {
-    if (b.visits !== a.visits) return b.visits - a.visits;
-    return b.qValue - a.qValue;
-  });
+  // Deterministic root selection: Student/Warrior pick argmax over persona-tilted Q-values;
+  // Champion picks highest-visit (tie-break qValue) without persona bias or artificial noise.
+  if (personaWeight > 0) {
+    rootActions.sort((a, b) => {
+      if (Math.abs(b.qValue - a.qValue) > 1e-6) return b.qValue - a.qValue;
+      return b.visits - a.visits;
+    });
+  } else {
+    rootActions.sort((a, b) => {
+      if (b.visits !== a.visits) return b.visits - a.visits;
+      return b.qValue - a.qValue;
+    });
+  }
 
-  // Root action selection: robust argmax for Champion (tau = 0), QRE Softmax for Warrior / Student
   let chosenSummary = rootActions[0];
   if (softmaxTau > 0 && rootActions.length > 1) {
     const visited = rootActions.filter((r) => r.visits > 0);

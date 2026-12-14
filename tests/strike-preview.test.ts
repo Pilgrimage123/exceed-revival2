@@ -853,7 +853,7 @@ test('Keyboard activation, focus collision guards, ARIA attributes, reduced-flas
   assert.ok(res.htpHtml.includes('F Fullscreen'), 'Command Manual footer keyhints document F Fullscreen');
 
   const shellHtml = fs.readFileSync(path.join(ROOT, 'game/shell.html'), 'utf8');
-  assert.ok(shellHtml.includes('class="fighter-card" role="button" tabindex="0"'), 'Fighter cards are keyboard focusable');
+  assert.ok(/class="fighter-card[^"]*" role="button" tabindex="0"/.test(shellHtml), 'Fighter cards are keyboard focusable');
   assert.ok(shellHtml.includes('class="char-card" role="button" tabindex="0"'), 'Difficulty cards are keyboard focusable');
   assert.ok(shellHtml.includes('body.reduced-flash #app.screen-shake'), 'shell.html implements body.reduced-flash motion reduction CSS');
   assert.ok(shellHtml.includes('.center-screen .log-panel{max-height:calc(100dvh - 150px)'), 'shell.html fits game_over screen on horizontal mobile');

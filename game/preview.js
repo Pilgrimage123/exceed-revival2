@@ -109,6 +109,7 @@ const SimulateStrikePreview = (() => {
       return true;
     }
     const char = (typeof CHARACTERS !== 'undefined' && CHARACTERS[simMe.characterKey]) || {};
+    const oppChar = (typeof CHARACTERS !== 'undefined' && CHARACTERS[simOpp.characterKey]) || {};
     if (char.freeCriticalMinRange && simMe.exceeded && simOpp) {
       if (Math.abs(simMe.pos - simOpp.pos) >= char.freeCriticalMinRange) return true;
     }
@@ -143,6 +144,7 @@ const SimulateStrikePreview = (() => {
       };
     }
     const char = (typeof CHARACTERS !== 'undefined' && CHARACTERS[simMe.characterKey]) || {};
+    const oppChar = (typeof CHARACTERS !== 'undefined' && CHARACTERS[simOpp.characterKey]) || {};
     const printedMin = card.range[0];
     const printedMax = card.range[1];
     let minR = printedMin;
@@ -187,6 +189,7 @@ const SimulateStrikePreview = (() => {
     const mods = computeVisibleBoostMods(mePub);
     const oppMods = computeVisibleBoostMods(oppPub);
     const char = (typeof CHARACTERS !== 'undefined' && CHARACTERS[simMe.characterKey]) || {};
+    const oppChar = (typeof CHARACTERS !== 'undefined' && CHARACTERS[simOpp.characterKey]) || {};
     const initiator = opts.isInitiator !== false;
     const distNow = Math.abs(simMe.pos - simOpp.pos);
     const criticalActive = !!opts.criticalActive;
@@ -474,6 +477,7 @@ const SimulateStrikePreview = (() => {
     const simOpp = makeSimPlayer(oppPub, false, null, false);
     const card = buildEffectiveCard(rawCard, isEX);
     const char = (typeof CHARACTERS !== 'undefined' && CHARACTERS[simMe.characterKey]) || {};
+    const oppChar = (typeof CHARACTERS !== 'undefined' && CHARACTERS[simOpp.characterKey]) || {};
     const initialDist = Math.abs(simMe.pos - simOpp.pos);
 
     const ultraCost = (card.type === 'ultra' && !gaugeCostsAreFree(simMe))
@@ -490,7 +494,8 @@ const SimulateStrikePreview = (() => {
     const hasCritEffect = !!(
       card.critical ||
       (char.extraCriticalStatsIfOpponentAtRange1 && initialDist === 1) ||
-      char.grantsMutualCriticalPow
+      char.grantsMutualCriticalPow ||
+      (oppChar && oppChar.grantsMutualCriticalPow)
     );
     const canPreviewCritical = !criticalFree && !!char.isStreetFighter && availableGaugeForCrit >= 1 && hasCritEffect;
     const criticalActive = criticalFree || (!!opts.criticalPaid && !!char.isStreetFighter && availableGaugeForCrit >= 1);

@@ -13,12 +13,12 @@
 import { getCalibratedWeights, hasTrainedWeights } from '../calibration/index.ts';
 import {
   CompiledBeliefModel,
-  buildCardPoolFromRawData,
-  createBeliefStateFromPublicSnapshot,
+  buildOpponentBeliefForTier,
   queryCardProbabilities,
 } from '../layer1/index.ts';
-import { StrikeTranspositionCache, solveStrike } from '../layer2/index.ts';
-import { advisePosition, planNeutralTurn } from '../layer3/index.ts';
+import { StrikeTranspositionCache, resolveStrikeYield, solveStrike } from '../layer2/index.ts';
+import type { Layer2EngineInstance, StrikeYieldRequest } from '../layer2/types.ts';
+import { advisePosition, chooseModernMulliganKeys, planNeutralTurn, selectCanonicalForce } from '../layer3/index.ts';
 import type {
   EngineGlobals,
   InformationSetSnapshot,
@@ -50,14 +50,7 @@ function resolveDefaultGlobals(): EngineGlobals {
 }
 
 function buildOpponentBelief(infoSet: InformationSetSnapshot, globals: EngineGlobals) {
-  const oppChar = globals.CHARACTERS[infoSet.opponent.characterKey];
-  if (!oppChar) {
-    throw new Error(`Unknown opponent characterKey: ${infoSet.opponent.characterKey}`);
-  }
-  const pool = buildCardPoolFromRawData(oppChar, globals.NORMALS);
-  const belief = createBeliefStateFromPublicSnapshot(pool, infoSet.opponent);
-  const compiled = new CompiledBeliefModel(belief, false);
-  return { pool, belief, compiled };
+  return buildOpponentBeliefForTier(infoSet, globals, 'bayesian');
 }
 
 export function createModernWorkerHandler(globalsArg?: EngineGlobals): ModernWorkerHandler {
@@ -261,6 +254,111 @@ export function createModernWorkerHandler(globalsArg?: EngineGlobals): ModernWor
           ok: true,
           type: 'advise',
           payload,
+          elapsedMs: nowMs() - t0,
+        };
+      }
+
+      if (req.type === 'choose_mulligan') {
+        const eng = globals.Engine.fromInformationSet(req.infoSet, null, { seed: 1 }) as unknown as Layer2EngineInstance;
+        const actorId = req.infoSet.actor.id === 'p2' ? 'p2' : 'p1';
+        const oppId = actorId === 'p1' ? 'p2' : 'p1';
+        const player = eng.P(actorId);
+        const opp = eng.P(oppId);
+        const charDef = globals.CHARACTERS[player.characterKey] as Record<string, any> | undefined;
+        const oppCharDef = globals.CHARACTERS[opp.characterKey] as Record<string, any> | undefined;
+        const uids = chooseModernMulliganKeys(player.hand, charDef, oppCharDef);
+        const cardKeys = uids
+          .map((u) => player.hand.find((c) => c.uid === u)?.key)
+          .filter((k): k is string => typeof k === 'string');
+        return {
+          id: req.id,
+          ok: true,
+          type: 'choose_mulligan',
+          payload: { cardKeys },
+          elapsedMs: nowMs() - t0,
+        };
+      }
+
+      if (req.type === 'choose_overdrive') {
+        const eng = globals.Engine.fromInformationSet(req.infoSet, null, { seed: 1 }) as unknown as Layer2EngineInstance;
+        const actorId = req.infoSet.actor.id === 'p2' ? 'p2' : 'p1';
+        const player = eng.P(actorId);
+        const opp = eng.P(eng.other(actorId));
+        const options = Array.isArray(req.options) ? req.options : [];
+        let bestKey: string | null = options[0]?.key ?? null;
+        if (options.length > 1) {
+          const dist = Math.abs(player.pos - opp.pos);
+          const charDef = globals.CHARACTERS[player.characterKey] as Record<string, any> | undefined;
+          let bestScore = -1e9;
+          for (const opt of options) {
+            let s = 0.45;
+            if (opt.key === 'advance' || opt.key === 'close' || opt.key === 'pull') {
+              s = dist > 2 ? 0.55 : -0.25;
+            } else if (opt.key === 'retreat') {
+              s = player.life <= 8 ? 0.65 : 0;
+            } else if (opt.key === 'draw') {
+              s = player.reshuffleUsed && player.deck.length <= 2 ? -5 : 1.05;
+            } else if (opt.key === 'heal') {
+              s = player.life < player.maxLife ? 1.25 : -1;
+            } else if (charDef && charDef.overdrive) {
+              s = 0.45;
+            }
+            if (s > bestScore) {
+              bestScore = s;
+              bestKey = opt.key;
+            }
+          }
+        }
+        return {
+          id: req.id,
+          ok: true,
+          type: 'choose_overdrive',
+          payload: { key: bestKey },
+          elapsedMs: nowMs() - t0,
+        };
+      }
+
+      if (req.type === 'resolve_strike_yield') {
+        const eng = globals.Engine.fromInformationSet(req.infoSet, null, { seed: 1 }) as unknown as Layer2EngineInstance;
+        const answer = resolveStrikeYield(eng, req.request as unknown as StrikeYieldRequest, globals.CHARACTERS);
+        return {
+          id: req.id,
+          ok: true,
+          type: 'resolve_strike_yield',
+          payload: { answer },
+          elapsedMs: nowMs() - t0,
+        };
+      }
+
+      if (req.type === 'choose_discard_to_max_hand') {
+        const eng = globals.Engine.fromInformationSet(req.infoSet, null, { seed: 1 }) as unknown as Layer2EngineInstance;
+        const actorId = req.infoSet.actor.id === 'p2' ? 'p2' : 'p1';
+        const player = eng.P(actorId);
+        const opp = eng.P(eng.other(actorId));
+        const maxHand = eng.getMaxHandSize(player.characterKey);
+        const charDef = globals.CHARACTERS[player.characterKey] as Record<string, any> | undefined;
+        const discardKeys: string[] = [];
+        const excludeUids: string[] = [];
+        let rem = player.hand.length;
+        while (rem > maxHand) {
+          const plan = selectCanonicalForce(eng, player, opp, 1, {
+            targetDist: Math.abs(player.pos - opp.pos),
+            allowGauge: false,
+            excludeUids,
+            charDef,
+          });
+          const uid = plan?.forceUids[0] || player.hand.find((c) => !excludeUids.includes(c.uid))?.uid;
+          if (!uid) break;
+          excludeUids.push(uid);
+          const card = player.hand.find((c) => c.uid === uid);
+          if (card) discardKeys.push(card.key);
+          rem--;
+        }
+        return {
+          id: req.id,
+          ok: true,
+          type: 'choose_discard_to_max_hand',
+          payload: { discardKeys },
           elapsedMs: nowMs() - t0,
         };
       }

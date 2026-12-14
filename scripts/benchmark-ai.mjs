@@ -637,6 +637,8 @@ function extractBalanceMatchTelemetry(res, ctx) {
   for (const nm of ctx.NORMALS || []) cardByName.set(nm.name, nm);
   for (const nm of ctx.GG_NORMALS || []) cardByName.set(nm.name, nm);
 
+  const exceededState = { p1: false, p2: false };
+  const pendingCritBySeat = { p1: null, p2: null };
   const resolveSeat = (pid, text) =>
     pid || (text.startsWith(p1Name) ? 'p1' : text.startsWith(p2Name) ? 'p2' : null);
 
@@ -646,11 +648,16 @@ function extractBalanceMatchTelemetry(res, ctx) {
 
     if (text.includes('EXCEEDS!') || text.includes('Exceeds!')) {
       const seat = resolveSeat(pid, text);
-      if (seat && seats[seat].exceedTurn === null) seats[seat].exceedTurn = ev.turn || 1;
+      if (seat) {
+        exceededState[seat] = true;
+        if (seats[seat].exceedTurn === null) seats[seat].exceedTurn = ev.turn || 1;
+      }
     }
 
     // Parse Round header for [Critical] activations per seat
     if (text.startsWith('——— Round') && text.includes(' plays ')) {
+      pendingCritBySeat.p1 = null;
+      pendingCritBySeat.p2 = null;
       const parts = text.split(', ');
       for (const part of parts) {
         const seat = part.includes(`${p1Name} plays `) ? 'p1' : part.includes(`${p2Name} plays `) ? 'p2' : null;
@@ -659,7 +666,10 @@ function extractBalanceMatchTelemetry(res, ctx) {
           const cName = m ? m[1].trim() : '';
           const cDef = cardByName.get(cName);
           const key = cDef ? cDef.key : cName;
-          if (key) ensureCardStat(seats[seat].cards, key).critPaid++;
+          if (key) {
+            pendingCritBySeat[seat] = key;
+            ensureCardStat(seats[seat].cards, key).critPaid++;
+          }
         }
       }
     }
@@ -684,6 +694,11 @@ function extractBalanceMatchTelemetry(res, ctx) {
         if (key === 'dhalsim_yoga_teleport') {
           seats[attId].dhalsim.yogaTeleportStrikes++;
           if (p.inRange) seats[attId].dhalsim.yogaTeleportHits++;
+        }
+        if (exceededState[attId] && p.rng >= 3 && pendingCritBySeat[attId] === key && e.P(attId).characterKey === 'dhalsim') {
+          seats[attId].dhalsim.freeCriticals++;
+          cs.critFree++;
+          pendingCritBySeat[attId] = null;
         }
       }
     }
@@ -733,8 +748,9 @@ function extractBalanceMatchTelemetry(res, ctx) {
       }
     }
 
-    if (text.includes('Yoga Meditation') && text.includes('Gauge') && pid) {
-      seats[pid].dhalsim.yogaMeditationGaugeBonuses++;
+    if (text.includes('adds the top card of their deck to Gauge') && (text.includes('(Yoga Fire)') || text.includes('(Yoga Meditation)'))) {
+      const seat = resolveSeat(pid, text);
+      if (seat) seats[seat].dhalsim.yogaMeditationGaugeBonuses++;
     }
 
     if (text.includes('FREE Critical') || text.includes('free Critical')) {

@@ -62,7 +62,10 @@ export function scoreContinuousBoostCard(card: Layer2CardInstance, dist?: number
     }
   }
   if (typeof b.onHit === 'function') v += 0.35;
-  if (typeof b.onEndOfStrike === 'function') v += dist !== undefined ? (dist <= 2 ? 0.85 : 0.25) : 0.55;
+  if (typeof b.onEndOfStrike === 'function') {
+    const maxR = typeof b.onEndOfStrikeMaxRange === 'number' ? b.onEndOfStrikeMaxRange : 8;
+    v += dist !== undefined ? (dist <= maxR ? 0.85 : 0.25) : 0.55;
+  }
   if (b.toGaugeIfHitThisStrike || b.expireToGaugeAtStartOfNextTurn) v += 0.25;
   return v;
 }
@@ -113,6 +116,11 @@ export function canCardReachAtDist(
   const hooks = card.hooks as Record<string, any> | null | undefined;
   if (hooks && typeof hooks.dynamicRangeMaxBonus === 'function') {
     maxR += hooks.dynamicRangeMaxBonus(player, opponent, null, true) || 0;
+  }
+  if (hooks && hooks.beforeInteractiveMove && hooks.beforeInteractiveMove.kind === 'teleport') {
+    const maxDist = Number(hooks.beforeInteractiveMove.maxDist) || 0;
+    minR = Math.max(1, minR - maxDist);
+    maxR += maxDist;
   }
   return effDist >= minR && effDist <= maxR;
 }

@@ -14,6 +14,7 @@ import {
   evaluateNeutralState,
   isSuicidalNeutralAction,
   planNeutralTurn,
+  resolveCharacterPersona,
   selectCanonicalForce,
 } from '../src/ai/layer3/index.ts';
 import { createModernWorkerHandler } from '../src/ai/worker/index.ts';
@@ -106,9 +107,9 @@ test('Milestone 3 ForcePruner: 2-Force Ultra pitching, EX pair preservation, ove
   assert.equal(plan2.forceCardKeys[0].key, 'metsu_hadoken');
   assert.equal(plan2.totalForce, 2);
 
-  // 3. Canonical neutral macro enumeration caps <= 16 and binds forceCardKeys + targetSpace
+  // 3. Canonical neutral macro enumeration caps <= 18 (with modal Boost branching) and binds forceCardKeys + targetSpace
   const macros = enumerateCanonicalNeutralMacros(e, 'p1', globals);
-  assert.ok(macros.length >= 4 && macros.length <= 16, `expected 4..16 macros, got ${macros.length}`);
+  assert.ok(macros.length >= 4 && macros.length <= 18, `expected 4..18 macros, got ${macros.length}`);
   assert.ok(macros.some((m) => m.payload.type === 'strike'));
   const moveMacros = macros.filter((m) => m.payload.type === 'move');
   assert.ok(moveMacros.length > 0);
@@ -218,7 +219,10 @@ test('Milestone 3 Difficulty Ladder, Strict Determinism, Information-Set Isolati
   assert.equal(DIFFICULTY_TIER_CONFIGS.warrior.rollouts, 100);
   assert.equal(DIFFICULTY_TIER_CONFIGS.champion.rollouts, 250);
   assert.equal(DIFFICULTY_TIER_CONFIGS.champion.softmaxTau, 0);
-  assert.ok(DIFFICULTY_TIER_CONFIGS.warrior.softmaxTau > 0 && DIFFICULTY_TIER_CONFIGS.student.softmaxTau > DIFFICULTY_TIER_CONFIGS.warrior.softmaxTau);
+  assert.equal(DIFFICULTY_TIER_CONFIGS.warrior.softmaxTau, 0);
+  assert.equal(DIFFICULTY_TIER_CONFIGS.student.softmaxTau, 0);
+  assert.ok(DIFFICULTY_TIER_CONFIGS.student.personaWeight > DIFFICULTY_TIER_CONFIGS.warrior.personaWeight);
+  assert.equal(DIFFICULTY_TIER_CONFIGS.champion.personaWeight, 0);
 
   // Strict determinism across identical seeds
   const r1 = planNeutralTurn(infoA, globals, { tier: 'student', seed: 999 });
@@ -370,3 +374,60 @@ test('Milestone 3 Full Headless Match Policy & Inline Blob Web Worker Parity', (
     assert.equal(workerAdv.payload.winEstimate, directAdv.payload.winEstimate);
   }
 });
+
+test('ADR-0015 Layer 3: Character Persona resolution, zero Softmax/RNR, modal Boost branching, and new Worker endpoints', () => {
+  const globals = loadHeadlessGlobals();
+
+  // 1. Difficulty tiers have zero artificial Softmax randomness and zero RNR exploitability hack
+  assert.equal(DIFFICULTY_TIER_CONFIGS.student.softmaxTau, 0);
+  assert.equal(DIFFICULTY_TIER_CONFIGS.warrior.softmaxTau, 0);
+  assert.equal(DIFFICULTY_TIER_CONFIGS.champion.softmaxTau, 0);
+  assert.equal(DIFFICULTY_TIER_CONFIGS.champion.rnrLambda, 0);
+  assert.ok(DIFFICULTY_TIER_CONFIGS.student.personaWeight > DIFFICULTY_TIER_CONFIGS.warrior.personaWeight);
+  assert.equal(DIFFICULTY_TIER_CONFIGS.champion.personaWeight, 0);
+
+  // 2. Character Persona resolves both explicit blocks and kit-derived fallbacks
+  const ryuP = resolveCharacterPersona(globals.CHARACTERS.ryu);
+  assert.equal(ryuP.style, 'footsies');
+  assert.ok(ryuP.signatureKeys.includes('hadoken_ryu'));
+  const zangiefP = resolveCharacterPersona(globals.CHARACTERS.zangief);
+  assert.equal(zangiefP.style, 'grappler');
+  const faustP = resolveCharacterPersona(globals.CHARACTERS.faust);
+  assert.ok(faustP.preferredRanges[0] >= 1 && faustP.preferredRanges[1] <= 8);
+
+  // 3. Modal Boost branching: gg_cross emits both :pull and :push macros
+  const eGg = makeEngine(globals, 'sol', 'ky', 920);
+  setExactHandKeys(eGg, 'p1', ['gg_cross', 'gg_focus', 'gg_sweep', 'gg_grasp', 'gg_dust']);
+  const macros = enumerateCanonicalNeutralMacros(eGg, 'p1', globals);
+  assert.ok(macros.some((m) => m.actionId === 'boost:gg_cross:pull'), 'must branch pull variant');
+  assert.ok(macros.some((m) => m.actionId === 'boost:gg_cross:push'), 'must branch push variant');
+
+  // 4. Worker endpoints for live Enemy CPU (choose_mulligan, choose_overdrive, resolve_strike_yield, choose_discard_to_max_hand)
+  const handler = createModernWorkerHandler(globals);
+  const infoSet = eGg.getInformationSet('p1');
+  const mullRes = handler.handleRequest({ id: 10, type: 'choose_mulligan', infoSet });
+  assert.equal(mullRes.ok, true);
+  if (mullRes.ok && mullRes.type === 'choose_mulligan') {
+    assert.ok(Array.isArray(mullRes.payload.cardKeys));
+  }
+  const odRes = handler.handleRequest({
+    id: 11,
+    type: 'choose_overdrive',
+    infoSet,
+    options: [
+      { key: 'draw', label: 'Draw 1' },
+      { key: 'heal', label: 'Heal 1' },
+    ],
+  });
+  assert.equal(odRes.ok, true);
+  const yieldRes = handler.handleRequest({
+    id: 12,
+    type: 'resolve_strike_yield',
+    infoSet,
+    request: { type: 'grasp_move', playerId: 'p1', min: 1, max: 2 },
+  });
+  assert.equal(yieldRes.ok, true);
+  const discRes = handler.handleRequest({ id: 13, type: 'choose_discard_to_max_hand', infoSet });
+  assert.equal(discRes.ok, true);
+});
+

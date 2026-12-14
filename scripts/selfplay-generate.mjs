@@ -118,8 +118,15 @@ function runWorkerBatch(data) {
     let lastActionWasStrike = false;
 
     const makeActorPolicy = (actorSeed) => {
-      const base = createModernAiPolicy('student', globals, { seed: actorSeed, rollouts: 1, useAnalyticBaseline: true });
-      const rng = Engine.createRng(actorSeed);
+      const base = createModernAiPolicy('warrior', globals, {
+        seed: actorSeed,
+        rollouts: data.rollouts ?? 24,
+        rootStrikeSamples: data.rootStrikeSamples ?? 12,
+        rootStrikeIterations: data.rootStrikeIterations ?? 40,
+        useAnalyticBaseline: true,
+      });
+      const origChooseAction = base.chooseAction.bind(base);
+      const origChooseStrike = base.chooseStrike.bind(base);
 
       base.chooseAction = (engine, player, opp) => {
         const justFinishedStrike = lastActionWasStrike;
@@ -153,86 +160,13 @@ function runWorkerBatch(data) {
           }
         }
 
-        const macros = enumerateCanonicalNeutralMacros(engine, player.id, globals, {
-          maxMacros: 12,
-          includeCancelVariants: false,
-        });
-        if (!macros.length) return { type: 'prepare' };
-        const safe = macros.filter((m) => !isSuicidalNeutralAction(engine, player.id, m, globals));
-        const pool = safe.length ? safe : macros;
-
-        let picked;
-        if (rng() < 0.14) {
-          picked = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
-        } else {
-          let best = pool[0];
-          let bestScore = -1e9;
-          for (let i = 0; i < pool.length; i++) {
-            const s = scoreNeutralActionQuick(engine, player.id, pool[i], globals) + (rng() - 0.5) * 0.4;
-            if (s > bestScore) {
-              bestScore = s;
-              best = pool[i];
-            }
-          }
-          picked = best;
-        }
-        return picked.payload;
+        return origChooseAction(engine, player, opp);
       };
 
       base.chooseStrike = (engine, player, opp, cctx) => {
         lastActionWasStrike = true;
-        const hand = cctx.handOverride || player.hand;
-        if (!hand || !hand.length) return { type: 'wildswing' };
-        if (!cctx.iAmInitiator && engine.mustWildSwing(opp, player)) return { type: 'wildswing' };
-        const dist = Math.abs(player.pos - opp.pos);
-        const charDef = CHARACTERS[player.characterKey];
-        const eddieDist =
-          charDef && charDef.specialsRangeFromEddie && player.eddiePos != null
-            ? Math.abs(player.eddiePos - opp.pos)
-            : null;
-        const gauge = engine.gaugeCount(player);
-
-        let best = null;
-        let bestS = -1.5;
-        for (let i = 0; i < hand.length; i++) {
-          const c = hand[i];
-          if ((c.gaugeCost || 0) > gauge || !engine.isValidStrikeCard(player, c)) continue;
-          const effD = eddieDist !== null && c.type !== 'normal' ? eddieDist : dist;
-          const inR = !c.alwaysMiss && c.range && effD >= c.range[0] && effD <= c.range[1];
-          let s = inR
-            ? 2.2 + 0.35 * (c.pow || 0) + 0.32 * (c.spd || 0) + 0.2 * (c.arm || 0) + 0.12 * (c.grd || 0)
-            : -0.6 + 0.15 * (c.arm || 0) + 0.1 * (c.grd || 0);
-          if (c.type === 'ultra' && inR) s += 0.85;
-          s += (rng() - 0.5) * 0.55;
-          if (s > bestS) {
-            bestS = s;
-            best = c;
-          }
-        }
-        if (!best) return { type: 'wildswing' };
-        const copies = hand.filter((c) => c.key === best.key);
-        if (copies.length >= 2 && bestS > 3.6 && rng() < 0.7) {
-          return { type: 'ex', uids: [copies[0].uid, copies[1].uid] };
-        }
-        return { type: 'hand', uid: copies[0].uid };
+        return origChooseStrike(engine, player, opp, cctx);
       };
-
-      const hasInRangeAttack = (engine, player, opp) => {
-        const d = Math.abs(player.pos - opp.pos);
-        const gauge = engine.gaugeCount(player);
-        for (let i = 0; i < player.hand.length; i++) {
-          const c = player.hand[i];
-          if (c && !c.alwaysMiss && (c.gaugeCost || 0) <= gauge && c.range && d >= c.range[0] && d <= c.range[1]) {
-            return true;
-          }
-        }
-        return false;
-      };
-      base.wantsExceedFollowupStrike = (engine, player, opp) => hasInRangeAttack(engine, player, opp);
-      base.wantsChangeCardsFollowupStrike = (engine, player, opp) => hasInRangeAttack(engine, player, opp);
-      base.wantsBoostFollowupStrike = (engine, player, opp) => hasInRangeAttack(engine, player, opp);
-      base.shouldCancel = (engine, player, opp) =>
-        hasInRangeAttack(engine, player, opp) && player.boostsInPlay.length === 0 && rng() < 0.35;
 
       return base;
     };
@@ -313,6 +247,9 @@ export async function generateSelfPlayDataset(opts = {}) {
   const workers = Math.max(1, Math.min(opts.workers || os.cpus().length || 4, totalGames));
   const maxTurns = opts.maxTurns || 80;
   const baseSeed = opts.baseSeed || 42000;
+  const rollouts = opts.rollouts ?? 24;
+  const rootStrikeSamples = opts.rootStrikeSamples ?? 12;
+  const rootStrikeIterations = opts.rootStrikeIterations ?? 40;
   const outDir = opts.outDir || path.join(rootDir, 'dist');
   const outPostPath = opts.outPostPath || path.join(outDir, 'selfplay-post.ndjson');
   const outLeafPath = opts.outLeafPath || path.join(outDir, 'selfplay-leaf.ndjson');
@@ -349,6 +286,9 @@ export async function generateSelfPlayDataset(opts = {}) {
             count,
             maxTurns,
             baseSeed,
+            rollouts,
+            rootStrikeSamples,
+            rootStrikeIterations,
           },
         });
         worker.on('message', resolve);

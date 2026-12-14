@@ -206,3 +206,89 @@ All four **Enemy CPU** fixes in Section 6 Phase 1 were implemented test-first in
 | **Dhalsim *Agni's Discipline* Uses** | `23` | `28` | **`+21.7%`** |
 | **Dhalsim Range-1 Normal Whiffs** | `207` (`1.73/game`) | `233` (`1.94/game`) | Structural `+1~1` Range deadzone persists despite smarter AI |
 
+---
+
+## 8. Revised Dhalsim Kit Verification Results
+
+Following [dhalsim_exceed_character_design_revised.md](file:///c:/Users/kocnaro/.gemini/antigravity/scratch/exceed%20revival%202/docs/dhalsim_exceed_character_design_revised.md) (synced to [dhalsim-character-design.md](file:///c:/Users/kocnaro/.gemini/antigravity/scratch/exceed%20revival%202/docs/dhalsim-character-design.md)), four changes were implemented in [cards.js](file:///c:/Users/kocnaro/.gemini/antigravity/scratch/exceed%20revival%202/game/cards.js):
+1. **Yoga Fire:** `Speed 4` → **`Speed 5`**.
+2. **Yoga Blast:** text clarified to `"moved at least 1 space during this Strike"` (already enforced by [engine.js](file:///c:/Users/kocnaro/.gemini/antigravity/scratch/exceed%20revival%202/game/engine.js)).
+3. **Yoga Float (`dhalsim_yoga_mummy` Boost):** `"Move up to 2, then Strike."` (`mayTriggerStrike: true` → mandatory `triggersStrike: true`).
+4. **Yoga Illusion (`dhalsim_yoga_teleport` Boost):** `"Take another action."` (`grantsAnotherTurn: true` + `Advantage` → `bonusAction: true`).
+
+Verified with `npm run lint` (`0` errors), `npm test` (`181/181` passed), `node scripts/validate-card-schema.mjs`, and the `Champion` vs. `Champion` benchmark (`--runs=5 --rollouts=64`, `0` illegal fallbacks, `0` draws, all KOs).
+
+### Before vs. After Win Rates
+
+| Metric | Baseline (Pre-Phase 1) | Phase 1 (AI Fixes) | Revised Kit (Post-Spec) | Delta vs. Phase 1 |
+| :--- | :---: | :---: | :---: | :---: |
+| **Dhalsim Gauntlet WR (`120` games)** | `33–87` (**27.5%**, CI `[20.3%, 36.1%]`) | `42–78` (**35.0%**, CI `[27.1%, 43.9%]`) | `46–74` (**38.3%**, CI `[30.1%, 47.3%]`) | **`+3.3 pp`** |
+| **P1 / P2 Split** | `26.7% / 28.3%` | — | `41.7% / 35.0%` | — |
+| **Mean Turns / Avg Life Diff** | `32.7` / `-4.08` | — | `33.0` / `-3.41` | `+0.67` life diff |
+| **Blanka vs. Dhalsim H2H (`10` games)** | `7–3` Blanka (`30.0%` Dhalsim) | `6–4` Blanka (`40.0%` Dhalsim) | `7–3` Blanka (`30.0%` Dhalsim, `-6.0` life diff) | `-10.0 pp` (small-sample variance) |
+
+### Per-Matchup Breakdown (`120` Gauntlet Games)
+
+| Opponent | Archetype | Revised W–L (WR) | Notes |
+| :--- | :--- | :---: | :--- |
+| `ryu` | All-Rounder | `4–6` (`40%`) | Competitive midrange/projectile duel with Speed 5 *Yoga Fire*. |
+| `ky` | Footsies | `4–6` (`40%`) | Up from `0–10` in baseline; still slightly unfavored at Range 1–2. |
+| `giovanna` | Rushdown | `5–5` (`50%`) | Even. |
+| `potemkin` | Grappler | `2–8` (`20%`) | Once Potemkin closes to Range 1, armor + throws still crush Dhalsim. |
+| `zangief` | Grappler | `5–5` (`50%`) | Even. |
+| `axl` | Zoner Cousin | `4–6` (`40%`) | Slightly unfavored in the long-range mirror. |
+| `cammy` | Cross-Up Cousin | `5–5` (`50%`) | Even (up from `2–8` in baseline). |
+| `taokaka` | Mobility Cousin | `5–5` (`50%`) | Even (up from `3–7` in baseline). |
+| `ramlethal` | Counterplay | `3–7` (`30%`) | Corner pressure and `+1` Range punish Dhalsim's deadzone. |
+| `ken` | Rushdown | `1–9` (`10%`) | *Close 1, draw 1* Action & sticky Range 1 pressure remain Dhalsim's worst matchup. |
+| `faust` | High-Value | `4–6` (`40%`) | Slightly unfavored. |
+| `guile` | Zoner | `4–6` (`40%`) | Slightly unfavored. |
+
+### Card & Watchlist Telemetry (`120` Gauntlet Games)
+
+| Card / Mechanic | Strikes | Hits (Hit %) | Whiffs | Boosts | Criticals (Paid / Free) | Watchlist Observation |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| `dhalsim_yoga_fire` | `118` | `102` (**`86.4%`**) | `16` | `32` | `85` (`71` / `14`) | Speed 5 raised Strike share (`118` vs `32` *Yoga Meditation*, `3.7:1`); strong zoning check without erasing *Yoga Meditation*. |
+| `dhalsim_yoga_flame` | `72` | `54` (`75.0%`) | `18` | `64` | `47` (`45` / `2`) | Clean Strike/Boost split. |
+| `dhalsim_yoga_blast` | `101` | `85` (`84.2%`) | `16` | `57` | `68` (`61` / `7`) | *Agni's Discipline* usage rose (`23 → 28 → 57`), creating healthy tension against saving a Range-1 Guard-3 Special. |
+| `dhalsim_yoga_mummy` | `81` | `75` (`92.6%`) | `6` | `43` | `32` (`32` / `0`) | Mandatory *Yoga Float* Strike (`triggersStrike: true`) used `43` times with `0` illegal fallbacks. |
+| `dhalsim_yoga_teleport` | `85` | `82` (**`96.5%`**) | `3` | `26` | `66` (`66` / `0`) | *Yoga Illusion* (`bonusAction: true`) used `26` times; `96.5%` Strike hit rate, `0` free Crits on Teleport in this sample. |
+| `dhalsim_yoga_inferno` | `16` | `12` (`75.0%`) | `4` | **`97`** | `7` (`6` / `1`) | Still heavily Boost-skewed (`6.1:1` *Spirit of Agni* vs. Strike). |
+| `dhalsim_yoga_catastrophe` | `40` | `25` (`62.5%`) | `15` | **`102`** | `10` (`6` / `4`) | *Yoga Sunburst* remains Boost-skewed (`2.55:1`). |
+| **Non-Block Normals (7)** | `555` | `303` (`54.6%`) | `252` | `255` | `66` (`43` / `23`) | **`45.4%`** non-Block Normal whiff rate (`219` Range-1 Normal whiffs across `415` Range-1 turns, `1.83/game`). |
+| `gg_block` | `116` | `0` (`0.0%`) | `116` | `8` | `7` (`5` / `2`) | Essential Range-1 survival fallback. |
+
+### Attribution Verdict
+- **Improved, still below `45%–55%` (`38.3%` WR, `-3.41` avg life diff):** Speed 5 *Yoga Fire* and the revised *Yoga Float* / *Yoga Illusion* interactions lifted Dhalsim from `35.0%` to `38.3%` (`46–74`) and stabilized his rushdown/footsies matchups (`5–5` vs. Giovanna, Cammy, Taokaka; `4–6` vs. Ryu, Ky), with no signs of Watchlist over-tuning (`0` runaway matchups, `5–5` ceiling).
+- **Remaining bottleneck is still the Range-1 Normal deadzone (`45.4%` non-Block Normal whiff rate, `219` Range-1 whiffs)** against sticky Range-1 pressure (`ken` `1–9`, `potemkin` `2–8`, `ramlethal` `3–7`).
+
+---
+
+## 9. Dhalsim AI Fixes + Targeted Kit Buffs Verification
+
+Preserving the **Non-Negotiable Design Pillar** (`+1~1` Range-1 Normal blindspot), we combined four **Modern Planner** / engine heuristic fixes with targeted kit adjustments aimed at Dhalsim's hardest matchups (`ken`, `potemkin`, `ramlethal`):
+- **Kit Buffs ([cards.js](file:///c:/Users/kocnaro/.gemini/antigravity/scratch/exceed%20revival%202/game/cards.js)):** `exceedCost: 3 → 2`, *Yoga Fire* `P3 → P4` (Critical `+2P → +1P`, peak stays `P5`), *Yoga Flame* `G3 → G4` + Critical adds `Ignore Armor`, and *Yoga Inferno* `3G/P7 → 2G/P6`.
+- **AI Fixes:**
+  1. `chooseDefaultDeckArrange` ([engine.js](file:///c:/Users/kocnaro/.gemini/antigravity/scratch/exceed%20revival%202/game/engine.js)) now buries out-of-range Normals to the bottom instead of stacking them back on top.
+  2. `canCardReachAtDist` ([features.ts](file:///c:/Users/kocnaro/.gemini/antigravity/scratch/exceed%20revival%202/src/ai/calibration/features.ts)) models `beforeInteractiveMove: { kind: 'teleport' }` (*Yoga Teleport* reaches `1~5`).
+  3. `evaluateSinglePlayerNeutralEquity` & `hasCornerEscapeTool` ([neutral-evaluator.ts](file:///c:/Users/kocnaro/.gemini/antigravity/scratch/exceed%20revival%202/src/ai/layer3/neutral-evaluator.ts)) penalize ending turns in the Range-1 deadzone and recognize teleport escapes.
+  4. `estimateQuickBoostValue` ([force-pruner.ts](file:///c:/Users/kocnaro/.gemini/antigravity/scratch/exceed%20revival%202/src/ai/layer3/force-pruner.ts)) boosts free `bonusAction` `deck_arrange` digs (*Yoga Meditation*) when hand range-fit is low.
+
+Verified with `npm run lint` (`0` errors), `npm test` (`182/182` passed), `node scripts/validate-card-schema.mjs`, and the `Champion` vs. `Champion` benchmark (`--runs=5 --rollouts=64`, `0` illegal fallbacks, `0` draws, all KOs).
+
+### Progression Across All Four Passes
+
+| Metric | Baseline | Phase 1 (AI) | Revised Spec | AI + Kit Pass | Delta vs. Revised |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Dhalsim Gauntlet WR (`120` games)** | `33–87` (`27.5%`) | `42–78` (`35.0%`) | `46–74` (`38.3%`) | **`51–69` (`42.5%`, CI `[34.0%, 51.4%]`)** | **`+4.2 pp`** |
+| **Avg Life Diff / Mean Turns** | `-4.08` / `32.7` | — | `-3.41` / `33.0` | **`-2.66` / `29.4`** | `+0.75` life diff |
+| **Blanka vs. Dhalsim H2H (`10` games)** | `3–7` (`30%`) | `4–6` (`40%`) | `3–7` (`30%`) | **`4–6` (`40%`)** | `+10.0 pp` |
+| **Exceed Rate / Avg Turn** | `68/120` (`56.7%`, `18.9`) | — | `54/120` (`45.0%`, `22.1`) | **`97/120` (`80.8%`, `14.9`)** | `+35.8 pp` |
+| **Free Criticals (`120` games)** | — | — | `53` (`0.44/g`) | **`122` (`1.02/g`)** | `2.3×` |
+| **Range-1 Turns / Normal Whiffs** | `401` / `207` | — / `233` | `415` / `219` | **`377` / `214`** | `-9.2%` R1 turns |
+
+### Hard-Matchup & Telemetry Highlights
+- **Hard Matchups Improved Without Polarizing the Gauntlet:** `ken` jumped `1–9 → 4–6`, `potemkin` `2–8 → 3–7`, `ramlethal` `3–7 → 4–6`, `axl` `4–6 → 5–5`, and `giovanna` `5–5 → 6–4` (`0` matchups worse than `3–7`, `6–4` ceiling).
+- **Range-1 & Armor Tools Landed:** *Yoga Flame* (`G4`, Critical `Ignore Armor`) rose from `72` Strikes (`75.0%` hit) to `88` Strikes (`75` hits = `85.2%`); `2G` *Yoga Inferno* Strikes rose from `16` (`75.0%`) to `28` (`25` hits = `89.3%`); *Yoga Meditation* rose `32 → 38`.
+- **Verdict:** Dhalsim is now **within `2.5 pp` of the `45%–55%` target band (`42.5%` WR, 95% CI `[34.0%, 51.4%]`)** while strictly preserving his `+1~1` Range-1 blindspot identity and showing healthy `3–7` to `6–4` matchup parity.
+

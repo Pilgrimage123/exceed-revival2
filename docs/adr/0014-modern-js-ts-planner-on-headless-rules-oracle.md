@@ -1,7 +1,7 @@
 # Unify Modern Planner in TypeScript/JS Over Headless Rules Oracle Cloning and Texel Self-Play Calibration
 
 ## Status
-accepted
+accepted (amended by [ADR-0015](./0015-persona-driven-difficulty-and-modern-planner-core-fixes.md): refines Layer 1–3 double-blind search, zero-sum potential conservation, **Character Persona** lower tiers, live `Enemy CPU` cutover, and on-policy calibration)
 
 Rewriting 41 fighters and 672 imperative JS closures (`hooks.before`/`hit`/`after`, `boost.resolve`, and interactive generator yields in `game/cards.js` and `game/engine.js`) into a separate Rust **Effect IR** engine creates an unsustainable multi-engine sync burden, while `src/ai/layer1` already runs exact Fisher Noncentral Hypergeometric sampling at `6.1 µs` in V8 and the empirical Quadrant I/III fighter collapse (`0%`–`37.5%` win rate) stems from **Classic JS**'s regex shadow simulator, static root-hand pre-tabulation, pessimistic pure Max-Min in neutral, and non-zero-sum regret matching. We therefore supersede `ADR-0002` and `ADR-0013` (and amend `ADR-0001`, `ADR-0003`, `ADR-0004`, `ADR-0009`, `ADR-0011`, and `ADR-0012`) to build the **Modern Planner** in TypeScript/JavaScript directly on a silent **Headless Forward Model** of `game/engine.js` inside an inline `Blob` Web Worker, calibrated offline via Node.js `worker_threads` self-play.
 

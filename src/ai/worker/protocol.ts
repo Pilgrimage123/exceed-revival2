@@ -63,6 +63,7 @@ export interface PublicPlayerSnapshot {
   } | null;
   readonly knownHandKeys?: readonly string[];
   readonly excludedHandKeys?: readonly string[];
+  readonly observations?: readonly Record<string, any>[] | null;
 }
 
 export interface InformationSetSnapshot {
@@ -196,6 +197,28 @@ export type WorkerRequest =
       readonly type: 'advise';
       readonly infoSet: InformationSetSnapshot;
       readonly options: Omit<TrainerAdviceOptions, 'cache' | 'isCancelled'>;
+    }
+  | {
+      readonly id: number;
+      readonly type: 'choose_mulligan';
+      readonly infoSet: InformationSetSnapshot;
+    }
+  | {
+      readonly id: number;
+      readonly type: 'choose_overdrive';
+      readonly infoSet: InformationSetSnapshot;
+      readonly options: readonly { readonly key: string; readonly label?: string }[];
+    }
+  | {
+      readonly id: number;
+      readonly type: 'resolve_strike_yield';
+      readonly infoSet: InformationSetSnapshot;
+      readonly request: Record<string, unknown>;
+    }
+  | {
+      readonly id: number;
+      readonly type: 'choose_discard_to_max_hand';
+      readonly infoSet: InformationSetSnapshot;
     };
 
 export interface PingPayload {
@@ -254,6 +277,10 @@ export type WorkerResponse =
   | { readonly id: number; readonly ok: true; readonly type: 'solve_strike'; readonly payload: EquilibriumResult; readonly elapsedMs: number }
   | { readonly id: number; readonly ok: true; readonly type: 'plan_neutral'; readonly payload: NeutralPlanResult; readonly elapsedMs: number }
   | { readonly id: number; readonly ok: true; readonly type: 'advise'; readonly payload: TrainerAdviceResult; readonly elapsedMs: number }
+  | { readonly id: number; readonly ok: true; readonly type: 'choose_mulligan'; readonly payload: { readonly cardKeys: readonly string[] }; readonly elapsedMs: number }
+  | { readonly id: number; readonly ok: true; readonly type: 'choose_overdrive'; readonly payload: { readonly key: string | null }; readonly elapsedMs: number }
+  | { readonly id: number; readonly ok: true; readonly type: 'resolve_strike_yield'; readonly payload: { readonly answer: unknown }; readonly elapsedMs: number }
+  | { readonly id: number; readonly ok: true; readonly type: 'choose_discard_to_max_hand'; readonly payload: { readonly discardKeys: readonly string[] }; readonly elapsedMs: number }
   | { readonly id: number; readonly ok: false; readonly type: WorkerRequest['type']; readonly error: string; readonly elapsedMs: number };
 
 export interface SearchEngineInstance {

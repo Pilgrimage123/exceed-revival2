@@ -1962,12 +1962,17 @@ function promptCardModPreviewHTML(g) {
     if (card && card.text) bodyNoteHTML = `<div class="prompt-mod-note">${boldCardKeywords(esc(card.text))}</div>`;
   } else if (mode === 'optional_force_spend_pow_choice' && req) {
     titleText = (card && card.name) || req.cardName || 'Attack';
-    const spend = Math.min(g._forcePowSpend == null ? 0 : g._forcePowSpend, req.max || 0);
+    const chosen = (g.sel && g.sel.chosen) || [];
+    const spentForce = g.engine.sumForceValue(g.human(), chosen);
+    const effectiveSpend = Math.min(spentForce, req.max || 0);
     const perForce = req.powPerForce || 1;
-    if (card && spend > 0) {
-      deltas.pow += spend * perForce;
+    if (card && effectiveSpend > 0) {
+      deltas.pow += effectiveSpend * perForce;
     } else {
       tags.push(`+${perForce} POW per Force (up to ${req.max || 0}F)`);
+    }
+    if (spentForce > (req.max || 0)) {
+      tags.push(`Overpay: ${spentForce}F → ${req.max || 0}F cap`);
     }
     if (card && card.text) bodyNoteHTML = `<div class="prompt-mod-note">${boldCardKeywords(esc(card.text))}</div>`;
   } else if (
@@ -2221,16 +2226,18 @@ function stagePromptBarHTML(g) {
     </div>`;
   } else if (g.mode === 'optional_force_spend_pow_choice') {
     const req = g.sel.request;
-    const forcePowSpend = Math.min(g._forcePowSpend == null ? 0 : g._forcePowSpend, req.max);
+    const chosen = (g.sel && g.sel.chosen) || [];
+    const spentForce = g.engine.sumForceValue(g.human(), chosen);
+    const effectiveSpend = Math.min(spentForce, req.max || 0);
     const powPer = req.powPerForce || 1;
+    const bonusPow = effectiveSpend * powPer;
+    const overpayWarn = spentForce > (req.max || 0)
+      ? `<span class="prompt-warn" style="color:#f59e0b;font-weight:600;">⚠ Force Overpayment: ${spentForce}F spent for ${req.max}F cap (${spentForce - req.max}F excess lost)</span>`
+      : '';
     content = `<div class="stage-prompt-inline">
-      <span class="stage-prompt-title">${esc(req.cardName)}: spend Force for +${powPer} POW each?</span>
-      <div class="stepper-row">
-        <button type="button" onclick="G.setForcePowSpend(${forcePowSpend}-1);">\u2212</button>
-        <span class="stepper-val">${forcePowSpend}F (+${forcePowSpend * powPer} POW)</span>
-        <button type="button" onclick="G.setForcePowSpend(Math.min(${req.max},${forcePowSpend}+1));">+</button>
-      </div>
-      <button type="button" class="big-btn" onclick="G.resolveOptionalForceSpendPow(${forcePowSpend});">Confirm</button>
+      <span class="stage-prompt-title">${esc(req.cardName)}: click Hand/Gauge cards to spend up to ${req.max}F (+${powPer} POW each) — Selected: ${spentForce}F (+${bonusPow} POW)</span>
+      ${overpayWarn}
+      <button type="button" class="big-btn" onclick="G.confirmForcePow();">${bonusPow > 0 ? `Confirm (+${bonusPow} POW)` : 'Skip (0F)'}</button>
     </div>`;
   } else if (g.mode === 'cancel_choice') {
     const gauge = g.human().gauge.length;
@@ -2363,7 +2370,6 @@ function stagePromptBarHTML(g) {
       <span class="stage-prompt-title">${esc((g.sel && g.sel.promptText) || 'Arrange top of deck')}</span>
       <div class="btn-row">
         <button type="button" class="big-btn" onclick="G.confirmDeckArrange()">Confirm Arrangement</button>
-        <button type="button" class="cancel-btn" onclick="G.setMode('awaiting_action', {}); render();">Cancel</button>
       </div>
     </div>`;
   } else if (g.mode === 'char_exceed_strike_choice') {
@@ -2613,7 +2619,6 @@ function actionPromptBarHTML(g) {
     return `<div class="action-prompt-row">
       <span class="prompt-label">${esc((g.sel && g.sel.promptText) || 'Arrange top of deck')}</span>
       <button type="button" class="big-btn" onclick="G.confirmDeckArrange()">Confirm</button>
-      <button type="button" class="cancel-btn" onclick="G.setMode('awaiting_action', {}); render();">Cancel</button>
     </div>`;
   }
 
@@ -2673,20 +2678,40 @@ function unifiedHandDockHTML(g) {
     const peeked = (g.sel && g.sel.peeked) || [];
     const pickToHand = (g.sel && g.sel.pickToHand) || 0;
     const handUid = g.sel && g.sel.handUid;
-    const placements = (g.sel && g.sel.placements) || {};
-    const inner = peeked.map(c => {
+    const topOrder = (g.sel && g.sel.topOrder) || [];
+    const bottomOrder = (g.sel && g.sel.bottomOrder) || [];
+    const cardObj = g.sel && g.sel.card;
+    const willGaugeTop = !!(cardObj && cardObj.boost && cardObj.boost.afterArrange && cardObj.boost.afterArrange.gaugeTopIfRangeAtLeast && dist >= cardObj.boost.afterArrange.gaugeTopIfRangeAtLeast);
+    const byUid = new Map(peeked.map(c => [c.uid, c]));
+    const orderedCards = [
+      ...(handUid && byUid.has(handUid) ? [byUid.get(handUid)] : []),
+      ...topOrder.map(u => byUid.get(u)).filter(Boolean),
+      ...bottomOrder.map(u => byUid.get(u)).filter(Boolean),
+    ];
+    const inner = orderedCards.map(c => {
       const isHand = pickToHand > 0 && c.uid === handUid;
-      const where = placements[c.uid] || 'top';
+      const topIdx = topOrder.indexOf(c.uid);
+      const botIdx = bottomOrder.indexOf(c.uid);
+      const where = botIdx !== -1 ? 'bottom' : 'top';
+      const orderList = where === 'bottom' ? bottomOrder : topOrder;
+      const orderIdx = where === 'bottom' ? botIdx : topIdx;
+      const posBadge = isHand
+        ? 'Hand'
+        : where === 'top'
+          ? `Top #${topIdx + 1}${topIdx === 0 && willGaugeTop ? ' → Gauge' : (topIdx === 0 ? ' (Topmost)' : '')}`
+          : `Bottom #${botIdx + 1}`;
       return `<div class="decklook-tile-wrap">
         ${cardTile(c, { selected: isHand })}
+        <div class="decklook-order-badge">${esc(posBadge)}</div>
         <div class="btn-row decklook-tile-btns">
           ${pickToHand > 0 ? `<button type="button" class="${isHand ? 'active' : ''}" onclick="G.setDeckArrangeHand('${c.uid}')">Hand</button>` : ''}
           <button type="button" class="${!isHand && where === 'top' ? 'active' : ''}" onclick="G.toggleDeckArrangePlacement('${c.uid}','top')" ${isHand ? 'disabled' : ''}>Top</button>
           <button type="button" class="${!isHand && where === 'bottom' ? 'active' : ''}" onclick="G.toggleDeckArrangePlacement('${c.uid}','bottom')" ${isHand ? 'disabled' : ''}>Bottom</button>
+          ${!isHand && orderList.length > 1 ? `<button type="button" onclick="G.moveDeckArrangeOrder('${c.uid}','${where}',-1)" ${orderIdx <= 0 ? 'disabled' : ''} title="Move earlier">◀</button><button type="button" onclick="G.moveDeckArrangeOrder('${c.uid}','${where}',1)" ${orderIdx >= orderList.length - 1 ? 'disabled' : ''} title="Move later">▶</button>` : ''}
         </div>
       </div>`;
     }).join('');
-    return `<div id="unified-hand-dock" class="hand-dock-band"><div class="hand-row${peeked.length > 7 ? ' hand-row-scroll' : ''}">${inner}</div></div>`;
+    return `<div id="unified-hand-dock" class="hand-dock-band"><div class="hand-row${orderedCards.length > 7 ? ' hand-row-scroll' : ''}">${inner}</div></div>`;
   }
 
   if (g.mode === 'move_force_select') {
@@ -2838,6 +2863,19 @@ function unifiedHandDockHTML(g) {
     const chosen = g.sel.chosen || [];
     return `<div id="unified-hand-dock" class="hand-dock-band">${handHTML(g, {
       tileOpts: (c) => ({ selected: chosen.includes(c.uid), onclick: `G.toggleBlockForceCard('${c.uid}')` }),
+    })}</div>`;
+  }
+
+  if (g.mode === 'optional_force_spend_pow_choice') {
+    const req = g.sel.request;
+    const chosen = g.sel.chosen || [];
+    const spentForce = engine.sumForceValue(p, chosen);
+    const atCap = spentForce >= (req.max || 0);
+    return `<div id="unified-hand-dock" class="hand-dock-band">${renderUnifiedTilesWithGauge(g, p.hand, p.gauge, (c) => {
+      const isSelected = chosen.includes(c.uid);
+      return isSelected
+        ? { selected: true, onclick: `G.toggleForcePowCard('${c.uid}')` }
+        : (atCap ? { disabled: true } : { onclick: `G.toggleForcePowCard('${c.uid}')` });
     })}</div>`;
   }
 

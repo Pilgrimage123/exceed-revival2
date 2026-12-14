@@ -12,6 +12,7 @@ const UXSettings = (() => {
     pauseAfterStrike: false,
     cardViewMode: 'auto',
     headshotPortraits: false,
+    hideCustomFighters: false,
   };
   let state = { ...defaults };
 
@@ -24,6 +25,7 @@ const UXSettings = (() => {
     } catch (_) {}
     if (!['auto', 'full', 'compact'].includes(state.cardViewMode)) state.cardViewMode = 'auto';
     state.headshotPortraits = !!state.headshotPortraits;
+    state.hideCustomFighters = !!state.hideCustomFighters;
     applyBodyFlags();
     return state;
   }

@@ -42,7 +42,7 @@
       "arm": 2,
       "grd": 3,
       "alwaysMiss": true,
-      "text": "When hit, spend any amount of Force for +2 Armor for each Force.\nAfter: Add to Gauge at end of Strike.",
+      "text": "When hit, spend any amount of Force for +2 ARM for each Force.\nAfter: Add to Gauge at end of Strike.",
       "boostText": "Name a card. Opponent must discard that card or reveal hand without it.",
       "hooks": {
         "goesToGaugeEvenOnMiss": true
@@ -155,7 +155,7 @@
       "arm": 0,
       "grd": 0,
       "text": "Hit: Move opponent 1-2.",
-      "boostText": "+2 Power.",
+      "boostText": "[+] +2 POW.",
       "hooks": {
         "interactiveHit": "grasp_move"
       },
@@ -182,7 +182,7 @@
       "arm": 0,
       "grd": 4,
       "text": "Ignore Guard, Armor.",
-      "boostText": "+1 Armor, +3 Guard.",
+      "boostText": "[+] +1 ARM, +3 GRD.",
       "hooks": {
         "ignoreArmor": true,
         "ignoreGuard": true
@@ -211,7 +211,7 @@
       "arm": 0,
       "grd": 6,
       "text": "Hit: Opponent discards 1 at random.",
-      "boostText": "+2 Speed.",
+      "boostText": "[+] +2 SPD.",
       "hooks": {},
       "boost": {
         "force": 0,
@@ -235,7 +235,7 @@
       "arm": 2,
       "grd": 3,
       "alwaysMiss": true,
-      "text": "When hit, spend any amount of Force for +2 Armor for each Force.\nAfter: Add to Gauge at end of Strike.",
+      "text": "When hit, spend any amount of Force for +2 ARM for each Force.\nAfter: Add to Gauge at end of Strike.",
       "boostText": "Name a card. The opponent must discard a copy of that card or reveal a hand with none.",
       "hooks": {
         "goesToGaugeEvenOnMiss": true
@@ -326,7 +326,7 @@
       "arm": 0,
       "grd": 4,
       "text": "Ignore Guard, Armor.",
-      "boostText": "+4 Guard. At the start of your turn, add this card to your Gauge.",
+      "boostText": "[+] +4 GRD. At the start of your turn, add this card to your Gauge.",
       "hooks": {
         "ignoreArmor": true,
         "ignoreGuard": true
@@ -357,7 +357,7 @@
       "arm": 2,
       "grd": 5,
       "text": "Opponents can't Push or Pull you. After: Draw 1.",
-      "boostText": "When you initiate a Strike, the opponent must respond with a Wild Swing.",
+      "boostText": "[+] When you initiate a Strike, the opponent must respond with a Wild Swing.",
       "hooks": {
         "movementImmune": true
       },
@@ -383,7 +383,7 @@
       "arm": 0,
       "grd": 0,
       "text": "Hit: Push or Pull opponent 1-2.",
-      "boostText": "Now: Draw 1. Hit: +1 Power. Add this card to your Gauge.",
+      "boostText": "[+] Now: Draw 1. Hit: +1 POW. Add this card to your Gauge.",
       "hooks": {
         "interactiveHit": "grasp_move"
       },
@@ -445,7 +445,7 @@
       "arm": 0,
       "grd": 6,
       "text": "Hit: Opponent discards 1 at random.",
-      "boostText": "Your attack is considered to be an EX Attack: +1 Power, +1 Speed, +1 Armor, +1 Guard.",
+      "boostText": "[+] Your attack is considered to be an EX Attack: +1 POW, +1 SPD, +1 ARM, +1 GRD.",
       "hooks": {},
       "boost": {
         "force": 0,
@@ -692,6 +692,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "rushdown",
+        "preferredRanges": [
+          1,
+          2
+        ],
+        "aggression": 0.78,
+        "defensiveHabit": 0.35,
+        "signatureKeys": [
+          "ragna_inferno_divider",
+          "ragna_hells_fang",
+          "ragna_carnage_scissors"
+        ]
+      },
       "innateText": "Innate — Hit: Gain 1 life.",
       "exceedText": "Exceeded — When you Exceed, draw 1, Close up to 1, and Strike.\nHit: +1 POW and gain 2 life.",
       "blurb": "Lifesteal bruiser. Every hit heals, and Exceeding turns that into a real swing.",
@@ -720,7 +734,7 @@
           "arm": 0,
           "grd": 0,
           "text": "Before: Close 3.\nHit: Push 1.",
-          "boostText": "Ignore Armor.\nNow: Strike. Hit: Add this to your Gauge.",
+          "boostText": "[+] Ignore Armor.\nNow: Strike. Hit: Add this to your Gauge.",
           "hooks": {},
           "boost": {
             "force": 0,
@@ -909,6 +923,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "zoner",
+        "preferredRanges": [
+          2,
+          5
+        ],
+        "aggression": 0.52,
+        "defensiveHabit": 0.58,
+        "signatureKeys": [
+          "jin_ice_blade",
+          "jin_dual_ice_strike",
+          "jin_moonsong"
+        ]
+      },
       "innateText": "Innate — When you set your attack, you may spend [1] to gain \"After: Draw 2.\"",
       "exceedText": "Exceeded — When you Exceed, draw 2.\nHit: The opponent must discard a card. After: Draw 1.",
       "blurb": "Card-advantage zoner. Pays Gauge to refill, freezes the opponent in place.",
@@ -1147,6 +1175,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "mixup",
+        "preferredRanges": [
+          2,
+          4
+        ],
+        "aggression": 0.68,
+        "defensiveHabit": 0.4,
+        "signatureKeys": [
+          "noel_optic_barrel",
+          "noel_type_one",
+          "noel_bullet_storm"
+        ]
+      },
       "innateText": "Innate — When you initiate a Strike, you may spend [1] for +1 SPD.",
       "exceedText": "Exceeded — When you initiate a Strike, your attack has +1 SPD and \"Hit: Advantage.\"",
       "blurb": "Speed-race gunner. Buys initiative with Gauge, then keeps the turn.",
@@ -1606,6 +1648,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "grappler",
+        "preferredRanges": [
+          1,
+          2
+        ],
+        "aggression": 0.65,
+        "defensiveHabit": 0.52,
+        "signatureKeys": [
+          "tager_gigantic_tager_driver",
+          "tager_atomic_collider",
+          "tager_genesic_emerald_tager_buster"
+        ]
+      },
       "innateText": "Innate — When you would Advance or Retreat 3 or more, instead move only 2.\nWhen you initiate a Strike, you may spend [1] to Pull 2.",
       "exceedText": "Exceeded — When you would Advance or Retreat 3 or more, you may instead move only 2.\nYour attacks have +1 POW and +4 GRD.",
       "blurb": "Immovable magnet. Slow on his own feet, but drags the opponent into Range 1 and keeps them there.",
@@ -1835,6 +1891,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "zoner",
+        "preferredRanges": [
+          3,
+          6
+        ],
+        "aggression": 0.52,
+        "defensiveHabit": 0.55,
+        "signatureKeys": [
+          "nu_sword_summoner",
+          "nu_spike_chaser",
+          "nu_legacy_edge"
+        ]
+      },
       "innateText": "Innate — When you set your attack, you may spend {1} for +3~4 RNG.",
       "exceedText": "Exceeded — When you Exceed, draw 1.\nYour attacks have +0~4 RNG and have \"Hit: You may Advance 3.\"",
       "blurb": "Sword-summoning zoner. Buys reach with Force, then Exceeds into hitting from almost anywhere.",
@@ -2072,6 +2142,7 @@
         "text": "Return all copies in your discard of the card discarded by the Overdrive effect (including that one) to your hand."
       },
       "action": {
+        "normalOnly": true,
         "needsDirection": false,
         "needsDeckLook": 2,
         "label": "Look at the top 2 cards of your deck, draw 1, discard the other",
@@ -2294,6 +2365,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "counter",
+        "preferredRanges": [
+          1,
+          3
+        ],
+        "aggression": 0.45,
+        "defensiveHabit": 0.78,
+        "signatureKeys": [
+          "haku_zantetsu",
+          "haku_yanagi",
+          "haku_kokuujin_yukikaze"
+        ]
+      },
       "overdrivePreference": "value_mix",
       "innateText": "Innate — After drawing at the end of your turn, add the top card of your deck to your Gauge (face-up).",
       "exceedText": "Exceeded — When you Exceed, shuffle your discard into your deck.\nAll Gauge costs are reduced to 0 and treated as fully paid.",
@@ -2961,6 +3046,20 @@
           }
         }
       ],
+      "persona": {
+        "style": "grappler",
+        "preferredRanges": [
+          1,
+          2
+        ],
+        "aggression": 0.62,
+        "defensiveHabit": 0.55,
+        "signatureKeys": [
+          "potemkin_buster",
+          "hammer_fall",
+          "heavenly_potemkin_buster"
+        ]
+      },
       "innateText": "Innate — When you initiate a Strike at Range 1, +1POW and +1ARM.",
       "exceedText": "Exceeded — When you Exceed, Close 2. When you initiate a Strike at Range 1, +2POW and +2ARM.",
       "blurb": "Grappler with heavy Range-1 payoff.",
@@ -3364,6 +3463,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "mixup",
+        "preferredRanges": [
+          1,
+          2
+        ],
+        "aggression": 0.76,
+        "defensiveHabit": 0.35,
+        "signatureKeys": [
+          "tandem_top",
+          "bad_moon",
+          "winger"
+        ]
+      },
       "stunGatedPayoff": 1.5,
       "innateText": "Innate — After: If the opponent is stunned, you may draw 1, Advance 2, or Retreat 2.",
       "exceedText": "Exceeded — After: If the opponent is stunned, you may draw 1, Advance 2, Retreat 2, or gain Advantage.",
@@ -3417,8 +3530,8 @@
           "arm": 0,
           "grd": 0,
           "text": "After: If you hit, you may return this card to the top of your Deck; if you do, put the top card of your discard into your Gauge.",
-          "boostText": "+2 Power, +1 Armor.",
-          "criticalText": "Critical: +2 Speed.",
+          "boostText": "[+] +2 POW, +1 ARM.",
+          "criticalText": "Critical: +2 SPD.",
           "hooks": {
             "interactiveAfter": "hadoken_recycle"
           },
@@ -3452,7 +3565,7 @@
           "grd": 6,
           "text": "Ignore Armor. Hit: Push 3.",
           "boostText": "Move 1, then take another action.",
-          "criticalText": "Critical: +2 Armor.",
+          "criticalText": "Critical: +2 ARM.",
           "hooks": {
             "ignoreArmor": true
           },
@@ -3485,7 +3598,7 @@
           "spd": 5,
           "arm": 0,
           "grd": 0,
-          "text": "If opponent initiated the Strike, +2 Speed.",
+          "text": "If opponent initiated the Strike, +2 SPD.",
           "boostText": "[+] Ignore Armor. Now: Strike. Hit: this card goes to Gauge.",
           "criticalText": "Critical, Before: Close 1.",
           "hooks": {
@@ -3516,7 +3629,7 @@
           "arm": 0,
           "grd": 4,
           "text": "Before: Advance 2. Hit: If you moved past the opponent this strike, Advantage.",
-          "boostText": "+1 Power, +1 Speed.",
+          "boostText": "[+] +1 POW, +1 SPD.",
           "hooks": {},
           "boost": {
             "force": 0,
@@ -3547,7 +3660,7 @@
           "arm": 0,
           "grd": 0,
           "text": "After: Move up to 2.",
-          "boostText": "+2 Power, +2 Speed.",
+          "boostText": "[+] +2 POW, +2 SPD.",
           "hooks": {},
           "boost": {
             "force": 1,
@@ -3573,7 +3686,7 @@
           "spd": 5,
           "arm": 0,
           "grd": 0,
-          "text": "If opponent initiated the Strike, +3 Speed.",
+          "text": "If opponent initiated the Strike, +3 SPD.",
           "boostText": "Move 2, then Strike.",
           "hooks": {
             "spdBonusIfDefending": 3
@@ -3590,6 +3703,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "footsies",
+        "preferredRanges": [
+          1,
+          4
+        ],
+        "aggression": 0.58,
+        "defensiveHabit": 0.55,
+        "signatureKeys": [
+          "hadoken_ryu",
+          "shoryuken_ryu",
+          "metsu_hadoken"
+        ]
+      },
       "action": {
         "needsDirection": true,
         "planning": {
@@ -3627,7 +3754,7 @@
           "grd": 0,
           "text": "Ignore Armor. Before: Close 1.",
           "boostText": "Add this card to your Gauge.",
-          "criticalText": "Critical: +2 Speed.",
+          "criticalText": "Critical: +2 SPD.",
           "hooks": {
             "ignoreArmor": true
           },
@@ -3661,8 +3788,8 @@
           "arm": 0,
           "grd": 0,
           "text": "After: If you hit, you may return this card to the top of your Deck; if you do, put the top card of your discard into your Gauge.",
-          "boostText": "+1 Power. Now: Strike.",
-          "criticalText": "Critical: +2 Power.",
+          "boostText": "[+] +1 POW. Now: Strike.",
+          "criticalText": "Critical: +2 POW.",
           "hooks": {
             "interactiveAfter": "hadoken_recycle"
           },
@@ -3694,8 +3821,8 @@
           "spd": 2,
           "arm": 0,
           "grd": 5,
-          "text": "If you initiated this Strike, +0~1 Range.",
-          "boostText": "Now: Draw 2. Hit: Advantage.",
+          "text": "If you initiated this Strike, +0~1 RNG.",
+          "boostText": "[+] Now: Draw 2. Hit: Advantage.",
           "criticalText": "Critical, Before: Close 2.",
           "hooks": {
             "rangeMaxBonusIfInitiating": 1
@@ -3721,8 +3848,8 @@
           "spd": 5,
           "arm": 0,
           "grd": 4,
-          "text": "If you initiated this Strike, +2 Speed.",
-          "boostText": "+1 Speed. Now: Draw 1.",
+          "text": "If you initiated this Strike, +2 SPD.",
+          "boostText": "[+] +1 SPD. Now: Draw 1.",
           "criticalText": "Critical, Before: Close 1.",
           "hooks": {
             "spdBonusIfInitiating": 2
@@ -3752,7 +3879,7 @@
           "arm": 0,
           "grd": 0,
           "text": "Before: Advance 2. Hit: If you moved past the opponent this strike, Ignore Guard.",
-          "boostText": "+1 Speed. Now: Strike.",
+          "boostText": "[+] +1 SPD. Now: Strike.",
           "hooks": {},
           "boost": {
             "force": 0,
@@ -3782,8 +3909,8 @@
           "spd": 4,
           "arm": 0,
           "grd": 4,
-          "text": "Before: Advance 2. If you did NOT pass the opponent, +3 Power.",
-          "boostText": "+2 Power, +2 Speed.",
+          "text": "Before: Advance 2. If you did NOT pass the opponent, +3 POW.",
+          "boostText": "[+] +2 POW, +2 SPD.",
           "hooks": {},
           "boost": {
             "force": 1,
@@ -3813,7 +3940,7 @@
           "spd": 6,
           "arm": 0,
           "grd": 0,
-          "text": "If you initiated this Strike, +4 Power.",
+          "text": "If you initiated this Strike, +4 POW.",
           "boostText": "Close 3, then Strike.",
           "hooks": {
             "powBonusIfInitiating": 4
@@ -3826,6 +3953,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "rushdown",
+        "preferredRanges": [
+          1,
+          2
+        ],
+        "aggression": 0.82,
+        "defensiveHabit": 0.35,
+        "signatureKeys": [
+          "shoryuken_ken",
+          "tatsumaki_ken",
+          "shinryuken"
+        ]
+      },
       "action": {
         "needsDirection": false,
         "planning": {
@@ -3845,7 +3986,7 @@
       "exceedCost": 3,
       "isStreetFighter": true,
       "innateText": "Innate — If you move past the opponent during a Strike, your attack's range includes them.",
-      "exceedText": "Exceeded — If you move past the opponent during a Strike, your attack's range includes them, and gains \"Hit: +1 Power and Advantage.\"",
+      "exceedText": "Exceeded — If you move past the opponent during a Strike, your attack's range includes them, and gains \"Hit: +1 POW and Advantage.\"",
       "blurb": "Mobile in-and-out striker built around blowing past the opponent — several of her cards Advance far enough to swap sides, and her passive turns that swap into a guaranteed-range attack (with a bonus hit once Exceeded).",
       "silhouettePose": "grounded_guard",
       "specials": [
@@ -3863,7 +4004,7 @@
           "arm": 0,
           "grd": 0,
           "text": "Before: Advance 3. Hit: Pull 3, Advantage.",
-          "boostText": "+2 Speed. At the end of your next turn, add this card to your Gauge.",
+          "boostText": "[+] +2 SPD. At the end of your next turn, add this card to your Gauge.",
           "criticalText": "Critical: Ignore Guard.",
           "hooks": {},
           "critical": {
@@ -3923,7 +4064,7 @@
           "arm": 0,
           "grd": 0,
           "text": "Before: Advance 2. After: Attacks at range 1 don't hit you.",
-          "boostText": "Your Normals have \"Before: Advance 3.\" Cleanup: If you didn't use a Normal, you may sustain this card.",
+          "boostText": "[+] Your Normals have \"Before: Advance 3.\" Cleanup: If you didn't use a Normal, you may sustain this card.",
           "hooks": {},
           "boost": {
             "force": 0,
@@ -3950,7 +4091,7 @@
           "spd": 1,
           "arm": 0,
           "grd": 0,
-          "text": "Before: Advance 4. Hit: If the opponent is at the edge of the arena, +2 Power.",
+          "text": "Before: Advance 4. Hit: If the opponent is at the edge of the arena, +2 POW.",
           "boostText": "Move 3.",
           "criticalText": "Critical: Attacks at range 4 or 5 don't hit you.",
           "hooks": {},
@@ -3989,7 +4130,7 @@
           "grd": 0,
           "text": "Before: Advance 4.",
           "boostText": "If the opponent is at range 1, Push 3.",
-          "criticalText": "Critical: +1 Armor, +4 Guard.",
+          "criticalText": "Critical: +1 ARM, +4 GRD.",
           "hooks": {},
           "critical": {
             "statMods": {
@@ -4022,7 +4163,7 @@
           "arm": 0,
           "grd": 0,
           "text": "Attacks at range 1 don't hit you. Hit: Push or Pull any number of spaces.",
-          "boostText": "Attacks at range 1 don't hit you. At the end of your next turn, add this card to your Gauge.",
+          "boostText": "[+] Attacks at range 1 don't hit you. At the end of your next turn, add this card to your Gauge.",
           "hooks": {
             "interactiveHit": "grasp_move",
             "moveMin": 0,
@@ -4055,7 +4196,7 @@
           "spd": 2,
           "arm": 0,
           "grd": 0,
-          "text": "Attacks at range 4 or 5 don't hit you. Before: Advance as far as possible. Hit: Pull any number of spaces; +1 Power for each space pulled this way.",
+          "text": "Attacks at range 4 or 5 don't hit you. Before: Advance as far as possible. Hit: Pull any number of spaces; +1 POW for each space pulled this way.",
           "boostText": "Retreat up to 3, then Strike.",
           "hooks": {
             "rangeImmuneRanges": [
@@ -4079,6 +4220,20 @@
           }
         }
       ],
+      "persona": {
+        "style": "mixup",
+        "preferredRanges": [
+          1,
+          2
+        ],
+        "aggression": 0.78,
+        "defensiveHabit": 0.32,
+        "signatureKeys": [
+          "spiral_arrow",
+          "cannon_spike",
+          "gyro_drive_smasher"
+        ]
+      },
       "sideSwapRangeInclude": true,
       "normalsPool": "standard"
     },
@@ -4087,8 +4242,8 @@
       "name": "Zangief",
       "exceedCost": 3,
       "isStreetFighter": true,
-      "innateText": "Innate — If the opponent is at range 1 when you set your attack, it gains Critical: +1 Power, +1 Speed.",
-      "exceedText": "Exceeded — When you Exceed, pull up to 2. If the opponent is at range 1 when you set your attack, it gains Critical: +3 Power, +1 Speed.",
+      "innateText": "Innate — If the opponent is at range 1 when you set your attack, it gains Critical: +1 POW, +1 SPD.",
+      "exceedText": "Exceeded — When you Exceed, pull up to 2. If the opponent is at range 1 when you set your attack, it gains Critical: +3 POW, +1 SPD.",
       "blurb": "A grappler built around forcing and punishing Range 1 — several of his cards demand it, and his passive hands out free Critical stat bonuses for being there (still gated behind actually paying the 1 Gauge, same as any other Critical).",
       "silhouettePose": "grounded_guard",
       "specials": [
@@ -4106,7 +4261,7 @@
           "arm": 0,
           "grd": 0,
           "text": "Hit: Push 3.",
-          "boostText": "+2 Armor. Now: Close 2.",
+          "boostText": "[+] +2 ARM. Now: Close 2.",
           "criticalText": "Critical, After: Close 3.",
           "hooks": {},
           "critical": {},
@@ -4134,7 +4289,7 @@
           "arm": 0,
           "grd": 5,
           "text": "After: Close 2.",
-          "boostText": "+0~1 Range. Now: Strike.",
+          "boostText": "[+] +0~1 RNG. Now: Strike.",
           "criticalText": "Critical: Attacks at range 4 or more don't hit you.",
           "hooks": {},
           "critical": {
@@ -4228,7 +4383,7 @@
           "arm": 0,
           "grd": 0,
           "text": "Ignore Armor, Guard. Hit: The opponent must discard a card at random.",
-          "boostText": "+2 Armor. After: If you were hit this Strike, add this card to your Gauge.",
+          "boostText": "[+] +2 ARM. After: If you were hit this Strike, add this card to your Gauge.",
           "hooks": {
             "ignoreArmor": true,
             "ignoreGuard": true
@@ -4287,7 +4442,7 @@
           "arm": 0,
           "grd": 0,
           "text": "Hit: You and the opponent discard all cards.",
-          "boostText": "+1 Power, Stun Immunity. After: If you were hit this Strike, add this card to your Gauge.",
+          "boostText": "[+] +1 POW, Stun Immunity. After: If you were hit this Strike, add this card to your Gauge.",
           "hooks": {},
           "boost": {
             "force": 0,
@@ -4301,6 +4456,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "grappler",
+        "preferredRanges": [
+          1,
+          1
+        ],
+        "aggression": 0.72,
+        "defensiveHabit": 0.48,
+        "signatureKeys": [
+          "spinning_piledriver",
+          "banishing_flat",
+          "ultimate_atomic_buster"
+        ]
+      },
       "normalsPool": "standard"
     },
     "axl": {
@@ -4308,8 +4477,8 @@
       "name": "Axl Low",
       "exceedCost": 3,
       "isStreetFighter": false,
-      "innateText": "Innate — Your Normals have +0~2 Range and -1 Speed.",
-      "exceedText": "Exceeded — When you Exceed, draw 2 and Retreat up to 2. Your Normals have +0~2 Range.",
+      "innateText": "Innate — Your Normals have +0~2 RNG and -1 SPD.",
+      "exceedText": "Exceeded — When you Exceed, draw 2 and Retreat up to 2. Your Normals have +0~2 RNG.",
       "blurb": "A Guilty Gear zoner whose whole shared Normals pool runs on a different card set from the Street Fighter cast — his passive stretches their Range at the cost of Speed until he Exceeds, when the Speed cost goes away and the reach stays.",
       "silhouettePose": "grounded_guard",
       "specials": [
@@ -4361,7 +4530,7 @@
           "arm": 0,
           "grd": 3,
           "text": "Before: You may Retreat 1.\nHit: Retreat 1.",
-          "boostText": "[+] +1 Speed. Now: Advance or Retreat 1.",
+          "boostText": "[+] +1 SPD. Now: Advance or Retreat 1.",
           "hooks": {
             "optionalRetreat": 1
           },
@@ -4393,7 +4562,7 @@
           "spd": 5,
           "arm": 0,
           "grd": 0,
-          "text": "Hit: Push 1. If the opponent was Pushed fewer than 1 space, +2 Power.",
+          "text": "Hit: Push 1. If the opponent was Pushed fewer than 1 space, +2 POW.",
           "boostText": "Retreat 2 or 3.",
           "hooks": {},
           "boost": {
@@ -4516,6 +4685,20 @@
           }
         }
       ],
+      "persona": {
+        "style": "zoner",
+        "preferredRanges": [
+          3,
+          6
+        ],
+        "aggression": 0.48,
+        "defensiveHabit": 0.6,
+        "signatureKeys": [
+          "sickle_flash",
+          "rainwater",
+          "sickle_storm"
+        ]
+      },
       "normalsPool": "gg"
     },
     "sol": {
@@ -4770,6 +4953,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "rushdown",
+        "preferredRanges": [
+          1,
+          2
+        ],
+        "aggression": 0.84,
+        "defensiveHabit": 0.34,
+        "signatureKeys": [
+          "volcanic_viper",
+          "bandit_bringer",
+          "tyrant_rave"
+        ]
+      },
       "preferredExceedReserveGauge": 1,
       "normalsPool": "gg"
     },
@@ -4795,7 +4992,8 @@
           "spd": 5,
           "arm": 0,
           "grd": 0,
-          "text": "Critical, Hit: Opponent has -2 POW, Advantage.\nAfter: Close 1.",
+          "text": "After: Close 1.",
+          "criticalText": "Critical, Hit: Opponent has -2 POW, Advantage.",
           "boostText": "[+] +1 POW, Ignore Armor.",
           "hooks": {},
           "critical": {},
@@ -4847,7 +5045,8 @@
           "spd": 1,
           "arm": 0,
           "grd": 0,
-          "text": "Critical: +3 SPD.\nAfter: Move up to 2.",
+          "text": "After: Move up to 2.",
+          "criticalText": "Critical: +3 SPD.",
           "boostText": "[+] +1 POW, +5 GRD.",
           "hooks": {},
           "critical": {
@@ -4878,7 +5077,8 @@
           "spd": 4,
           "arm": 0,
           "grd": 0,
-          "text": "Critical,\nHit: Draw 3 cards.\nHit: Spend up to {4} Force; +1 POW each.",
+          "text": "Hit: Spend up to {4}; +1 POW each.",
+          "criticalText": "Critical, Hit: Draw 3 cards.",
           "boostText": "Search discard for a Continuous Boost.\nYou may play it, paying costs.",
           "hooks": {
             "optionalForceSpendForPow": {
@@ -4909,8 +5109,9 @@
           "spd": 5,
           "arm": 0,
           "grd": 0,
-          "text": "Critical: Ignore Guard.\nBefore: Close 1.",
-          "boostText": "[+] Hit: Spend up to {4} Force; +1 POW each.",
+          "text": "Before: Close 1.",
+          "criticalText": "Critical: Ignore Guard.",
+          "boostText": "[+] Hit: Spend up to {4}; +1 POW each.",
           "hooks": {},
           "critical": {
             "ignoreGuard": true
@@ -5013,7 +5214,8 @@
           "spd": 3,
           "arm": 0,
           "grd": 0,
-          "text": "Critical: +2 POW.\nBefore: Advance as far as possible, then Close 1.",
+          "text": "Before: Advance as far as possible, then Close 1.",
+          "criticalText": "Critical: +2 POW.",
           "boostText": "Advance as far as possible.",
           "hooks": {},
           "critical": {
@@ -5044,7 +5246,8 @@
           "spd": 2,
           "arm": 0,
           "grd": 4,
-          "text": "Critical: +2 ARM.\nBefore: Close 2.\nHit: Opponent discards a random card.",
+          "text": "Before: Close 2.\nHit: Opponent discards a random card.",
+          "criticalText": "Critical: +2 ARM.",
           "boostText": "Retreat up to 2, then Strike.",
           "hooks": {},
           "critical": {
@@ -5108,7 +5311,8 @@
           "spd": 4,
           "arm": 0,
           "grd": 0,
-          "text": "Critical: +2 SPD.\nBefore: Close 2.",
+          "text": "Before: Close 2.",
+          "criticalText": "Critical: +2 SPD.",
           "boostText": "If at edge of arena, move to any space and Strike.\nYou get innate bonuses during this Strike.",
           "hooks": {},
           "critical": {
@@ -5143,7 +5347,8 @@
           "spd": 3,
           "arm": 0,
           "grd": 0,
-          "text": "Critical: +2 POW.\nBefore: Close 3.",
+          "text": "Before: Close 3.",
+          "criticalText": "Critical: +2 POW.",
           "boostText": "Move 3.\nIf moved past opponent,\nput a Continuous Boost from discard into play.",
           "hooks": {},
           "critical": {
@@ -5248,7 +5453,8 @@
           "spd": 4,
           "arm": 0,
           "grd": 0,
-          "text": "Critical: +1 SPD, -2 POW.",
+          "text": "",
+          "criticalText": "Critical: +1 SPD, -2 POW.",
           "boostText": "[+] +1 POW.\nNow: Spend up to 5 life to draw that many cards.",
           "critical": {
             "statMods": {
@@ -5306,7 +5512,8 @@
           "spd": 4,
           "arm": 0,
           "grd": 0,
-          "text": "Critical: Ignore Armor.\nBefore: Close 2.\nAfter: For the rest of the Strike, attacks at range 1 don't hit you.",
+          "text": "Before: Close 2.\nAfter: For the rest of the Strike, attacks at range 1 don't hit you.",
+          "criticalText": "Critical: Ignore Armor.",
           "boostText": "[+] Now: Strike. The opponent sets their card first.\nAfter: Add this card to your Gauge.",
           "notes": "You still win SPD ties.",
           "critical": {
@@ -5368,7 +5575,8 @@
           "spd": 5,
           "arm": 0,
           "grd": 0,
-          "text": "Critical, Hit: Advantage.\nHit: If the opponent has 4+ Guard, +2 POW.",
+          "text": "Hit: If the opponent has 4+ Guard, +2 POW.",
+          "criticalText": "Critical, Hit: Advantage.",
           "boostText": "[+] +2 POW.\nHit: Add this card to your Gauge.",
           "critical": {},
           "hooks": {},
@@ -5444,6 +5652,20 @@
           }
         }
       ],
+      "persona": {
+        "style": "rushdown",
+        "preferredRanges": [
+          1,
+          3
+        ],
+        "aggression": 0.85,
+        "defensiveHabit": 0.3,
+        "signatureKeys": [
+          "gohadoken",
+          "goshoryuken",
+          "wrath_of_the_raging_demon"
+        ]
+      },
       "normalsPool": "standard"
     },
     "guile": {
@@ -5496,7 +5718,8 @@
           "spd": 3,
           "arm": 1,
           "grd": 4,
-          "text": "Critical: +2 POW.\nHit: Push 2.\nAfter: Move 1.",
+          "text": "Hit: Push 2.\nAfter: Move 1.",
+          "criticalText": "Critical: +2 POW.",
           "boostText": "[+] +2 POW.\nAt the end of your next turn, add this card to your Gauge.",
           "critical": {
             "statMods": {
@@ -5527,7 +5750,8 @@
           "spd": 3,
           "arm": 0,
           "grd": 0,
-          "text": "Ignore Guard.\nCritical, Hit: The opponent must discard 2 cards at random.",
+          "text": "Ignore Guard.",
+          "criticalText": "Critical, Hit: The opponent must discard 2 cards at random.",
           "boostText": "[+] +1 ARM, +3 GRD.\nAt the end of your next turn, add this card to your Gauge.",
           "critical": {},
           "hooks": {
@@ -5557,7 +5781,8 @@
           "spd": 3,
           "arm": 0,
           "grd": 5,
-          "text": "Critical: +2 POW.\nAfter: Move 1 or 2.",
+          "text": "After: Move 1 or 2.",
+          "criticalText": "Critical: +2 POW.",
           "boostText": "[+] +2 SPD.\nAt the end of your next turn, add this card to your Gauge.",
           "critical": {
             "statMods": {
@@ -5587,7 +5812,8 @@
           "spd": 4,
           "arm": 0,
           "grd": 0,
-          "text": "Critical: +2 POW.\nHit: Move 1. The opponent must discard 1 card at random.",
+          "text": "Hit: Move 1. The opponent must discard 1 card at random.",
+          "criticalText": "Critical: +2 POW.",
           "boostText": "Close 2. If you are not at range 1 after this, you may take another action.",
           "critical": {
             "statMods": {
@@ -5657,6 +5883,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "zoner",
+        "preferredRanges": [
+          2,
+          5
+        ],
+        "aggression": 0.42,
+        "defensiveHabit": 0.72,
+        "signatureKeys": [
+          "sonic_boom",
+          "flash_kick",
+          "sonic_hurricane"
+        ]
+      },
       "normalsPool": "standard"
     },
     "chunli": {
@@ -5681,7 +5921,8 @@
           "spd": 5,
           "arm": 0,
           "grd": 0,
-          "text": "Critical: +2 POW.\nBefore: Advance 2.",
+          "text": "Before: Advance 2.",
+          "criticalText": "Critical: +2 POW.",
           "boostText": "[+] +1 POW.\nHit: Advantage and add this card to your Gauge.",
           "critical": {
             "statMods": {
@@ -5714,7 +5955,8 @@
           "spd": 5,
           "arm": 0,
           "grd": 0,
-          "text": "Before: Advance 3. If you moved past the opponent with this movement, your attack's range includes them.\nCritical, Hit: +1 POW and draw 1.",
+          "text": "Before: Advance 3. If you moved past the opponent with this movement, your attack's range includes them.",
+          "criticalText": "Critical, Hit: +1 POW and draw 1.",
           "boostText": "[+] +1 SPD.\nHit: Advantage and add this card to your Gauge.",
           "critical": {},
           "hooks": {},
@@ -5745,7 +5987,8 @@
           "spd": 2,
           "arm": 0,
           "grd": 4,
-          "text": "Critical: +4 ARM.\nAfter: Lose all Armor, then Move 1.",
+          "text": "After: Lose all Armor, then Move 1.",
+          "criticalText": "Critical: +4 ARM.",
           "boostText": "[+] Ignore Armor\nNow: Strike.\nHit: Add this card to your Gauge.",
           "critical": {
             "statMods": {
@@ -5774,7 +6017,8 @@
           "spd": 6,
           "arm": 0,
           "grd": 0,
-          "text": "Critical,\nAfter: If you hit, you may return this card to the top of your deck. If you do, sustain one of your Boosts.",
+          "text": "",
+          "criticalText": "Critical, After: If you hit, you may return this card to the top of your deck. If you do, sustain one of your Boosts.",
           "boostText": "[+] After: If you hit, return your attack to the top of your deck and add this card to your Gauge.",
           "critical": {},
           "boost": {
@@ -5826,7 +6070,8 @@
           "spd": 4,
           "arm": 0,
           "grd": 0,
-          "text": "Critical: +2 POW.\nBefore: Close 2.",
+          "text": "Before: Close 2.",
+          "criticalText": "Critical: +2 POW.",
           "boostText": "The opponent must discard 3 Normals, or reveal their hand and discard all Normals.",
           "critical": {
             "statMods": {
@@ -6094,7 +6339,8 @@
           "spd": 5,
           "arm": 0,
           "grd": 0,
-          "text": "Critical, Hit: Advance or Retreat 3.\nAfter: Retreat up to 2.",
+          "text": "After: Retreat up to 2.",
+          "criticalText": "Critical, Hit: Advance or Retreat 3.",
           "boostText": "If the opponent has more cards in hand than you, draw 3. Add this card to your Gauge.",
           "notes": "It's called Bison Dollars.",
           "critical": {},
@@ -6119,7 +6365,8 @@
           "spd": 5,
           "arm": 0,
           "grd": 0,
-          "text": "Critical: +1 POW, +1 SPD.\nAfter: Close 2. If the opponent is stunned, Push or Pull up to 2.",
+          "text": "After: Close 2. If the opponent is stunned, Push or Pull up to 2.",
+          "criticalText": "Critical: +1 POW, +1 SPD.",
           "boostText": "[+] Stun Immunity\nYour attacks are Critical.",
           "critical": {
             "statMods": {
@@ -6149,7 +6396,8 @@
           "spd": 4,
           "arm": 0,
           "grd": 0,
-          "text": "Before: Advance 3.\nCritical, Hit: Advance or Retreat 3, then draw.",
+          "text": "Before: Advance 3.",
+          "criticalText": "Critical, Hit: Advance or Retreat 3, then draw.",
           "boostText": "[+] +1 POW for each card in your Gauge (max 5)",
           "hooks": {},
           "critical": {},
@@ -6177,7 +6425,8 @@
           "spd": 5,
           "arm": 0,
           "grd": 3,
-          "text": "Before: Close 2.\nCritical, Hit: +2 POW, Push 2.",
+          "text": "Before: Close 2.",
+          "criticalText": "Critical, Hit: +2 POW, Push 2.",
           "boostText": "Retreat 2. If you are at range 3, take another action.",
           "hooks": {},
           "critical": {},
@@ -6204,7 +6453,8 @@
           "spd": 4,
           "arm": 0,
           "grd": 0,
-          "text": "Critical: +1 POW, +6 GRD and Ignore Armor.\nBefore: Advance 1 or 2.\nHit: Push 2.",
+          "text": "Before: Advance 1 or 2.\nHit: Push 2.",
+          "criticalText": "Critical: +1 POW, +6 GRD and Ignore Armor.",
           "boostText": "Name a card. Opponent must discard that card or reveal a hand with none.\nIf a card was discarded this way, Strike.",
           "critical": {
             "statMods": {
@@ -6241,7 +6491,8 @@
           "spd": 6,
           "arm": 0,
           "grd": 0,
-          "text": "Critical, Hit: Opponent's attack doesn't hit, Advantage.\nAfter: Close 1 or 2.",
+          "text": "After: Close 1 or 2.",
+          "criticalText": "Critical, Hit: Opponent's attack doesn't hit, Advantage.",
           "boostText": "Reveal your hand. Add the top 3 cards of discard to Gauge.",
           "critical": {},
           "hooks": {},
@@ -6265,7 +6516,8 @@
           "spd": 4,
           "arm": 0,
           "grd": 4,
-          "text": "Before: Close 2.\nCritical, Hit: +2 POW, Advantage.\nAfter: Advance 1 or 2.",
+          "text": "Before: Close 2.\nAfter: Advance 1 or 2.",
+          "criticalText": "Critical, Hit: +2 POW, Advantage.",
           "boostText": "Move up to 5.",
           "hooks": {},
           "critical": {},
@@ -6317,7 +6569,8 @@
           "spd": 5,
           "arm": 0,
           "grd": 0,
-          "text": "Critical: Ignore Guard.\nBefore: Close 1.",
+          "text": "Before: Close 1.",
+          "criticalText": "Critical: Ignore Guard.",
           "boostText": "[+] If your next attack is \"Tiger Uppercut\", it has +2 POW, +2 SPD, +2 GRD, and is Critical.",
           "critical": {
             "ignoreGuard": true
@@ -6355,7 +6608,8 @@
           "spd": 2,
           "arm": 0,
           "grd": 5,
-          "text": "Critical, Hit: +1 POW, draw 1.\nHit: Push 1.\nAfter: If you hit, you may return this card to the top of your deck. If you do, add top of discard to Gauge.",
+          "text": "Hit: Push 1.\nAfter: If you hit, you may return this card to the top of your deck. If you do, add top of discard to Gauge.",
+          "criticalText": "Critical, Hit: +1 POW, draw 1.",
           "boostText": "Retreat 2. If you are at range 3, take another action.",
           "critical": {},
           "hooks": {
@@ -6380,9 +6634,13 @@
           "spd": 3,
           "arm": 0,
           "grd": 4,
-          "text": "Before: Close 2.\nHit: Advantage.\nCritical, After: If the opponent is stunned, Push 3.",
+          "text": "Before: Close 2.\nHit: Advantage.",
+          "criticalText": "Critical, After: If the opponent is stunned, Push 3.",
           "boostText": "[+] +1 SPD.\nHit: Add this card to your Gauge.",
           "hooks": {},
+          "critical": {
+            "inlineEffect": true
+          },
           "boost": {
             "force": 0,
             "continuous": true,
@@ -6410,7 +6668,8 @@
           "spd": 4,
           "arm": 0,
           "grd": 0,
-          "text": "Critical, Hit: Draw 1, then opponent must discard 1.\nHit: Push 1. Add the top card of your discard to Gauge, then draw 1.",
+          "text": "Hit: Push 1. Add the top card of your discard to Gauge, then draw 1.",
+          "criticalText": "Critical, Hit: Draw 1, then opponent must discard 1.",
           "boostText": "[+] +0~1 RNG.\nNow: Strike.",
           "critical": {},
           "hooks": {},
@@ -6435,7 +6694,8 @@
           "spd": 4,
           "arm": 3,
           "grd": 3,
-          "text": "Before: Close 1.\nCritical, Hit: Push 2.\nAfter: Lose all Armor.",
+          "text": "Before: Close 1.\nAfter: Lose all Armor.",
+          "criticalText": "Critical, Hit: Push 2.",
           "boostText": "If the opponent is at range 1, they must discard 2 cards at random. Then, Strike.",
           "critical": {},
           "hooks": {
@@ -6511,6 +6771,20 @@
           }
         }
       ],
+      "persona": {
+        "style": "zoner",
+        "preferredRanges": [
+          2,
+          5
+        ],
+        "aggression": 0.55,
+        "defensiveHabit": 0.58,
+        "signatureKeys": [
+          "tiger_shot",
+          "tiger_uppercut",
+          "tiger_cannon"
+        ]
+      },
       "normalsPool": "standard"
     },
     "blanka": {
@@ -6518,8 +6792,9 @@
       "name": "Blanka",
       "exceedCost": 3,
       "isStreetFighter": true,
-      "innateText": "Innate — Surprise Hop (Action): Spend 1 Force: Advance 1 or 2. If you moved past your opponent, Strike.",
-      "exceedText": "Exceeded — Lightning Beast: Moving past your opponent costs no extra Force, and if you do so during a Move action, you may Strike. Whenever you move past your opponent or they hit you at Range 1, they lose 1 Life.",
+      "isCustom": true,
+      "innateText": "Innate — {1} Action: Advance 1 or 2. If you moved past your opponent, Strike.",
+      "exceedText": "Exceeded — Moving past your opponent costs no extra Force, and if you do so during a Move action, you may Strike. Whenever you move past your opponent or they hit you at Range 1, they lose 1 Life.",
       "blurb": "Cross-up trickster and electrified rushdown. Hops past foes into sudden Strikes, then punishes close-range brawlers with automatic bio-electric Life drain in Lightning Beast mode.",
       "specials": [
         {
@@ -6535,8 +6810,9 @@
           "spd": 4,
           "arm": 0,
           "grd": 0,
-          "text": "Before: Advance up to 3.\nHit: Retreat 2.\nCritical: +2 POW. If you moved past your opponent during this Strike, After: Retreat 2.",
-          "boostText": "[+] Coward Crouch — If the opponent's attack has a Max Range of 3 or greater, +2 ARM and +2 GRD.",
+          "text": "Before: Advance up to 3.\nHit: Retreat 2.",
+          "boostText": "[+] If the opponent's attack has a Max Range of 3 or greater, +2 ARM and +2 GRD.",
+          "criticalText": "Critical: +2 POW. If you moved past your opponent during this Strike, After: Retreat 2.",
           "hooks": {
             "beforeInteractiveMove": {
               "kind": "advance",
@@ -6572,8 +6848,9 @@
           "spd": 4,
           "arm": 0,
           "grd": 5,
-          "text": "Whenever your opponent hits you at Range 1 during this Strike, they lose 2 Life.\nHit: You may Push 1.\nCritical: +1 Max Range and +2 GRD.",
-          "boostText": "[+] Static Charge — +2 POW, +2 GRD. Whenever your opponent hits you at Range 1 during this Strike, gain 1 Gauge and draw 1 card.",
+          "text": "Whenever your opponent hits you at Range 1 during this Strike, they lose 2 Life.\nHit: You may Push 1.",
+          "boostText": "[+] +2 POW, +2 GRD. Whenever your opponent hits you at Range 1 during this Strike, gain 1 Gauge and draw 1 card.",
+          "criticalText": "Critical: +0~1 RNG and +2 GRD.",
           "hooks": {
             "interactiveHit": "grasp_move",
             "moveMin": 0,
@@ -6609,8 +6886,9 @@
           "spd": 4,
           "arm": 0,
           "grd": 4,
-          "text": "If the opponent's attack has Speed 5 or greater, +3 GRD.\nAfter: Retreat 1.\nCritical: +2 POW and Ignore Armor.",
-          "boostText": "Backstep Roll — Retreat 1, then Advance up to 3.",
+          "text": "If the opponent's attack has Speed 5 or greater, +3 GRD.\nAfter: Retreat 1.",
+          "boostText": "Retreat 1, then Advance up to 3.",
+          "criticalText": "Critical: +2 POW and Ignore Armor.",
           "hooks": {},
           "critical": {
             "statMods": {
@@ -6643,8 +6921,9 @@
           "spd": 5,
           "arm": 0,
           "grd": 0,
-          "text": "Ignore Guard.\nBefore: You may spend up to 2 Force. This attack gains +2 POW for each Force spent.\nHit: Retreat 2, then Pull 1.\nCritical: +1 SPD. Hit: Gain Advantage.",
-          "boostText": "[+] Overcharge — +1 POW. At the end of the Strike, if your opponent is at Range 1~2, they lose 2 Life.",
+          "text": "Ignore Guard.\nBefore: You may spend up to {2}. This attack gains +2 POW for each Force spent.\nHit: Retreat 2, then Pull 1.",
+          "boostText": "[+] +1 POW. At the end of the Strike, if your opponent is at Range 1~2, they lose 2 Life.",
+          "criticalText": "Critical: +1 SPD. Hit: Gain Advantage.",
           "hooks": {
             "ignoreGuard": true,
             "beforeOptionalForceSpendForPow": {
@@ -6662,7 +6941,8 @@
             "continuous": true,
             "statMods": {
               "pow": 1
-            }
+            },
+            "onEndOfStrikeMaxRange": 2
           },
           "beforeMove": null
         },
@@ -6679,8 +6959,9 @@
           "spd": 3,
           "arm": 0,
           "grd": 4,
-          "text": "If the opponent's attack has a Min Range of 2 or greater, +2 SPD and +2 GRD.\nBefore: Close 2.\nHit: Gain Advantage.\nCritical: +1 POW. Opponent's attacks with a Min Range of 2 or greater do not hit you.",
-          "boostText": "Jungle Stalker — Advance up to 2, then Strike.",
+          "text": "If the opponent's attack has a Min Range of 2 or greater, +2 SPD and +2 GRD.\nBefore: Close 2.\nHit: Gain Advantage.",
+          "boostText": "Advance up to 2, then Strike.",
+          "criticalText": "Critical: +1 POW. Opponent's attacks with a Min Range of 2 or greater do not hit you.",
           "hooks": {},
           "critical": {
             "statMods": {
@@ -6719,7 +7000,7 @@
           "arm": 0,
           "grd": 2,
           "text": "Before: Advance up to 3.\nIf you moved past your opponent during this Strike, +2 POW and Ignore Guard.\nAfter: Retreat 1.",
-          "boostText": "[+] Primal Roar — +2 POW and +1 SPD.",
+          "boostText": "[+] +2 POW and +1 SPD.",
           "hooks": {
             "beforeInteractiveMove": {
               "kind": "advance",
@@ -6760,7 +7041,7 @@
           "arm": 0,
           "grd": 0,
           "text": "Stun Immunity and Ignore Armor.\nWhile at Range 1, +2 POW.\nHit: You may Push 2.",
-          "boostText": "[+] Direct Current — +1 POW, Ignore Armor, and Stun Immunity.",
+          "boostText": "[+] +1 POW, Ignore Armor, and Stun Immunity.",
           "hooks": {
             "stunImmune": true,
             "ignoreArmor": true,
@@ -6785,6 +7066,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "mixup",
+        "preferredRanges": [
+          1,
+          3
+        ],
+        "aggression": 0.74,
+        "defensiveHabit": 0.42,
+        "signatureKeys": [
+          "blanka_rolling_attack",
+          "blanka_electric_thunder",
+          "blanka_wild_fang"
+        ]
+      },
       "action": {
         "label": "Surprise Hop",
         "normalOnly": true,
@@ -6795,7 +7090,7 @@
         ],
         "planning": {
           "base": 0.25,
-          "closes": 2
+          "crossesUpToStrike": true
         }
       },
       "normalsPool": "standard"
@@ -6803,10 +7098,11 @@
     "dhalsim": {
       "key": "dhalsim",
       "name": "Dhalsim",
-      "exceedCost": 3,
+      "exceedCost": 2,
       "isStreetFighter": true,
-      "innateText": "Innate — Mysteries of Yoga: Your Normal Attacks have +1~1 Range.",
-      "exceedText": "Exceeded — Yoga Enlightenment: Your Normal Attacks have +1~1 Range. When you set an attack while at Range 3 or greater, you may activate its Critical effect without spending Gauge.",
+      "isCustom": true,
+      "innateText": "Innate — Your Normal Attacks have +1~1 RNG.",
+      "exceedText": "Exceeded — Your Normal Attacks have +1~1 RNG. When you set an attack while at Range 3 or greater, you may activate its Critical effect without spending Gauge.",
       "blurb": "Long-range zoner and foresight master. Projects full-speed Normals outward at the cost of a strict Range 1 blindspot, stacking the top of his deck and firing free Criticals at Range 3+.",
       "specials": [
         {
@@ -6818,29 +7114,28 @@
             2,
             5
           ],
-          "pow": 3,
-          "spd": 4,
+          "pow": 4,
+          "spd": 5,
           "arm": 0,
           "grd": 0,
-          "text": "Hit: Push 1.\nCritical: +2 POW and +0~1 RNG.",
-          "boostText": "Yoga Meditation — Look at the top 3 cards of your deck. Put 1 into your hand and the rest on the top or bottom of your deck in any order. If you are at Range 4 or greater, add the top card of your deck to your Gauge.",
+          "text": "Hit: Push 1.",
+          "boostText": "Look at the top 4 cards of your deck. Put 1 into your hand and the rest on the top or bottom of your deck in any order.\nTake another action.",
+          "criticalText": "Critical: +1 POW and +0~1 RNG.",
           "hooks": {},
           "critical": {
             "statMods": {
-              "pow": 2
+              "pow": 1
             },
             "rangeMaxBonus": 1
           },
           "boost": {
             "force": 0,
             "continuous": false,
+            "bonusAction": true,
             "choice": {
               "kind": "deck_arrange",
-              "count": 3,
+              "count": 4,
               "pickToHand": 1
-            },
-            "afterArrange": {
-              "gaugeTopIfRangeAtLeast": 4
             }
           },
           "beforeMove": null
@@ -6857,14 +7152,16 @@
           "pow": 5,
           "spd": 3,
           "arm": 0,
-          "grd": 3,
-          "text": "Hit: Push 2.\nCritical: +1 POW and Ignore Guard.",
-          "boostText": "[+] Breath of Agni — +2 POW and Ignore Guard.",
+          "grd": 4,
+          "text": "Hit: Push 2.",
+          "boostText": "[+] +2 POW and Ignore Guard.",
+          "criticalText": "Critical: +1 POW, Ignore Armor, and Ignore Guard.",
           "hooks": {},
           "critical": {
             "statMods": {
               "pow": 1
             },
+            "ignoreArmor": true,
             "ignoreGuard": true
           },
           "boost": {
@@ -6890,8 +7187,9 @@
           "spd": 3,
           "arm": 0,
           "grd": 3,
-          "text": "If the opponent moved during this Strike, this attack has +2 POW and +3 GRD.\nHit: Push 2.\nCritical: +1 POW and +2 GRD.",
-          "boostText": "[+] Agni's Discipline — Now: Look at the top 3 cards of your deck and put them back on the top or bottom of your deck in any order.\n+1 SPD. Hit: Push 1.",
+          "text": "If the opponent moved at least 1 space during this Strike, this attack has +2 POW and +3 GRD.\nHit: Push 2.",
+          "boostText": "[+] Now: Look at the top 3 cards of your deck. Put 1 into your hand and the rest on the top or bottom of your deck in any order.\n+1 SPD. Hit: Push 1.",
+          "criticalText": "Critical: +1 POW and +2 GRD.",
           "hooks": {
             "powAndGuardBonusIfOppMoved": {
               "pow": 2,
@@ -6913,7 +7211,7 @@
             "choice": {
               "kind": "deck_arrange",
               "count": 3,
-              "pickToHand": 0
+              "pickToHand": 1
             }
           },
           "beforeMove": null
@@ -6931,8 +7229,9 @@
           "spd": 5,
           "arm": 0,
           "grd": 0,
-          "text": "Before: Close 2.\nHit: Push 1.\nCritical: +1 POW. Hit: Gain Advantage.",
-          "boostText": "Yoga Float — Move 1, then you may Strike.",
+          "text": "Before: Close 2.\nHit: Push 1.",
+          "boostText": "Move up to 2, then Strike.",
+          "criticalText": "Critical: +1 POW. Hit: Gain Advantage.",
           "hooks": {},
           "critical": {
             "statMods": {
@@ -6940,13 +7239,13 @@
             }
           },
           "boost": {
-            "force": 1,
+            "force": 0,
             "continuous": false,
             "choice": {
               "kind": "direction",
-              "amount": 1
+              "amount": 2
             },
-            "mayTriggerStrike": true
+            "triggersStrike": true
           },
           "beforeMove": {
             "kind": "close",
@@ -6967,8 +7266,9 @@
           "spd": 5,
           "arm": 0,
           "grd": 0,
-          "text": "Before: Place yourself in any unoccupied space up to 3 spaces away (counting occupied spaces).\nCritical: +2 POW. Hit: Gain Advantage.",
-          "boostText": "Yoga Illusion — Place yourself in any unoccupied space up to 3 spaces away (counting occupied spaces). Take another turn.",
+          "text": "Before: Place yourself in any unoccupied space up to 3 spaces away (counting occupied spaces).",
+          "boostText": "Place yourself in any unoccupied space up to 3 spaces away (counting occupied spaces). Take another action.",
+          "criticalText": "Critical: +2 POW. Hit: Gain Advantage.",
           "hooks": {
             "beforeInteractiveMove": {
               "kind": "teleport",
@@ -6983,6 +7283,7 @@
           "boost": {
             "force": 2,
             "continuous": false,
+            "bonusAction": true,
             "choice": {
               "kind": "teleport_space",
               "maxDist": 3
@@ -6995,17 +7296,17 @@
           "name": "Yoga Inferno",
           "type": "ultra",
           "owner": "dhalsim",
-          "gaugeCost": 3,
+          "gaugeCost": 2,
           "range": [
             1,
             4
           ],
-          "pow": 7,
+          "pow": 6,
           "spd": 4,
           "arm": 0,
           "grd": 3,
           "text": "While at Range 3 or greater, this attack has +1 SPD.\nIgnore Armor.\nHit: Push 3.",
-          "boostText": "[+] Spirit of Agni — +3 POW and Ignore Armor.",
+          "boostText": "[+] +3 POW and Ignore Armor.",
           "hooks": {
             "ignoreArmor": true
           },
@@ -7034,7 +7335,7 @@
           "arm": 0,
           "grd": 0,
           "text": "Stun Immunity.\nHit: Push 2 and gain Advantage.\nAfter: Move up to 2.",
-          "boostText": "[+] Yoga Sunburst — +2 POW, +0~1 RNG, and Stun Immunity.",
+          "boostText": "[+] +2 POW, +0~1 RNG, and Stun Immunity.",
           "hooks": {
             "stunImmune": true,
             "afterSelfMove": {
@@ -7055,6 +7356,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "zoner",
+        "preferredRanges": [
+          3,
+          6
+        ],
+        "aggression": 0.45,
+        "defensiveHabit": 0.62,
+        "signatureKeys": [
+          "dhalsim_yoga_fire",
+          "dhalsim_yoga_flame",
+          "dhalsim_yoga_teleport"
+        ]
+      },
       "freeCriticalMinRange": 3,
       "normalsPool": "standard"
     },
@@ -7266,6 +7581,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "mixup",
+        "preferredRanges": [
+          1,
+          2
+        ],
+        "aggression": 0.86,
+        "defensiveHabit": 0.25,
+        "signatureKeys": [
+          "chipp_alpha_blade",
+          "chipp_beta_blade",
+          "chipp_banki_messai"
+        ]
+      },
       "normalsPool": "gg"
     },
     "ky": {
@@ -7471,6 +7800,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "footsies",
+        "preferredRanges": [
+          1,
+          3
+        ],
+        "aggression": 0.6,
+        "defensiveHabit": 0.52,
+        "signatureKeys": [
+          "ky_stun_edge",
+          "ky_vapor_thrust",
+          "ky_ride_the_lightning"
+        ]
+      },
       "normalsPool": "gg"
     },
     "anji": {
@@ -8293,6 +8636,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "footsies",
+        "preferredRanges": [
+          1,
+          3
+        ],
+        "aggression": 0.66,
+        "defensiveHabit": 0.45,
+        "signatureKeys": [
+          "nago_kamuriyuki",
+          "nago_shizuriyuki",
+          "nago_wasureyuki"
+        ]
+      },
       "innateText": "Innate — When you Reshuffle, Exceed at end of turn.\nYour Specials have \"Cleanup: Draw 4. Discard 2.\"",
       "exceedText": "Exceeded — Your Specials are invalid. Your Normals have +1 POW and \"Cleanup: Lose all Armor. Take 2 non-lethal damage.\"",
       "blurb": "Blood Rage samurai. Reshuffling forces him into an Exceed that locks out his own Specials.",
@@ -9780,6 +10137,20 @@
           "beforeMove": null
         }
       ],
+      "persona": {
+        "style": "setup",
+        "preferredRanges": [
+          2,
+          4
+        ],
+        "aggression": 0.56,
+        "defensiveHabit": 0.45,
+        "signatureKeys": [
+          "zato_pierce",
+          "zato_oppose",
+          "zato_invite_hell"
+        ]
+      },
       "usesEddie": true,
       "specialsRangeFromEddie": true,
       "optionalExceedLifeThreshold": 10,
@@ -9988,7 +10359,7 @@
           "arm": 1,
           "grd": 4,
           "text": "If you initiated, +2 GRD.\nHit: Push or Pull 2, Advantage.",
-          "boostText": "Opponents cannot Advance past you.\nAt the start of your turn, add this to your Gauge.",
+          "boostText": "[+] Opponents cannot Advance past you.\nAt the start of your turn, add this to your Gauge.",
           "hooks": {
             "interactiveHit": "grasp_move",
             "moveMin": 2,

@@ -24,8 +24,12 @@ export interface DifficultyTierConfig {
   readonly beliefMode: BeliefMode;
   /** Restricted Nash Response prior weight lambda (0 = pure GTO / unexploitative). */
   readonly rnrLambda: number;
-  /** Quantal Response Softmax temperature for bounded rationality (0 = deterministic argmax). */
+  /** Quantal Response Softmax temperature (0 = zero artificial randomness). */
   readonly softmaxTau: number;
+  /** Character Persona bias weight (1.0 = Student telegraphed, 0.45 = Warrior, 0.0 = Champion bias-free). */
+  readonly personaWeight: number;
+  /** Strike strategy sharpening exponent (Infinity = deterministic argmax, 2.5 = low-entropy Warrior, 1.0 = exact Nash). */
+  readonly strikeSharpening: number;
   /** Layer 2 CFR+ iteration count at root Strike decisions. */
   readonly rootStrikeIterations: number;
   /** Layer 2 Harsanyi determinization sample count at root Strike decisions. */
@@ -42,7 +46,9 @@ export const DIFFICULTY_TIER_CONFIGS: Readonly<Record<DifficultyTier, Difficulty
     strikeSampleDepth: 0,
     beliefMode: 'flat',
     rnrLambda: 0,
-    softmaxTau: 0.35,
+    softmaxTau: 0,
+    personaWeight: 1.0,
+    strikeSharpening: Infinity,
     rootStrikeIterations: 48,
     rootStrikeSamples: 16,
     rolloutStrikeIterations: 32,
@@ -53,8 +59,10 @@ export const DIFFICULTY_TIER_CONFIGS: Readonly<Record<DifficultyTier, Difficulty
     maxDepth: 4,
     strikeSampleDepth: 1,
     beliefMode: 'conservation',
-    rnrLambda: 0.08,
-    softmaxTau: 0.12,
+    rnrLambda: 0,
+    softmaxTau: 0,
+    personaWeight: 0.45,
+    strikeSharpening: 2.5,
     rootStrikeIterations: 80,
     rootStrikeSamples: 24,
     rolloutStrikeIterations: 48,
@@ -65,8 +73,10 @@ export const DIFFICULTY_TIER_CONFIGS: Readonly<Record<DifficultyTier, Difficulty
     maxDepth: 6,
     strikeSampleDepth: 2,
     beliefMode: 'bayesian',
-    rnrLambda: 0.2,
+    rnrLambda: 0,
     softmaxTau: 0,
+    personaWeight: 0.0,
+    strikeSharpening: 1.0,
     rootStrikeIterations: 120,
     rootStrikeSamples: 48,
     rolloutStrikeIterations: 64,

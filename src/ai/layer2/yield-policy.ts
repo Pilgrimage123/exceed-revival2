@@ -18,13 +18,31 @@
  * Used identically inside headless Layer 2 matrix cells and live Enemy CPU prompts.
  */
 
-import { canCardReachAtDist, scoreContinuousBoostCard } from './evaluator.ts';
+import { canCardReachAtDist, evaluatePostStrikeState, scoreContinuousBoostCard } from './evaluator.ts';
 import type {
   Layer2CardInstance,
   Layer2EngineInstance,
   Layer2EnginePlayer,
   StrikeYieldRequest,
 } from './types.ts';
+
+function scoreYieldOnForwardClone(
+  engine: Layer2EngineInstance,
+  playerId: 'p1' | 'p2',
+  charactersMap: Record<string, any> | undefined,
+  mutateFn: (sim: Layer2EngineInstance, simPlayer: Layer2EnginePlayer, simOpp: Layer2EnginePlayer) => void,
+): number | null {
+  if (typeof engine.cloneForSearch !== 'function') return null;
+  try {
+    const sim = engine.cloneForSearch({ seed: 1 });
+    const simP = sim.P(playerId);
+    const simOpp = sim.P(sim.other(playerId));
+    mutateFn(sim, simP, simOpp);
+    return evaluatePostStrikeState(sim, playerId, sim.active, charactersMap);
+  } catch {
+    return null;
+  }
+}
 
 function cardRetentionCost(
   card: Layer2CardInstance,
@@ -257,24 +275,31 @@ export function resolveStrikeYield(
   engine: Layer2EngineInstance,
   req: StrikeYieldRequest,
   charactersMap?: Record<string, any>,
+  lookaheadDepth = 0,
 ): unknown {
   const player = engine.P(req.playerId);
   const opp = engine.P(engine.other(req.playerId));
   const charDef = charactersMap ? charactersMap[player.characterKey] : undefined;
+  const canClone = lookaheadDepth === 0 && typeof engine.cloneForSearch === 'function';
 
   switch (req.type) {
     case 'optional_retreat': {
-      // Rainwater "Before: You may Retreat 1." (range 2-4)
       const amt = req.amount || 1;
       const retDir = player.pos <= opp.pos ? -1 : 1;
       const newPos = Math.max(0, Math.min(8, player.pos + retDir * amt));
       const curDist = Math.abs(player.pos - opp.pos);
       const newDist = Math.abs(newPos - opp.pos);
-      // Primary priority: ensure card connects (Rainwater is range 2-4); secondary: safer spacing
       const curInBand = curDist >= 2 && curDist <= 4;
       const newInBand = newDist >= 2 && newDist <= 4;
       if (newInBand && !curInBand) return true;
       if (!newInBand && curInBand) return false;
+      if (canClone) {
+        const stayPhi = scoreYieldOnForwardClone(engine, req.playerId, charactersMap, () => {});
+        const movePhi = scoreYieldOnForwardClone(engine, req.playerId, charactersMap, (_s, sp) => {
+          sp.pos = newPos;
+        });
+        if (stayPhi !== null && movePhi !== null) return movePhi > stayPhi;
+      }
       const curScore = scoreBoardPosition(player.pos, opp.pos, player, opp, charactersMap);
       const newScore = scoreBoardPosition(newPos, opp.pos, player, opp, charactersMap);
       return newScore > curScore;
@@ -286,8 +311,6 @@ export function resolveStrikeYield(
       const dirs: ('advance' | 'retreat')[] = req.forceDirection
         ? [req.forceDirection]
         : ['retreat', 'advance'];
-      // Cards like Cammy's Gyro Drive Smasher reward pulling more spaces with +1 POW per space
-      const isPullPowCard = req.cardKey === 'gyro_drive_smasher';
 
       let bestDir: 'advance' | 'retreat' = dirs[0];
       let bestAmt = mMin;
@@ -297,8 +320,17 @@ export function resolveStrikeYield(
         for (let amt = mMin; amt <= mMax; amt++) {
           const newOppPos = simulatePushTarget(opp.pos, player.pos, dir, amt);
           const actualMoved = Math.abs(newOppPos - opp.pos);
-          let sc = scoreBoardPosition(player.pos, newOppPos, player, opp, charactersMap);
-          if (isPullPowCard && dir === 'advance') {
+          let sc: number | null = canClone
+            ? scoreYieldOnForwardClone(engine, req.playerId, charactersMap, (_s, _sp, so) => {
+                so.pos = newOppPos;
+              })
+            : null;
+          if (sc === null) {
+            sc = scoreBoardPosition(player.pos, newOppPos, player, opp, charactersMap);
+          }
+          if (req.powPerPullSpace && dir === 'advance') {
+            sc += Number(req.powPerPullSpace) * actualMoved;
+          } else if (req.cardKey === 'gyro_drive_smasher' && dir === 'advance') {
             sc += 1.45 * actualMoved;
           }
           if (sc > bestScore + 1e-9) {
@@ -347,7 +379,8 @@ export function resolveStrikeYield(
     }
 
     case 'optional_force_spend_pow': {
-      // C. Viper Temple Massage / Thunder Knuckle: spend 0..max Force for +powPerForce POW each
+      // C. Viper Temple Massage / Thunder Knuckle, Blanka Wild Fang: spend 0..max Force for +powPerForce POW each
+      if (req.timing === 'before' && req.inRange === false) return 0;
       const maxSpend = req.max || 0;
       if (maxSpend <= 0) return 0;
       const currentPow = req.currentPow || 0;
@@ -423,7 +456,6 @@ export function resolveStrikeYield(
     }
 
     case 'place_eddie': {
-      // Zato-1 Normals After: place Eddie in a legal space (range of Normal, or any space if Exceeded)
       const spaces = Array.isArray(req.spaces) ? req.spaces : [];
       if (spaces.length === 0) return null;
       const oppPos = req.opponentPos != null ? req.opponentPos : opp.pos;
@@ -432,17 +464,28 @@ export function resolveStrikeYield(
       let bestSpace: number | null = spaces[0];
       let bestScore = -Infinity;
       for (const sp of spaces) {
-        const sc = scoreEddieSpace(sp, player, oppPos, gaugeCount);
+        let sc = scoreEddieSpace(sp, player, oppPos, gaugeCount);
+        if (canClone) {
+          const phi = scoreYieldOnForwardClone(engine, req.playerId, charactersMap, (_s, simP) => {
+            simP.eddiePos = sp;
+          });
+          if (phi !== null) sc = phi + 0.35 * sc;
+        }
         if (sc > bestScore + 1e-9) {
           bestScore = sc;
           bestSpace = sp;
         }
       }
 
-      // If Eddie is already in play at a strictly superior space, keep current placement
       const curPos = req.currentPos != null ? req.currentPos : player.eddiePos;
       if (curPos != null) {
-        const curScore = scoreEddieSpace(curPos, player, oppPos, gaugeCount);
+        let curScore = scoreEddieSpace(curPos, player, oppPos, gaugeCount);
+        if (canClone) {
+          const curPhi = scoreYieldOnForwardClone(engine, req.playerId, charactersMap, (_s, simP) => {
+            simP.eddiePos = curPos;
+          });
+          if (curPhi !== null) curScore = curPhi + 0.35 * curScore;
+        }
         if (curScore > bestScore + 0.15) return null;
       }
       return bestSpace;
@@ -538,7 +581,12 @@ export function resolveStrikeYield(
       let bestScore = -Infinity;
 
       for (const sp of spaces) {
-        let sc = scoreBoardPosition(sp, oppPos, player, opp, charactersMap);
+        const phi = canClone
+          ? scoreYieldOnForwardClone(engine, req.playerId, charactersMap, (_s, simP) => {
+              simP.pos = sp;
+            })
+          : null;
+        let sc = phi !== null ? phi : scoreBoardPosition(sp, oppPos, player, opp, charactersMap);
         const dist = Math.abs(sp - oppPos);
         if (req.timing === 'before' && cardRange) {
           const inBand = dist >= cardRange[0] && dist <= cardRange[1];

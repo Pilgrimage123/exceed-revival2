@@ -70,6 +70,14 @@ function hasCornerEscapeTool(player: Layer2EnginePlayer): boolean {
     if (c.before && (c.before.advance || c.before.close || c.before.retreat)) {
       return true;
     }
+    const hooks = c.hooks as Record<string, any> | undefined;
+    const boost = c.boost as Record<string, any> | undefined;
+    if (
+      (hooks && hooks.beforeInteractiveMove && hooks.beforeInteractiveMove.kind === 'teleport') ||
+      (boost && boost.choice && boost.choice.kind === 'teleport_space')
+    ) {
+      return true;
+    }
     expendableForce += c.type === 'ultra' ? 2 : 1;
   }
   return expendableForce >= 4;
@@ -160,7 +168,20 @@ export function evaluateSinglePlayerNeutralEquity(
       cornerTerm = -rawCorner * (1 - escapeDisc);
     }
   }
-  const phiPos = center + cornerTerm + 0.9 * rangeFit;
+  let deadzonePenalty = 0;
+  if (charDef && typeof charDef.normalsRangeMinBonus === 'function' && (charDef.normalsRangeMinBonus(player) || 0) > 0 && dist === 1) {
+    let hasRange1Safety = false;
+    for (let i = 0; i < player.hand.length; i++) {
+      const hc = player.hand[i];
+      if (!hc) continue;
+      if (hc.alwaysMiss || (hc.type !== 'normal' && canCardReachAtDist(hc, 1, player, opponent, charDef))) {
+        hasRange1Safety = true;
+        break;
+      }
+    }
+    deadzonePenalty = hasRange1Safety ? -0.75 : -1.35;
+  }
+  const phiPos = center + cornerTerm + 0.9 * rangeFit + deadzonePenalty;
 
   // 5. Tempo, Initiative, Active Boosts, Gauge, Exceed & Overdrive
   const isActive = engine.active === player.id;
@@ -355,8 +376,33 @@ export function scoreNeutralActionQuick(
     return s;
   };
 
-  const applyBoostDistDelta = (d: number, bCard: Layer2CardInstance | undefined): number => {
+  const applyBoostDistDelta = (
+    d: number,
+    bCard: Layer2CardInstance | undefined,
+    boostChoice?: Record<string, any> | null,
+  ): number => {
     if (!bCard || !bCard.boost) return d;
+    if (boostChoice && typeof boostChoice.teleportSpace === 'number') {
+      return Math.abs(boostChoice.teleportSpace - opp.pos);
+    }
+    const bChoice = bCard.boost.choice as Record<string, any> | undefined;
+    if (bChoice && bChoice.kind === 'teleport_space') {
+      const engAny = engine as Record<string, any>;
+      if (typeof engAny.getTeleportSpaces === 'function') {
+        const spaces: number[] = engAny.getTeleportSpaces(player, opp, bChoice.maxDist || 3);
+        let bestDist = d;
+        let bestCount = -1;
+        for (const sp of spaces) {
+          const spDist = Math.abs(sp - opp.pos);
+          const cnt = liveReach(spDist, bCard.uid).count;
+          if (cnt > bestCount) {
+            bestCount = cnt;
+            bestDist = spDist;
+          }
+        }
+        return bestDist;
+      }
+    }
     const sum = getBoostEffectSummary(bCard);
     let cur = d;
     if (sum.close > 0) cur = Math.max(1, cur - sum.close);
@@ -418,13 +464,7 @@ export function scoreNeutralActionQuick(
     const boostSummary = card ? getBoostEffectSummary(card) : null;
     const isContinuous = !!(boostObj && boostObj.continuous);
     const excluded = buildExcludedSet(card ? card.uid : undefined);
-    let postDist = applyBoostDistDelta(dist, card);
-    if (
-      macro.payload.boostChoice &&
-      typeof macro.payload.boostChoice.teleportSpace === 'number'
-    ) {
-      postDist = Math.abs(macro.payload.boostChoice.teleportSpace - opp.pos);
-    }
+    const postDist = applyBoostDistDelta(dist, card, macro.payload.boostChoice);
     if (boostObj && boostObj.choice && boostObj.choice.kind === 'teleport_space') {
       const curWithoutSelf = liveReach(dist, excluded);
       const postReach = liveReach(postDist, excluded);

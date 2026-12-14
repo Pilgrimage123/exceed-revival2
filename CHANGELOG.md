@@ -11,6 +11,13 @@ rules. Put new entries at the top. A one- or two-line bullet per change is
 enough; link to `HANDOFF.md`'s relevant section instead of duplicating
 detailed rationale that already lives there.
 
+## 2026-12-14 - Dhalsim Boost upgrades (`game/cards.js`, `docs/dhalsim-character-design.md`)
+
+- Yoga Meditation (Yoga Fire Boost): top 4 instead of 3, Take another action, Gauge gain removed.
+- Agni's Discipline (Yoga Blast Boost): now puts 1 of the top 3 into hand (`pickToHand: 1`).
+- Yoga Float (Yoga Mummy Boost): 0 Force, Move up to 2 then may Strike.
+- Design doc synced.
+
 ## 2026-12-14 — Custom Street Fighter Additions: Blanka (v2.2) & Dhalsim (v2) (`game/cards.js`, `game/engine.js`, `game/ui.js`, `game/render.js`, `game/preview.js`, `game/fighter-preview.js`, `game/portraits.js`, `assets/portraits/manifest.json`, `scripts/*`, `src/ai/*`, `tests/*`, `docs/*`)
 
 - **New Street Fighter Challengers (`game/cards.js`, `docs/blanka-character-design.md`, `docs/dhalsim-character-design.md`):** Implemented **Blanka (`blanka`, v2.2)** (`Surprise Hop` 1F Advance 1–2 cross-up Strike Action, `Lightning Beast` free pass-through Move Strikes + cross-up & Range-1 Life drain, `Rolling Attack`/`Coward Crouch`, `Electric Thunder`/`Static Charge`, `Vertical Roll`/`Backstep Roll`, `Wild Fang`/`Overcharge`, `Amazon River Run`/`Jungle Stalker`, `Ground Shave Rolling`/`Primal Roar`, `Shout of Earth`/`Direct Current`) and **Dhalsim (`dhalsim`, v2)** (`Mysteries of Yoga` `+1~1 Range` Normals, `Yoga Enlightenment` free Criticals at Range 3+, `Yoga Fire`/`Yoga Meditation`, `Yoga Flame`/`Breath of Agni`, `Yoga Blast`/`Agni's Discipline`, `Yoga Mummy`/`Yoga Float` 1F, `Yoga Teleport` SPD 5/`Yoga Illusion` 2F, `Yoga Inferno` Range 3+ `+1 SPD`/`Spirit of Agni`, `Yoga Catastrophe` `After: Move up to 2`/`Yoga Sunburst`), expanding the playable roster to **43 fighters**.

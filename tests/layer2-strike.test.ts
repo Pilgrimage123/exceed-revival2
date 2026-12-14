@@ -555,3 +555,52 @@ test('Continuous boost range immunity distance sensitivity, cancel probe, and Da
   assert.equal(wsCrit.gaugeCost, 1);
 });
 
+test('ADR-0015 Layer 2: Opponent setTimeOption/spendCrit columns, Bayesian observation replay, deterministic Student persona, and forward-model yield', async () => {
+  const globals = loadHeadlessGlobals();
+  const { buildOpponentBeliefForTier, queryCardProbabilities } = await import('../src/ai/layer1/index.ts');
+
+  // 1. Opponent spendSetTimeOption (Nu-13 +4 Range) & spendCrit columns appear in both Harsanyi & Water-Fill
+  const eNu = makeStartedEngine(globals.Engine, 'ryu', 'nu13', 911);
+  eNu.P('p1').pos = 2;
+  eNu.P('p2').pos = 6; // Range 4
+  const nuInfo = eNu.getInformationSet('p1');
+  const eqNu = solveStrike(nuInfo, globals, { mode: 'waterfill', actorInitiates: false, seed: 911 });
+  assert.ok(
+    eqNu.opponentActions.some((a) => a.spendSetTimeOption),
+    'Nu-13 opponent columns must include spendSetTimeOption (+4 Range) in Water-Fill mode',
+  );
+
+  // 2. Bayesian observation replay in Champion vs Conservation in Warrior
+  const eObs = makeStartedEngine(globals.Engine, 'ryu', 'ken', 912);
+  eObs.P('p1').pos = 3;
+  eObs.P('p2').pos = 4; // Range 1
+  const obsSnap = eObs.getInformationSet('p1');
+  obsSnap.opponent.observations = [{ type: 'move', dist: 1, forceSpent: 2 }];
+  const bCons = buildOpponentBeliefForTier(obsSnap, globals, 'conservation');
+  const bBayes = buildOpponentBeliefForTier(obsSnap, globals, 'bayesian');
+  const pShoryuCons = queryCardProbabilities(bCons.belief, 'shoryuken_ken', bCons.compiled).bayesian.probAtLeastOne;
+  const pShoryuBayes = queryCardProbabilities(bBayes.belief, 'shoryuken_ken', bBayes.compiled).bayesian.probAtLeastOne;
+  assert.ok(
+    pShoryuBayes > pShoryuCons,
+    `Bayesian move_paid into Range 1 must boost shoryuken_ken (${pShoryuBayes}) over conservation (${pShoryuCons})`,
+  );
+
+  // 3. Student tier is 100% deterministic across different seeds (zero Softmax randomness)
+  const eStu = makeStartedEngine(globals.Engine, 'ryu', 'ken', 913);
+  eStu.P('p1').pos = 3;
+  eStu.P('p2').pos = 4;
+  const stuInfo = eStu.getInformationSet('p1');
+  const stuA = solveStrike(stuInfo, globals, { tier: 'student', seed: 101 });
+  const stuB = solveStrike(stuInfo, globals, { tier: 'student', seed: 9999 });
+  assert.equal(stuA.chosenAction.id, stuB.chosenAction.id, 'Student tier must pick deterministically regardless of seed');
+
+  // 4. Forward-model resolveStrikeYield on real Engine clone
+  const eYield = makeStartedEngine(globals.Engine, 'ryu', 'ken', 914);
+  eYield.P('p1').pos = 3;
+  eYield.P('p2').pos = 4;
+  const graspMove = resolveStrikeYield(eYield, { type: 'grasp_move', playerId: 'p1', min: 1, max: 2 }, globals.CHARACTERS) as any;
+  assert.ok(graspMove && (graspMove.direction === 'advance' || graspMove.direction === 'retreat'));
+  assert.ok(graspMove.amount >= 1 && graspMove.amount <= 2);
+});
+
+

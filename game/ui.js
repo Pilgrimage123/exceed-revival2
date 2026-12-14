@@ -114,11 +114,17 @@ class GameController {
       ? opts.rng
       : (this.seed !== null ? Engine.createRng(this.seed) : () => Math.random());
     if (!aiChar) {
-      const others = rosterKeys().filter(k => k !== humanChar);
+      const hideCustom = typeof UXSettings !== 'undefined' && typeof UXSettings.get === 'function' && !!UXSettings.get('hideCustomFighters');
+      let others = rosterKeys().filter(k => k !== humanChar && (!hideCustom || !(CHARACTERS[k] && CHARACTERS[k].isCustom)));
+      if (others.length === 0) others = rosterKeys().filter(k => k !== humanChar);
       aiChar = others.length ? others[Math.floor(this.rng() * others.length)] : humanChar;
     }
-    this.difficulty = AI_DIFFICULTIES[difficultyKey] || AI_DIFFICULTIES.champion;
+    this.difficultyKey = (difficultyKey && AI_DIFFICULTIES[difficultyKey]) ? difficultyKey : 'champion';
+    this.difficulty = AI_DIFFICULTIES[this.difficultyKey] || AI_DIFFICULTIES.champion;
     this.randomness = this.difficulty.randomness;
+    this.cpuThinking = false;
+    this._cpuRequestGen = 0;
+    this._cpuSeedCounter = 0;
     this.engine = new Engine(humanChar, aiChar, { p1Name: 'You', p2Name: 'CPU', seed: this.seed, rng: this.rng });
     this.engine.draw(this.engine.P('p1'), 5);
     this.engine.draw(this.engine.P('p2'), 6);
@@ -565,7 +571,16 @@ class GameController {
         return true;
 
       case 'mid_force_pow':
-        this.resolveOptionalForceSpendPow(exec.amount || 0);
+        if (Array.isArray(exec.uids)) {
+          this.sel = { ...(this.sel || {}), chosen: [...exec.uids] };
+          this.confirmForcePow();
+        } else {
+          this.resolveOptionalForceSpendPow(exec.amount || 0);
+        }
+        return true;
+
+      case 'mid_self_move':
+        this.resolveSelfMoveChoice(exec.space);
         return true;
 
       case 'mid_hadoken_recycle':
@@ -979,7 +994,6 @@ class GameController {
     if (mode === 'awaiting_action' || mode === 'game_over') {
       this._graspAmount = null;
       this._graspDir = null;
-      this._forcePowSpend = null;
       this._namedRange = null;
     }
   }
@@ -1106,6 +1120,66 @@ class GameController {
     }, delay);
   }
 
+  getCpuTier() {
+    return this.difficultyKey === 'student' || this.difficultyKey === 'warrior' ? this.difficultyKey : 'champion';
+  }
+  _hasModernBridge() {
+    return typeof ModernWorkerBridge !== 'undefined' && ModernWorkerBridge.status && !!ModernWorkerBridge.status().hasBundle;
+  }
+  _isAsyncWorker() {
+    return this._hasModernBridge() && typeof ModernWorkerBridge.status === 'function' && !!ModernWorkerBridge.status().workerSupported;
+  }
+  _nextCpuSeed() {
+    this._cpuSeedCounter++;
+    const base = this.seed != null ? this.seed : 1337;
+    return ((base ^ (this._cpuSeedCounter * 2654435761)) >>> 0) || 1;
+  }
+  _resolveModernStrikeSelection(player, opp, chosen, isInitiator) {
+    let sel = null;
+    if (!chosen || chosen.kind === 'wild_swing' || !chosen.cardKey) {
+      sel = this.engine.resolveStrikeCardSelection(player, { type: 'wildswing' });
+    } else {
+      const copies = player.hand.filter(c => c.key === chosen.cardKey);
+      if (chosen.kind === 'ex' && copies.length >= 2) {
+        sel = this.engine.resolveStrikeCardSelection(player, {
+          type: 'ex', uid1: copies[0].uid, uid2: copies[1].uid, faceUp: !!chosen.faceUp,
+        });
+      } else if (copies.length >= 1) {
+        sel = this.engine.resolveStrikeCardSelection(player, {
+          type: 'hand', uid: copies[0].uid, faceUp: !!chosen.faceUp,
+        });
+      }
+    }
+    if (!sel && !this.engine.gameOver) {
+      sel = this.engine.resolveStrikeCardSelection(player, { type: 'wildswing' });
+    }
+    if (!sel) return null;
+    if (chosen && chosen.spendSetTimeOption) {
+      const offer = this.engine.setTimeOptionFor(player, sel.card, isInitiator);
+      if (offer) {
+        const fCost = (offer.cost && offer.cost.force) || 0;
+        const uids = fCost > 0 ? this.pickForceUidsForTarget(player, fCost, sel.card.uid) : null;
+        this.engine.applySetTimeOption(player, opp, sel.card, uids);
+      }
+    }
+    if (chosen && chosen.faceUp && !sel.fromWildSwing) {
+      sel.faceUp = true;
+      this.engine.setFaceUpThisStrike(player, true);
+    }
+    const freeCrit = !!(this.pendingFreeCritical || this.engine.hasFreeCriticalBoost(player, sel.card));
+    if (freeCrit) {
+      this.pendingFreeCritical = false;
+      sel.criticalPaid = true;
+    } else if (chosen && chosen.spendCrit && this.engine.canPayCritical(player)) {
+      const spent = this.engine.spendGauge(player, 1);
+      player.discard.push(...spent);
+      sel.criticalPaid = true;
+    } else {
+      sel.criticalPaid = false;
+    }
+    return sel;
+  }
+
   // ----- opening-hand mulligan (human) -----
   toggleMulliganCard(uid) {
     this.sel.chosen = this.sel.chosen || [];
@@ -1117,6 +1191,39 @@ class GameController {
     const uids = this.sel.chosen || [];
     this.engine.performMulligan(this.human(), uids);
     const aiHand = this.ai();
+    if (this._hasModernBridge()) {
+      const applyMulliganKeys = (keys) => {
+        const used = new Set();
+        const aiSetAside = [];
+        for (const k of (keys || [])) {
+          const match = aiHand.hand.find(c => c.key === k && !used.has(c.uid));
+          if (match) { used.add(match.uid); aiSetAside.push(match.uid); }
+        }
+        this.engine.performMulligan(aiHand, aiSetAside);
+        this.mode = 'awaiting_action';
+        this.sel = {};
+        render();
+      };
+      if (!this._isAsyncWorker() && typeof ModernWorkerBridge.resolveSync === 'function') {
+        const res = ModernWorkerBridge.resolveSync({ type: 'choose_mulligan', infoSet: this.engine.getInformationSet(aiHand.id) });
+        applyMulliganKeys(res && res.payload ? res.payload.cardKeys : []);
+        return;
+      }
+      const gen = ++this._cpuRequestGen;
+      this.cpuThinking = true;
+      this.sel = {};
+      render();
+      ModernWorkerBridge.chooseMulligan(this.engine.getInformationSet(aiHand.id)).then((res) => {
+        if (this._cpuRequestGen !== gen || this.engine.gameOver) return;
+        this.cpuThinking = false;
+        applyMulliganKeys(res && res.payload ? res.payload.cardKeys : []);
+      }).catch(() => {
+        if (this._cpuRequestGen !== gen) return;
+        this.cpuThinking = false;
+        applyMulliganKeys([]);
+      });
+      return;
+    }
     const aiSetAside = chooseMulliganSetAside(aiHand.hand, this.rng, this.randomness, aiHand.characterKey, this.human().characterKey);
     this.engine.performMulligan(aiHand, aiSetAside);
     this.mode = 'awaiting_action';
@@ -1246,6 +1353,33 @@ class GameController {
       render();
       return;
     }
+    if (tick.options && this._hasModernBridge()) {
+      if (!this._isAsyncWorker() && typeof ModernWorkerBridge.resolveSync === 'function') {
+        const res = ModernWorkerBridge.resolveSync({ type: 'choose_overdrive', infoSet: this.engine.getInformationSet(player.id), options: tick.options });
+        const choiceKey = (res && res.payload && res.payload.key !== undefined) ? res.payload.key : (tick.options[0] && tick.options[0].key);
+        this.engine.resolveOverdriveEffect(player, opp, choiceKey, tick.card);
+        this.log(`CPU's Overdrive: ${(tick.options.find(o => o.key === choiceKey) || {}).label || choiceKey}.`);
+        cont();
+        return;
+      }
+      const gen = ++this._cpuRequestGen;
+      this.cpuThinking = true;
+      ModernWorkerBridge.chooseOverdrive(this.engine.getInformationSet(player.id), tick.options).then((res) => {
+        if (this._cpuRequestGen !== gen || this.engine.gameOver) return;
+        this.cpuThinking = false;
+        const choiceKey = (res && res.payload && res.payload.key !== undefined) ? res.payload.key : (tick.options[0] && tick.options[0].key);
+        this.engine.resolveOverdriveEffect(player, opp, choiceKey, tick.card);
+        this.log(`CPU's Overdrive: ${(tick.options.find(o => o.key === choiceKey) || {}).label || choiceKey}.`);
+        cont();
+      }).catch(() => {
+        if (this._cpuRequestGen !== gen) return;
+        this.cpuThinking = false;
+        const choiceKey = tick.options[0] && tick.options[0].key;
+        this.engine.resolveOverdriveEffect(player, opp, choiceKey, tick.card);
+        cont();
+      });
+      return;
+    }
     const choiceKey = tick.options
       ? chooseOverdriveOption({ options: tick.options, me: player, oppPublic: publicInfoOf(opp), engine: this.engine, rng: this.rng })
       : null;
@@ -1269,6 +1403,59 @@ class GameController {
     const opp = this.human();
     const dist = this.engine.range(player, opp);
     const maxHand = this.engine.getMaxHandSize(player.characterKey);
+    if (player.hand.length > maxHand && this._hasModernBridge()) {
+      const applyDiscardKeys = (keys) => {
+        const discarded = [];
+        for (const k of (keys || [])) {
+          if (player.hand.length <= maxHand) break;
+          const match = player.hand.find(c => c.key === k);
+          if (match) {
+            const c = this.engine.discardFromHand(player, match.uid);
+            if (c) discarded.push(c);
+          }
+        }
+        while (player.hand.length > maxHand && player.hand.length > 0) {
+          const c = this.engine.discardFromHand(player, player.hand[0].uid);
+          if (c) discarded.push(c);
+          else break;
+        }
+        if (discarded.length > 0) this.log(`CPU discards down to ${maxHand} cards: ${discarded.map(c => c.name).join(', ')}.`);
+        cb && cb();
+      };
+      if (!this._isAsyncWorker() && typeof ModernWorkerBridge.resolveSync === 'function') {
+        const res = ModernWorkerBridge.resolveSync({ type: 'choose_discard_to_max_hand', infoSet: this.engine.getInformationSet(player.id) });
+        applyDiscardKeys(res && res.payload ? res.payload.discardKeys : []);
+        return;
+      }
+      const gen = ++this._cpuRequestGen;
+      this.cpuThinking = true;
+      ModernWorkerBridge.chooseDiscardToMaxHand(this.engine.getInformationSet(player.id)).then((res) => {
+        if (this._cpuRequestGen !== gen || this.engine.gameOver) return;
+        this.cpuThinking = false;
+        const keys = (res && res.payload && Array.isArray(res.payload.discardKeys)) ? res.payload.discardKeys : [];
+        const discarded = [];
+        for (const k of keys) {
+          if (player.hand.length <= maxHand) break;
+          const match = player.hand.find(c => c.key === k);
+          if (match) {
+            const c = this.engine.discardFromHand(player, match.uid);
+            if (c) discarded.push(c);
+          }
+        }
+        while (player.hand.length > maxHand && player.hand.length > 0) {
+          const c = this.engine.discardFromHand(player, player.hand[0].uid);
+          if (c) discarded.push(c);
+          else break;
+        }
+        if (discarded.length > 0) this.log(`CPU discards down to ${maxHand} cards: ${discarded.map(c => c.name).join(', ')}.`);
+        cb && cb();
+      }).catch(() => {
+        if (this._cpuRequestGen !== gen) return;
+        this.cpuThinking = false;
+        cb && cb();
+      });
+      return;
+    }
     const discarded = [];
     while (player.hand.length > maxHand) {
       let worst = player.hand[0];
@@ -1749,8 +1936,9 @@ class GameController {
     // already yield-based; this is a Boost-time choice, resolved up front via
     // `extra` the same way namedCardKey/namedRange/targetBoostUid above are).
     if (choiceKind === 'push_pull') {
+      const amt = (card.boost.choice && card.boost.choice.amount) || 2;
       this.mode = 'push_pull_choice';
-      this.sel = { ...this.sel, promptText: `Push or Pull 2 (${card.name})?` };
+      this.sel = { ...this.sel, promptText: `Push or Pull ${amt} (${card.name})?` };
       return render();
     }
     // Zato-1's Invite Hell boost: "Place Eddie in any space." — same up-front-choice
@@ -1824,12 +2012,16 @@ class GameController {
       const retreatFirst = card.boost.choice.retreatFirst || 0;
       let basePos = player.pos;
       if (retreatFirst > 0) {
-        const retDir = player.pos <= opp.pos ? -1 : 1;
-        basePos = Math.max(0, Math.min(BOARD_SIZE - 1, player.pos + retDir * retreatFirst));
+        const cappedRetreat = this.engine.cappedSelfMove(player, retreatFirst, true);
+        if (cappedRetreat > 0) {
+          const retDir = player.pos <= opp.pos ? -1 : 1;
+          basePos = Math.max(0, Math.min(BOARD_SIZE - 1, player.pos + retDir * cappedRetreat));
+        }
       }
       const options = [];
       for (let st = minSt; st <= maxSt; st++) {
-        const endPos = st === 0 ? basePos : this.engine.simulateAdvance(basePos, opp.pos, st, player).pos;
+        const cappedSt = this.engine.cappedSelfMove(player, st, true);
+        const endPos = cappedSt === 0 ? basePos : this.engine.simulateAdvance(basePos, opp.pos, cappedSt, player).pos;
         const crossed = (basePos < opp.pos && endPos > opp.pos) || (basePos > opp.pos && endPos < opp.pos);
         options.push({ steps: st, endPos, crossed });
       }
@@ -1855,27 +2047,34 @@ class GameController {
       return render();
     }
     if (choiceKind === 'deck_arrange') {
-      const count = card.boost.choice.count || 3;
+      const opp = this.ai();
       const pickToHand = card.boost.choice.pickToHand || 0;
-      const peeked = player.deck.slice(-count).reverse();
+      this.engine.startRound();
+      const res = this.engine.playBoost(player, opp, this.sel.cardUid, this.sel.chosen, { deferDeckArrange: true });
+      if (!res.ok) {
+        this.engine.cancelRound();
+        this.mode = 'awaiting_action';
+        return render();
+      }
+      const peeked = res.peeked || [];
       if (peeked.length === 0) {
-        return this.doBoost(this.sel.cardUid, this.sel.chosen, null);
+        return this.finishBoostContinuation(res);
       }
       const handUid = pickToHand > 0 ? peeked[0].uid : null;
-      const placements = {};
-      for (const c of peeked) {
-        if (c.uid !== handUid) placements[c.uid] = 'top';
-      }
+      const topOrder = peeked.filter(c => c.uid !== handUid).map(c => c.uid);
       this.mode = 'deck_arrange_choice';
       this.sel = {
         ...this.sel,
+        card,
+        pendingBoostRes: res,
         peeked,
         pickToHand,
         handUid,
-        placements,
+        topOrder,
+        bottomOrder: [],
         promptText: pickToHand > 0
-          ? `${card.name} — Take 1 to hand, put the rest on Top or Bottom of deck:`
-          : `${card.name} — Put each of the top ${peeked.length} cards on Top or Bottom of deck:`,
+          ? `${card.name} — Take 1 to hand, order the rest on Top or Bottom:`
+          : `${card.name} — Order the top ${peeked.length} cards on Top or Bottom:`,
       };
       return render();
     }
@@ -1926,42 +2125,56 @@ class GameController {
   setDeckArrangeHand(uid) {
     if (!this.sel || !this.sel.pickToHand) return;
     const prev = this.sel.handUid;
-    if (prev && prev !== uid && !this.sel.placements[prev]) this.sel.placements[prev] = 'top';
+    if (prev === uid) return;
+    this.sel.topOrder = (this.sel.topOrder || []).filter(u => u !== uid);
+    this.sel.bottomOrder = (this.sel.bottomOrder || []).filter(u => u !== uid);
+    if (prev && !this.sel.topOrder.includes(prev) && !this.sel.bottomOrder.includes(prev)) {
+      this.sel.topOrder.push(prev);
+    }
     this.sel.handUid = uid;
-    delete this.sel.placements[uid];
     render();
   }
   toggleDeckArrangePlacement(uid, where) {
-    if (!this.sel || !this.sel.placements) return;
+    if (!this.sel) return;
     if (this.sel.handUid === uid) return;
-    this.sel.placements[uid] = where === 'bottom' ? 'bottom' : 'top';
+    this.sel.topOrder = (this.sel.topOrder || []).filter(u => u !== uid);
+    this.sel.bottomOrder = (this.sel.bottomOrder || []).filter(u => u !== uid);
+    if (where === 'bottom') this.sel.bottomOrder.push(uid);
+    else this.sel.topOrder.push(uid);
+    render();
+  }
+  moveDeckArrangeOrder(uid, where, delta) {
+    if (!this.sel) return;
+    const list = where === 'bottom' ? (this.sel.bottomOrder || []) : (this.sel.topOrder || []);
+    const idx = list.indexOf(uid);
+    if (idx === -1) return;
+    const nextIdx = idx + delta;
+    if (nextIdx < 0 || nextIdx >= list.length) return;
+    const tmp = list[idx];
+    list[idx] = list[nextIdx];
+    list[nextIdx] = tmp;
     render();
   }
   confirmDeckArrange() {
     if (!this.sel || !this.sel.peeked) { this.mode = 'awaiting_action'; render(); return; }
+    const player = this.human(), opp = this.ai();
+    const card = this.sel.card;
+    const res = this.sel.pendingBoostRes;
     const handUid = this.sel.pickToHand > 0 ? this.sel.handUid : null;
-    const topUids = [];
-    const bottomUids = [];
-    for (const c of this.sel.peeked) {
-      if (c.uid === handUid) continue;
-      if (this.sel.placements && this.sel.placements[c.uid] === 'bottom') bottomUids.push(c.uid);
-      else topUids.push(c.uid);
-    }
-    this.doBoost(this.sel.cardUid, this.sel.chosen, null, null, null, null, null, null, null, undefined, {
-      deckArrange: { handUid, topUids, bottomUids },
-    });
+    const topUids = [...(this.sel.topOrder || [])];
+    const bottomUids = [...(this.sel.bottomOrder || [])];
+    this.engine.resolveDeckArrange(
+      player, opp, this.sel.peeked,
+      card && card.boost ? card.boost.choice : {},
+      { handUid, topUids, bottomUids },
+      card && card.boost ? card.boost.afterArrange : null,
+      card ? card.name : 'Deck Arrange',
+    );
+    this.finishBoostContinuation(res);
   }
 
-  doBoost(uid, forceUids, namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid = undefined, extraOverrides = null) {
+  finishBoostContinuation(res) {
     const player = this.human(), opp = this.ai();
-    this.engine.startRound();
-    const extra = { namedCardKey: namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid, ...(extraOverrides || {}) };
-    const res = this.engine.playBoost(player, opp, uid, forceUids, extra);
-    if (!res.ok) {
-      // nothing actually happened — drop the empty round header we just logged.
-      this.engine.cancelRound();
-      this.mode = 'awaiting_action'; render(); return;
-    }
     const boostCardName = res.card ? res.card.name.toUpperCase() : '';
     const afterRetreatChoice = () => {
       if (res.bonusAction) {
@@ -1986,12 +2199,22 @@ class GameController {
         this.emitActionCallout(player.id, 'boost', 'BOOST!', boostCardName);
       });
     };
-    // Chun-Li's Innate: "After you resolve a Boost, you may Retreat 1" — before any
-    // follow-up Strike this Boost might trigger, per her own printed clarification
-    // ("If you would Strike, retreat first").
     const continuation = () => this.maybeAskRetreatAfterBoost(player, opp, afterRetreatChoice);
-    if (this.handlePendingRangeDiscard(continuation)) return; // paused, waiting on human choice
+    if (this.handlePendingRangeDiscard(continuation)) return;
     continuation();
+  }
+
+  doBoost(uid, forceUids, namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid = undefined, extraOverrides = null) {
+    const player = this.human(), opp = this.ai();
+    this.engine.startRound();
+    const extra = { namedCardKey: namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid, ...(extraOverrides || {}) };
+    const res = this.engine.playBoost(player, opp, uid, forceUids, extra);
+    if (!res.ok) {
+      // nothing actually happened — drop the empty round header we just logged.
+      this.engine.cancelRound();
+      this.mode = 'awaiting_action'; render(); return;
+    }
+    this.finishBoostContinuation(res);
   }
   maybeAskRetreatAfterBoost(player, opp, onDone) {
     const char = CHARACTERS[player.characterKey];
@@ -2201,12 +2424,19 @@ class GameController {
     const afterFaceUp = () => {
       this.maybeAskCritical(human, aSel.card, hideCardName, (paid) => {
         aSel.criticalPaid = paid;
+        const finishStrikeWithDefense = (dSel) => {
+          if (!dSel) { this.mode = 'game_over'; render(); return; }
+          const gaugePay = { [this.humanId]: !!aSel.criticalPaid, [this.aiId]: !!dSel.criticalPaid };
+          human.turnState.strikeThisTurn = true; // Leo's Exceed: track that player struck this turn (for "Revert when you end a turn without Striking")
+          const gen = this.engine.resolveStrikeSteps({ initiator: this.humanId, attackerSel: aSel, defenderSel: dSel, gaugePay });
+          this.driveStrikeGen(gen, undefined);
+        };
+        if (this._hasModernBridge()) {
+          this.aiChooseDefenseAsync(ai, human, aSel, finishStrikeWithDefense);
+          return;
+        }
         const dSel = this.aiChooseDefense(ai, human, aSel);
-        if (!dSel) { this.mode = 'game_over'; render(); return; }
-        const gaugePay = { [this.humanId]: !!aSel.criticalPaid, [this.aiId]: !!dSel.criticalPaid };
-        human.turnState.strikeThisTurn = true; // Leo's Exceed: track that player struck this turn (for "Revert when you end a turn without Striking")
-        const gen = this.engine.resolveStrikeSteps({ initiator: this.humanId, attackerSel: aSel, defenderSel: dSel, gaugePay });
-        this.driveStrikeGen(gen, undefined);
+        finishStrikeWithDefense(dSel);
       });
     };
     // Sagat's Innate/Exceed: "may place your attack face up for +SPD[/+POW]" — a
@@ -2315,6 +2545,70 @@ class GameController {
     const done = this.pendingFaceUpDone;
     this.pendingFaceUpDone = null;
     if (done) done(!!wantsFaceUp);
+  }
+
+  aiChooseDefenseAsync(aiPlayer, humanPlayer, oppStrikeSel, onDone) {
+    const reading = this.engine.consumeReading();
+    if (this.engine.mustWildSwing(humanPlayer, aiPlayer)) {
+      this.log(`Your Focus forces ${aiPlayer.name} to respond with a Wild Swing.`);
+      const dSel = this.engine.resolveStrikeCardSelection(aiPlayer, { type: 'wildswing' });
+      if (dSel) dSel.criticalPaid = this.aiDecideCritical(aiPlayer, humanPlayer, dSel.card, dSel.fromWildSwing, false);
+      onDone(dSel);
+      return;
+    }
+    let activeReadingKey = null;
+    if (reading && reading.boosterId === this.humanId) {
+      const forcedCopies = aiPlayer.hand.filter(c => c.key === reading.cardKey);
+      if (forcedCopies.length > 0) {
+        activeReadingKey = reading.cardKey;
+        this.log(`${aiPlayer.name} is forced by Reading to defend with ${forcedCopies[0].name}.`);
+      } else {
+        this.log(`${aiPlayer.name} reveals their hand (no copy of the named card): ${aiPlayer.hand.map(c => c.name).join(', ') || '(empty)'}`);
+        this.engine.recordHandReveal(aiPlayer);
+      }
+    }
+    if (aiPlayer.hand.length === 0) {
+      const dSel = this.engine.resolveStrikeCardSelection(aiPlayer, { type: 'wildswing' });
+      if (dSel) dSel.criticalPaid = this.aiDecideCritical(aiPlayer, humanPlayer, dSel.card, dSel.fromWildSwing, false);
+      onDone(dSel);
+      return;
+    }
+    const oppKnown = (oppStrikeSel && oppStrikeSel.faceUp && !oppStrikeSel.fromWildSwing && oppStrikeSel.card) ? oppStrikeSel : null;
+    const reqPayload = {
+      type: 'solve_strike',
+      infoSet: this.engine.getInformationSet(aiPlayer.id),
+      options: {
+        mode: 'harsanyi',
+        tier: this.getCpuTier(),
+        actorInitiates: false,
+        activeReadingKey,
+        oppKnownFaceUpKey: oppKnown ? oppKnown.card.key : null,
+        oppKnownFaceUpEx: !!(oppKnown && oppKnown.exSecondCard),
+        seed: this._nextCpuSeed(),
+      },
+    };
+    if (!this._isAsyncWorker() && typeof ModernWorkerBridge.resolveSync === 'function') {
+      const res = ModernWorkerBridge.resolveSync(reqPayload);
+      const chosen = res && res.payload ? res.payload.chosenAction : null;
+      const dSel = this._resolveModernStrikeSelection(aiPlayer, humanPlayer, chosen, false);
+      onDone(dSel);
+      return;
+    }
+    const gen = ++this._cpuRequestGen;
+    this.cpuThinking = true;
+    render();
+    ModernWorkerBridge.solveStrike(reqPayload.infoSet, reqPayload.options).then((res) => {
+      if (this._cpuRequestGen !== gen || this.engine.gameOver) return;
+      this.cpuThinking = false;
+      const chosen = res && res.payload ? res.payload.chosenAction : null;
+      const dSel = this._resolveModernStrikeSelection(aiPlayer, humanPlayer, chosen, false);
+      onDone(dSel);
+    }).catch(() => {
+      if (this._cpuRequestGen !== gen) return;
+      this.cpuThinking = false;
+      const dSel = this.engine.resolveStrikeCardSelection(aiPlayer, { type: 'wildswing' });
+      onDone(dSel);
+    });
   }
 
   aiChooseDefense(aiPlayer, humanPlayer, oppStrikeSel = null) {
@@ -2432,8 +2726,6 @@ class GameController {
         if (req.type === 'grasp_move') {
           this._graspAmount = req.max != null ? req.max : 2;
           this._graspDir = req.forceDirection || 'retreat';
-        } else if (req.type === 'optional_force_spend_pow') {
-          this._forcePowSpend = 0;
         }
         this.mode = req.type === 'grasp_move' ? 'grasp_choice'
           : req.type === 'hadoken_recycle' ? 'hadoken_recycle_choice'
@@ -2458,6 +2750,31 @@ class GameController {
       // own hand is its own information; the opponent side is a publicInfoOf snapshot
       // and a sampled plausible hand, never their real cards (ai.js header invariant).
       const aiP = this.ai(), oppP = this.human();
+      if (this._hasModernBridge()) {
+        if (!this._isAsyncWorker() && typeof ModernWorkerBridge.resolveSync === 'function') {
+          const wRes = ModernWorkerBridge.resolveSync({
+            type: 'resolve_strike_yield',
+            infoSet: this.engine.getInformationSet(aiP.id),
+            request: req,
+          });
+          const answer = wRes && wRes.payload ? wRes.payload.answer : false;
+          res = gen.next(answer);
+          continue;
+        }
+        const genId = ++this._cpuRequestGen;
+        this.cpuThinking = true;
+        ModernWorkerBridge.resolveStrikeYield(this.engine.getInformationSet(aiP.id), req).then((wRes) => {
+          if (this._cpuRequestGen !== genId || this.engine.gameOver) return;
+          this.cpuThinking = false;
+          const answer = wRes && wRes.payload ? wRes.payload.answer : undefined;
+          this.driveStrikeGen(gen, answer);
+        }).catch(() => {
+          if (this._cpuRequestGen !== genId) return;
+          this.cpuThinking = false;
+          this.driveStrikeGen(gen, false);
+        });
+        return;
+      }
       if (req.type === 'self_move') {
         const answer = this.aiChooseSelfMoveSpace(req, aiP, oppP);
         res = gen.next(answer);
@@ -2552,6 +2869,24 @@ class GameController {
   resolveSustainChoicePaid(wantsSustain) { this.driveStrikeGen(this.pendingGen, wantsSustain); }
   resolveOptionalGaugeSpend(wantsSpend) { this.driveStrikeGen(this.pendingGen, wantsSpend); }
   resolveOptionalRetreat(wantsRetreat) { this.driveStrikeGen(this.pendingGen, wantsRetreat); }
+  toggleForcePowCard(uid) {
+    const req = this.sel && this.sel.request;
+    if (!req) return;
+    const player = this.human();
+    const chosen = this.sel.chosen = this.sel.chosen || [];
+    const idx = chosen.indexOf(uid);
+    if (idx !== -1) {
+      chosen.splice(idx, 1);
+      render();
+      return;
+    }
+    const currentForce = this.engine.sumForceValue(player, chosen);
+    if (currentForce < (req.max || 0)) {
+      chosen.push(uid);
+    }
+    render();
+  }
+  confirmForcePow() { this.driveStrikeGen(this.pendingGen, { uids: this.sel.chosen || [] }); }
   resolveOptionalForceSpendPow(n) { this.driveStrikeGen(this.pendingGen, n); }
   resolveNamedChoiceEffect(key) { this.driveStrikeGen(this.pendingGen, key); }
   resolveMayExceedChoice(wantsExceed) { this.driveStrikeGen(this.pendingGen, wantsExceed); }
@@ -2760,9 +3095,42 @@ class GameController {
         action = { type: 'exceed' };
       }
     }
+    if (!action && this._hasModernBridge()) {
+      const reqPayload = {
+        type: 'plan_neutral',
+        infoSet: this.engine.getInformationSet(player.id),
+        options: { tier: this.getCpuTier(), seed: this._nextCpuSeed() },
+      };
+      if (!this._isAsyncWorker() && typeof ModernWorkerBridge.resolveSync === 'function') {
+        const res = ModernWorkerBridge.resolveSync(reqPayload);
+        const chosen = (res && res.payload && res.payload.chosenAction) ? res.payload.chosenAction : { type: 'prepare' };
+        this._executeCpuAction(chosen);
+        return;
+      }
+      const gen = ++this._cpuRequestGen;
+      this.cpuThinking = true;
+      render();
+      ModernWorkerBridge.planNeutral(reqPayload.infoSet, reqPayload.options).then((res) => {
+        if (this._cpuRequestGen !== gen || this.engine.gameOver) return;
+        this.cpuThinking = false;
+        const chosen = (res && res.payload && res.payload.chosenAction) ? res.payload.chosenAction : { type: 'prepare' };
+        this._executeCpuAction(chosen);
+      }).catch(() => {
+        if (this._cpuRequestGen !== gen || this.engine.gameOver) return;
+        this.cpuThinking = false;
+        this._executeCpuAction({ type: 'prepare' });
+      });
+      return;
+    }
     if (!action) {
       action = chooseAction({ me: player, mePublicFull: player, oppPublic, canExceed: this.engine.canExceed(player), rng: this.rng, randomness: this.randomness, myBoostMods: this.engine.activeBoostMods(player), turnNumber: this.engine.turn });
     }
+    this._executeCpuAction(action);
+  }
+
+  _executeCpuAction(action) {
+    const player = this.ai(), opp = this.human();
+    const oppPublic = publicInfoOf(opp);
 
     if (action.type === 'strike') { this.aiInitiateStrike(); return; }
     if (action.type === 'exceed') {
@@ -3329,13 +3697,59 @@ class GameController {
   aiInitiateStrike() {
     const player = this.ai(), human = this.human();
     const oppPublic = publicInfoOf(human);
+    const activeReadingKey = (this.engine._reading && this.engine._reading.boosterId === player.id)
+      ? this.engine._reading.cardKey
+      : null;
+    if (player.hand.length > 0 && this._hasModernBridge()) {
+      const reqPayload = {
+        type: 'solve_strike',
+        infoSet: this.engine.getInformationSet(player.id),
+        options: {
+          mode: 'harsanyi',
+          tier: this.getCpuTier(),
+          actorInitiates: true,
+          pendingFreeCritical: !!this.pendingFreeCritical,
+          activeReadingKey,
+          seed: this._nextCpuSeed(),
+        },
+      };
+      const finishInitStrike = (chosen) => {
+        const aSel = this._resolveModernStrikeSelection(player, human, chosen, true);
+        if (!aSel) { this.mode = 'game_over'; render(); return; }
+        this.pendingAiAttack = aSel;
+        this.setupDefendConstraints(player, human);
+        this.mode = 'defend_select';
+        if (this.autoCoach) this.suggestStrike(true, { background: true, noRender: true });
+        render();
+      };
+      if (!this._isAsyncWorker() && typeof ModernWorkerBridge.resolveSync === 'function') {
+        const res = ModernWorkerBridge.resolveSync(reqPayload);
+        finishInitStrike(res && res.payload ? res.payload.chosenAction : null);
+        return;
+      }
+      const gen = ++this._cpuRequestGen;
+      this.cpuThinking = true;
+      render();
+      ModernWorkerBridge.solveStrike(reqPayload.infoSet, reqPayload.options).then((res) => {
+        if (this._cpuRequestGen !== gen || this.engine.gameOver) return;
+        this.cpuThinking = false;
+        finishInitStrike(res && res.payload ? res.payload.chosenAction : null);
+      }).catch(() => {
+        if (this._cpuRequestGen !== gen) return;
+        this.cpuThinking = false;
+        const aSel = this.engine.resolveStrikeCardSelection(player, { type: 'wildswing' });
+        if (!aSel) { this.mode = 'game_over'; render(); return; }
+        this.pendingAiAttack = aSel;
+        this.setupDefendConstraints(player, human);
+        this.mode = 'defend_select';
+        render();
+      });
+      return;
+    }
     let aSel;
     if (player.hand.length === 0) {
       aSel = this.engine.resolveStrikeCardSelection(player, { type: 'wildswing' });
     } else {
-      const activeReadingKey = (this.engine._reading && this.engine._reading.boosterId === player.id)
-        ? this.engine._reading.cardKey
-        : null;
       const { selection } = chooseStrikeSelection({
         hand: player.hand, myPos: player.pos, oppPublic, iAmInitiator: true, rng: this.rng,
         samples: 100, buildExCardFn: (a, b) => this.engine.buildExCard(a, b),

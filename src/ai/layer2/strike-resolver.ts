@@ -10,9 +10,10 @@
 import {
   CompiledBeliefModel,
   buildCardPoolFromRawData,
-  createBeliefStateFromPublicSnapshot,
+  buildOpponentBeliefForTier,
   queryCardProbabilities,
 } from '../layer1/index.ts';
+import { scorePersonaStrikeBias } from '../layer3/persona.ts';
 import type { EngineGlobals, InformationSetSnapshot } from '../worker/protocol.ts';
 import {
   type HarsanyiTypeSpec,
@@ -21,8 +22,9 @@ import {
   solveWaterFillCfrPlus,
 } from './cfr.ts';
 import {
-  canCardReachAtDistWithSetOption,
-  computePostBeforeDist,
+  type UnseenOpponentSummary,
+  canCardReachAtDist,
+  cardIntrinsicQuality,
   evaluateNormalizedUtility,
   evaluatePostStrikeState,
 } from './evaluator.ts';
@@ -459,79 +461,73 @@ function enumerateOpponentCandidates(
 
     const breakdown = compiledBelief.queryCardIndex(i);
     if (breakdown.probAtLeastOne <= 1e-9) continue;
+    if (opts.mode === 'waterfill' && breakdown.probAtLeastOne < 0.02 && candidates.length > 0) continue;
 
     const famIdx = registerFamily(desc.key, breakdown.probAtLeastOne);
     const hasCrit =
-      opts.mode === 'harsanyi' &&
       canPayCrit &&
       gaugeCount >= desc.gaugeCost + 1 &&
       cardHasMechanicalCritical(probeCard, oppChar, actorChar, false);
-
-    // Single-card column
-    candidates.push({
-      action: makeAction({
-        kind: 'single',
-        cardKey: desc.key,
-        gaugeCost: desc.gaugeCost,
-        cardsCommitted: 1,
-        spendCrit: false,
-        faceUp: false,
-        spendSetTimeOption: false,
-      }),
-      cap: breakdown.probAtLeastOne,
-      familyKey: desc.key,
-    });
-    familyIds.push(famIdx);
-
-    if (hasCrit) {
-      candidates.push({
-        action: makeAction({
-          kind: 'single',
-          cardKey: desc.key,
-          gaugeCost: desc.gaugeCost + 1,
-          cardsCommitted: 1,
-          spendCrit: true,
-          faceUp: false,
-          spendSetTimeOption: false,
-        }),
-        cap: breakdown.probAtLeastOne,
-        familyKey: desc.key,
-      });
-      familyIds.push(famIdx);
+    const canFaceUp = !!(oppChar && typeof oppChar.canGoFaceUp === 'function' && oppChar.canGoFaceUp(probeCard));
+    const setOptOffer = engine.setTimeOptionFor(opp, probeCard, oppIsInitiator);
+    let hasSetOpt = false;
+    let setOptGauge = 0;
+    if (setOptOffer) {
+      const optCost = setOptOffer.cost || {};
+      setOptGauge = optCost.gauge || 0;
+      const gaugeOk = !setOptGauge || gaugeCount >= desc.gaugeCost + setOptGauge;
+      // Opponent has at least 1 other card in hand/gauge if hand.length >= 2 or gauge.length >= 1
+      const approxRemForce = Math.max(0, opp.hand.length - 1) + opp.gauge.length;
+      const forceOk = !optCost.force || approxRemForce >= optCost.force;
+      if (gaugeOk && forceOk) {
+        hasSetOpt = true;
+      }
     }
 
-    // EX column when P(H_c >= 2) > 0
-    if (breakdown.probExReady > 1e-9) {
-      candidates.push({
-        action: makeAction({
-          kind: 'ex',
-          cardKey: desc.key,
-          gaugeCost: desc.gaugeCost,
-          cardsCommitted: 2,
-          spendCrit: false,
-          faceUp: false,
-          spendSetTimeOption: false,
-        }),
-        cap: breakdown.probExReady,
-        familyKey: desc.key,
-      });
-      familyIds.push(famIdx);
+    const critFlags = hasCrit ? [false, true] : [false];
+    const faceUpFlags = canFaceUp ? [false, true] : [false];
+    const setOptFlags = hasSetOpt ? [false, true] : [false];
 
-      if (hasCrit) {
-        candidates.push({
-          action: makeAction({
-            kind: 'ex',
-            cardKey: desc.key,
-            gaugeCost: desc.gaugeCost + 1,
-            cardsCommitted: 2,
-            spendCrit: true,
-            faceUp: false,
-            spendSetTimeOption: false,
-          }),
-          cap: breakdown.probExReady,
-          familyKey: desc.key,
-        });
-        familyIds.push(famIdx);
+    for (const spendCrit of critFlags) {
+      const cCost = spendCrit ? 1 : 0;
+      for (const faceUp of faceUpFlags) {
+        for (const spendSetTimeOption of setOptFlags) {
+          const oCost = spendSetTimeOption ? setOptGauge : 0;
+          if (desc.gaugeCost + cCost + oCost > gaugeCount) continue;
+          // Single-card column
+          candidates.push({
+            action: makeAction({
+              kind: 'single',
+              cardKey: desc.key,
+              gaugeCost: desc.gaugeCost + cCost + oCost,
+              cardsCommitted: 1,
+              spendCrit,
+              faceUp,
+              spendSetTimeOption,
+            }),
+            cap: breakdown.probAtLeastOne,
+            familyKey: desc.key,
+          });
+          familyIds.push(famIdx);
+
+          // EX column when P(H_c >= 2) > 0
+          if (breakdown.probExReady > 1e-9 && (opts.mode !== 'waterfill' || breakdown.probExReady >= 0.02)) {
+            candidates.push({
+              action: makeAction({
+                kind: 'ex',
+                cardKey: desc.key,
+                gaugeCost: desc.gaugeCost + cCost + oCost,
+                cardsCommitted: 2,
+                spendCrit,
+                faceUp,
+                spendSetTimeOption,
+              }),
+              cap: breakdown.probExReady,
+              familyKey: desc.key,
+            });
+            familyIds.push(famIdx);
+          }
+        }
       }
     }
   }
@@ -688,6 +684,7 @@ function evaluateConcreteCell(
   useAnalyticBaseline = false,
   actorFromWildSwing = false,
   oppFromWildSwing = false,
+  oppUnseenSummary?: UnseenOpponentSummary,
 ): number {
   const sim = baseEngine.cloneForSearch({ seed: cellSeed });
   const oppId = sim.other(actorId);
@@ -714,7 +711,10 @@ function evaluateConcreteCell(
     oppFromWildSwing,
   );
   if (!actorSel || !oppSel) {
-    return evaluatePostStrikeState(sim, actorId, sim.active, globals.CHARACTERS, undefined, { useAnalyticBaseline });
+    return evaluatePostStrikeState(sim, actorId, sim.active, globals.CHARACTERS, undefined, {
+      useAnalyticBaseline,
+      oppUnseenSummary,
+    });
   }
 
   const attackerSel = actorIsInit ? actorSel : oppSel;
@@ -729,7 +729,10 @@ function evaluateConcreteCell(
     (req) => resolveStrikeYield(sim, req, globals.CHARACTERS),
   );
   const nextActive = res && res.nextActive ? res.nextActive : sim.other(initiatorId);
-  return evaluatePostStrikeState(sim, actorId, nextActive, globals.CHARACTERS, undefined, { useAnalyticBaseline });
+  return evaluatePostStrikeState(sim, actorId, nextActive, globals.CHARACTERS, undefined, {
+    useAnalyticBaseline,
+    oppUnseenSummary,
+  });
 }
 
 /**
@@ -896,12 +899,72 @@ function normalizeOpponentSnapshotForStrike(
  * payoff matrix with exact Wild Swing expectations and transposition caching, prunes strictly
  * dominated rows, solves via Harsanyi CFR+ or Water-Filling CFR+, and samples a concrete StrikeAction.
  */
+function computeOppUnseenSummary(
+  engine: Layer2EngineInstance,
+  oppId: 'p1' | 'p2',
+  compiledBelief: CompiledBeliefModel,
+  globals: EngineGlobals,
+): UnseenOpponentSummary {
+  const opp = engine.P(oppId);
+  const actor = engine.P(engine.other(oppId));
+  const oppChar = globals.CHARACTERS[opp.characterKey] as Record<string, any> | undefined;
+  const dist = Math.abs(opp.pos - actor.pos);
+  const gauge = engine.gaugeCount(opp);
+  const pool = compiledBelief.state.pool;
+  const createCard = (globals.Engine as unknown as {
+    createCardInstance: (charKey: string, key: string) => Layer2CardInstance;
+  }).createCardInstance;
+
+  let totalWeight = 0;
+  let qualSum = 0;
+  let reachWeight = 0;
+  let validWeight = 0;
+  let expectedExPairs = 0;
+
+  for (let i = 0; i < pool.size; i++) {
+    const desc = pool.cards[i];
+    const br = compiledBelief.queryCardIndex(i);
+    const expCopies = br.expectedCopiesInHand;
+    if (expCopies <= 1e-9) continue;
+    const probe = createCard(opp.characterKey, desc.key);
+    const q = cardIntrinsicQuality(probe, dist, opp, actor, gauge, oppChar);
+    qualSum += expCopies * q;
+    totalWeight += expCopies;
+    if (!probe.alwaysMiss && (probe.gaugeCost || 0) <= gauge) {
+      validWeight += expCopies;
+      if (canCardReachAtDist(probe, dist, opp, actor, oppChar)) {
+        reachWeight += expCopies;
+      }
+    }
+    expectedExPairs += br.probExReady;
+  }
+
+  return {
+    expectedPerCardQuality: totalWeight > 0 ? qualSum / totalWeight : 0.35,
+    expectedRangeFit: validWeight > 0 ? reachWeight / validWeight : 0,
+    expectedExPairs,
+  };
+}
+
 export function solveStrike(
   infoSet: InformationSetSnapshot,
   globals: EngineGlobals,
   opts: StrikeSolveOptions = {},
 ): EquilibriumResult {
   const mode: StrikeSolveMode = opts.mode ?? 'harsanyi';
+  const tierDefaults =
+    opts.tier === 'student'
+      ? { beliefMode: 'flat' as const, personaWeight: 1.0, strikeSharpening: Infinity, sampleCount: 16, maxIterations: 48 }
+      : opts.tier === 'warrior'
+        ? { beliefMode: 'conservation' as const, personaWeight: 0.45, strikeSharpening: 2.5, sampleCount: 24, maxIterations: 80 }
+        : opts.tier === 'champion'
+          ? { beliefMode: 'bayesian' as const, personaWeight: 0.0, strikeSharpening: 1.0, sampleCount: 48, maxIterations: 120 }
+          : null;
+  const beliefMode = opts.beliefMode ?? tierDefaults?.beliefMode ?? 'bayesian';
+  const personaWeight = opts.personaWeight ?? tierDefaults?.personaWeight ?? 0;
+  const strikeSharpening = opts.strikeSharpening ?? tierDefaults?.strikeSharpening ?? 1.0;
+  const effSampleCount = opts.sampleCount ?? tierDefaults?.sampleCount;
+  const effMaxIterations = opts.maxIterations ?? tierDefaults?.maxIterations;
   const seed = opts.seed != null ? opts.seed >>> 0 : 1;
   const rng = globals.Engine.createRng(seed);
   const actorId: 'p1' | 'p2' = infoSet.actor.id === 'p2' ? 'p2' : 'p1';
@@ -910,7 +973,7 @@ export function solveStrike(
     opts.actorInitiates != null ? opts.actorInitiates : infoSet.activePlayer === 'actor';
   const initiatorId: 'p1' | 'p2' = actorInitiates ? actorId : oppId;
 
-  // 1. Compile Layer 1 exact belief model for the opponent (accounting for face-down/face-up committed Strike cards)
+  // 1. Compile Layer 1 tier-appropriate belief model for the opponent
   const oppChar = globals.CHARACTERS[infoSet.opponent.characterKey];
   if (!oppChar) {
     throw new Error(`Unknown opponent characterKey: ${infoSet.opponent.characterKey}`);
@@ -928,8 +991,8 @@ export function solveStrike(
   // 2. Reconstruct silent headless Engine strictly from normalized InformationSet
   const baseEngine = globals.Engine.fromInformationSet(effectiveInfoSet, null, { seed }) as unknown as Layer2EngineInstance;
 
-  const oppBelief = createBeliefStateFromPublicSnapshot(oppPool, normOppSnap);
-  const compiledBelief = new CompiledBeliefModel(oppBelief, false);
+  const { compiled: compiledBelief } = buildOpponentBeliefForTier(effectiveInfoSet, globals, beliefMode);
+  const oppUnseenSummary = computeOppUnseenSummary(baseEngine, oppId, compiledBelief, globals);
 
   // 3. Enumerate factored AI actions & belief-grounded opponent candidates
   const actorActions = enumerateActorStrikeActions(baseEngine, actorId, initiatorId, globals, {
@@ -960,6 +1023,7 @@ export function solveStrike(
   const beliefSig = oppCandidates.map((c) => `${c.action.id}:${Math.round(c.cap * 100)}`).join(',');
   const eqCacheKey = [
     mode,
+    beliefMode,
     useAnalyticBaseline ? 'ana' : 'cal',
     opts.fastWildSwing ? 'fws' : 'ews',
     combatPrefix,
@@ -970,9 +1034,51 @@ export function solveStrike(
     opts.oppKnownFaceUpKey ?? '',
   ].join('#');
 
+  const selectActionIndexForTier = (
+    actions: readonly StrikeAction[],
+    entries: readonly EquilibriumActionEntry[],
+    strategy: readonly number[],
+  ): number => {
+    const actorP = baseEngine.P(actorId);
+    const oppP = baseEngine.P(oppId);
+    const aChar = globals.CHARACTERS[actorP.characterKey] as Record<string, any> | undefined;
+    if (personaWeight <= 0 && strikeSharpening <= 1.0) {
+      return sampleIndexFromDistribution(strategy, rng);
+    }
+    if (strikeSharpening === Infinity) {
+      // Student: deterministic argmax over EV + strong Character Persona bias
+      let bestIdx = 0;
+      let bestScore = -Infinity;
+      for (let i = 0; i < actions.length; i++) {
+        const act = actions[i];
+        const card = act.cardKey ? actorP.hand.find((c) => c.key === act.cardKey) : null;
+        const pBias = scorePersonaStrikeBias(act, card, baseEngine, actorP, oppP, aChar, actorInitiates, personaWeight);
+        const sc = entries[i].expectedValue + pBias;
+        if (sc > bestScore + 1e-12) {
+          bestScore = sc;
+          bestIdx = i;
+        }
+      }
+      return bestIdx;
+    }
+    // Warrior: sharpened low-entropy distribution tilted by moderate Character Persona bias
+    const weights = new Array<number>(actions.length);
+    let wSum = 0;
+    for (let i = 0; i < actions.length; i++) {
+      const act = actions[i];
+      const card = act.cardKey ? actorP.hand.find((c) => c.key === act.cardKey) : null;
+      const pBias = scorePersonaStrikeBias(act, card, baseEngine, actorP, oppP, aChar, actorInitiates, personaWeight);
+      const w = Math.pow(Math.max(0, strategy[i]) + 1e-4, strikeSharpening) * Math.exp(pBias * 0.75);
+      weights[i] = w;
+      wSum += w;
+    }
+    const probs = wSum > 0 ? weights.map((w) => w / wSum) : strategy;
+    return sampleIndexFromDistribution(probs, rng);
+  };
+
   const cachedEq = cache.getEquilibrium(eqCacheKey);
   if (cachedEq) {
-    const chosenIndex = sampleIndexFromDistribution(cachedEq.strategy, rng);
+    const chosenIndex = selectActionIndexForTier(cachedEq.actions, cachedEq.entries, cachedEq.strategy);
     return {
       ...cachedEq,
       chosenIndex,
@@ -1011,6 +1117,7 @@ export function solveStrike(
       useAnalyticBaseline,
       aFromWs,
       oFromWs,
+      oppUnseenSummary,
     );
     cache.setCell(cKey, val);
     return val;
@@ -1038,83 +1145,6 @@ export function solveStrike(
     : rawActorWs;
   const oppWsDist = opts.fastWildSwing ? capDistTopK(rawOppWsDist, 4) : rawOppWsDist;
 
-  const actorPlayer = baseEngine.P(actorId);
-  const actorCharDef = globals.CHARACTERS[actorPlayer.characterKey] as Record<string, any> | undefined;
-
-  // Initiator alwaysMiss discipline & live hand check: do not initiate into Block (EX) when holding a live in-range attack
-  const actorAlwaysMissKeys = new Set<string>();
-  let hasInRangeLiveHandCard = false;
-  const oppPlayer = baseEngine.P(oppId);
-  if (actorInitiates) {
-    const dist = Math.abs(actorPlayer.pos - oppPlayer.pos);
-    const actorGauge = baseEngine.gaugeCount(actorPlayer);
-    let totalForceAll = 0;
-    for (const c of actorPlayer.hand) totalForceAll += baseEngine.forceValueOfCard(c);
-    for (const c of actorPlayer.gauge) totalForceAll += baseEngine.forceValueOfCard(c);
-    for (const c of actorPlayer.hand) {
-      if (!c) continue;
-      if (c.alwaysMiss) {
-        actorAlwaysMissKeys.add(c.key);
-      } else if (baseEngine.isValidStrikeCard(actorPlayer, c) && (c.gaugeCost || 0) <= actorGauge) {
-        const remForce = totalForceAll - baseEngine.forceValueOfCard(c);
-        let reaches = canCardReachAtDistWithSetOption(
-          c,
-          dist,
-          actorPlayer,
-          oppPlayer,
-          actorCharDef,
-          remForce,
-          actorGauge,
-          true,
-        );
-        if (!reaches) {
-          const dBefore = computePostBeforeDist(c, dist, actorPlayer, actorCharDef);
-          if (dBefore != null) {
-            reaches = canCardReachAtDistWithSetOption(
-              c,
-              dBefore,
-              actorPlayer,
-              oppPlayer,
-              actorCharDef,
-              remForce,
-              actorGauge,
-              true,
-            );
-          }
-        }
-        if (reaches) hasInRangeLiveHandCard = true;
-      }
-    }
-  }
-  const initiatorAlwaysMissPenalty = 2.0;
-
-  // Calibrated Wild Swing reluctance margin (mirrors Classic's takeLMargin in Phi_post scale)
-  const hasWsSynergy = !!(
-    actorCharDef &&
-    ((actorCharDef.wildSwingStatMods && actorPlayer.exceeded) ||
-      actorCharDef.wildSwingCritical ||
-      actorCharDef.wildSwingCriticalStatMods)
-  );
-  let wsMargin = 0;
-  if (actorWs.fromKnownDeckTop) {
-    wsMargin = 0.1;
-  } else if (hasWsSynergy) {
-    wsMargin = actorInitiates ? (hasInRangeLiveHandCard ? 3.5 : 0.65) : 0.25;
-  } else if (actorInitiates) {
-    wsMargin = hasInRangeLiveHandCard ? 8.5 : 2.2;
-    if (hasInRangeLiveHandCard && oppPlayer.life <= 8) {
-      wsMargin += 8.0;
-    }
-  } else {
-    wsMargin = 0.95 + (actorPlayer.hand.length >= 5 ? 0.3 : 0);
-  }
-  if (actorPlayer.reshuffleUsed && actorPlayer.deck.length <= 5) {
-    wsMargin += 1.1 * (6 - actorPlayer.deck.length);
-  }
-  const wsDiscardPenalty =
-    actorWs.expectedInvalidFlips * (actorPlayer.reshuffleUsed ? 2.2 : 0.85);
-  const wsTotalPenalty = wsMargin + wsDiscardPenalty;
-
   const singleActionOf = (cardKey: string, spendCrit = false): StrikeAction =>
     makeAction({
       kind: 'single',
@@ -1126,18 +1156,14 @@ export function solveStrike(
       spendSetTimeOption: false,
     });
 
-  // Helper: evaluate any (actorAction, concreteOppAction) including actor Wild Swing expectation
+  // Helper: evaluate any (actorAction, concreteOppAction) strictly zero-sum (no asymmetric penalties)
   const evalActorVsConcreteOpp = (
     aAct: StrikeAction,
     concreteOpp: StrikeAction,
     oFromWs = false,
   ): number => {
     if (aAct.kind !== 'wild_swing') {
-      const val = evalCachedConcrete(aAct, concreteOpp, false, oFromWs);
-      if (actorInitiates && hasInRangeLiveHandCard && aAct.cardKey && actorAlwaysMissKeys.has(aAct.cardKey)) {
-        return val - initiatorAlwaysMissPenalty;
-      }
-      return val;
+      return evalCachedConcrete(aAct, concreteOpp, false, oFromWs);
     }
     if (actorWs.dist.size === 0) {
       return -10_000;
@@ -1146,7 +1172,7 @@ export function solveStrike(
     for (const [cardKey, prob] of actorWs.dist.entries()) {
       exp += prob * evalCachedConcrete(singleActionOf(cardKey, !!aAct.spendCrit), concreteOpp, true, oFromWs);
     }
-    return exp - wsTotalPenalty;
+    return exp;
   };
 
   // 4. Build N x M zero-sum payoff matrix U
@@ -1220,7 +1246,7 @@ export function solveStrike(
       colCaps,
       familyIds,
       familyCaps,
-      maxIterations: opts.maxIterations ?? 50,
+      maxIterations: effMaxIterations ?? 50,
       exploitLambda: opts.exploitLambda ?? 0,
       oppPrior: oppPriorVec,
       pruneEpsilon: pruneEps,
@@ -1232,7 +1258,7 @@ export function solveStrike(
     iterations = res.iterations;
   } else {
     // Formulation A: Sampled-Type Harsanyi Bayesian CFR+ (K exact Layer 1 hand determinizations)
-    const K = Math.max(1, Math.min(128, opts.sampleCount ?? 48));
+    const K = Math.max(1, Math.min(128, effSampleCount ?? 48));
     const oppGauge = baseEngine.gaugeCount(baseEngine.P(oppId));
     const types: HarsanyiTypeSpec[] = [];
 
@@ -1305,7 +1331,7 @@ export function solveStrike(
     }
 
     const res = solveHarsanyiCfrPlus(reducedPayoffs, types, {
-      maxIterations: opts.maxIterations ?? 250,
+      maxIterations: effMaxIterations ?? 250,
       exploitabilityTol: opts.exploitabilityTol ?? 1e-3,
       exploitLambda: opts.exploitLambda ?? 0,
       oppPrior: oppPriorVec,
@@ -1353,7 +1379,7 @@ export function solveStrike(
   };
   cache.setEquilibrium(eqCacheKey, eqBase);
 
-  const chosenIndex = sampleIndexFromDistribution(fullStrategy, rng);
+  const chosenIndex = selectActionIndexForTier(actorActions, entries, fullStrategy);
   return {
     ...eqBase,
     chosenIndex,

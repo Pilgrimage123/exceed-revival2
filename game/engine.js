@@ -326,16 +326,34 @@ class Engine {
     const dist = opponent ? this.range(player, opponent) : 3;
     const char = CHARACTERS[player.characterKey] || {};
     const gaugeLen = this.gaugeCount(player);
-    const scoreForHand = (c) => {
-      let sc = (c.pow || 0) * 0.4 + (c.spd || 0) * 0.35;
-      if (c.type === 'ultra') sc += gaugeLen >= (c.gaugeCost || 0) ? 3.0 : -1.5;
-      if (c.range) {
-        const minR = c.range[0] + (c.type === 'normal' && char.normalsRangeMinBonus ? (char.normalsRangeMinBonus(player) || 0) : 0);
-        const maxR = c.range[1] + (c.type === 'normal' && char.normalsRangeBonus ? (char.normalsRangeBonus(player) || 0) : 0);
-        if (dist >= minR && dist <= maxR) sc += 2.5;
-      } else if (dist === 1) {
-        sc += 2.0; // Block is valuable at Range 1
+    const normalsMinBonus = char.normalsRangeMinBonus ? (char.normalsRangeMinBonus(player) || 0) : 0;
+    const normalsMaxBonus = char.normalsRangeBonus ? (char.normalsRangeBonus(player) || 0) : 0;
+    const isCardLiveAtDist = (c) => {
+      if (!c) return false;
+      if (c.type === 'ultra' && gaugeLen < (c.gaugeCost || 0)) return false;
+      if (!c.range) return dist === 1; // Block is live at Range 1
+      let minR = c.range[0] + (c.type === 'normal' ? normalsMinBonus : 0);
+      let maxR = c.range[1] + (c.type === 'normal' ? normalsMaxBonus : 0);
+      if (c.hooks && c.hooks.beforeInteractiveMove && c.hooks.beforeInteractiveMove.kind === 'teleport') {
+        const md = Number(c.hooks.beforeInteractiveMove.maxDist) || 0;
+        minR = Math.max(1, minR - md);
+        maxR += md;
       }
+      if (dist >= minR && dist <= maxR) return true;
+      // Approximate Before: Close 2 (e.g., Assault, Yoga Mummy)
+      if ((c.key === 'assault' || c.key === 'dhalsim_yoga_mummy') && dist > maxR && Math.max(1, dist - 2) >= minR && Math.max(1, dist - 2) <= maxR) {
+        return true;
+      }
+      return false;
+    };
+    const scoreForHand = (c) => {
+      const live = isCardLiveAtDist(c);
+      let sc = (c.pow || 0) * 0.3 + (c.spd || 0) * 0.25;
+      if (c.type === 'ultra') sc += gaugeLen >= (c.gaugeCost || 0) ? 3.0 : -2.0;
+      else if (c.type === 'special') sc += 1.2;
+      if (live) sc += 3.0;
+      else if (c.type === 'normal' && normalsMinBonus > 0) sc -= 2.5; // Bury bricked Normals (assault, dive, etc.)
+      if (!c.range && dist === 1) sc += 2.2; // Block is valuable at Range 1
       return sc;
     };
     const sorted = [...peeked].sort((a, b) => scoreForHand(b) - scoreForHand(a));
@@ -353,7 +371,9 @@ class Engine {
       topUids.push(fodder.uid);
     }
     for (const c of remaining) {
-      if (scoreForHand(c) >= 2.5) topUids.push(c.uid);
+      const live = isCardLiveAtDist(c);
+      const keepOnTop = live || (c.type === 'special') || (c.type === 'ultra' && gaugeLen >= (c.gaugeCost || 0));
+      if (keepOnTop) topUids.push(c.uid);
       else bottomUids.push(c.uid);
     }
     return { handUid, topUids, bottomUids };
@@ -741,7 +761,7 @@ class Engine {
       blocksPassThrough: !!opponent.strikeState.blocksOpponentPassThrough,
     });
     mover.pos = res.endSpace;
-    if (mover.pos !== beforePos && mover.strikeState) {
+    if (!forced && mover.pos !== beforePos && mover.strikeState) {
       mover.strikeState.movedThisStrike = true;
     }
     if (!forced && allowPass && opponent && beforeSide !== (mover.pos < opponent.pos)) {
@@ -853,7 +873,6 @@ class Engine {
     const beforePos = mover.pos;
     mover.pos = targetPos;
     if (mover.pos !== beforePos) {
-      if (mover.strikeState) mover.strikeState.movedThisStrike = true;
       this.logMsg(`${mover.name} teleports to space ${targetPos + 1}${why ? ` (${why})` : ''}.`, 'move', mover.id);
     }
     return mover.pos !== beforePos;
@@ -2015,6 +2034,9 @@ class Engine {
       // up front by the UI/AI and passed through `extra`, same as every other
       // boost-time target above.
       eddieSpace: extra && extra.eddieSpace,
+      advanceSteps: extra && extra.advanceSteps,
+      teleportSpace: extra && extra.teleportSpace,
+      extra: extra || {},
       handToGaugeUid: extra ? extra.handToGaugeUid : undefined,
       gaugeInsteadOfDiscard: false,
     };
@@ -2062,6 +2084,9 @@ class Engine {
       // existing toGaugeInstead users both have empty resolve()s, so this
       // branch never needed to call resolve() before now.
       if (card.boost.resolve) card.boost.resolve(ctx);
+      bonusAction = !!card.boost.bonusAction || !!ctx.grantBonusAction;
+      triggersStrike = !!card.boost.triggersStrike || !!ctx.grantTriggersStrike;
+      mayTriggerStrike = !!card.boost.mayTriggerStrike || !!ctx.grantMayTriggerStrike;
     } else if (card.boost.continuous) {
       const entry = { card, ownerId: player.id };
       // Cammy's Cannonball/CQC boosts: "At the end of your next turn, add this
@@ -2112,9 +2137,15 @@ class Engine {
       if (card.boost.nowDraw) this.draw(player, card.boost.nowDraw);
       // Zangief's Atomic Suplex boost: "Now: Close 2." — mirrors nowDraw's shape.
       if (card.boost.nowClose) this.closeSelf(player, opponent, card.boost.nowClose);
+      let pendingDeckArrange = false;
+      let peeked = null;
       if (card.boost.choice && card.boost.choice.kind === 'deck_arrange') {
-        const peeked = this.peekTopN(player, card.boost.choice.count || 3);
-        this.resolveDeckArrange(player, opponent, peeked, card.boost.choice, extra && extra.deckArrange, card.boost.afterArrange, card.name);
+        peeked = this.peekTopN(player, card.boost.choice.count || 3);
+        if (extra && extra.deferDeckArrange && peeked.length > 0) {
+          pendingDeckArrange = true;
+        } else {
+          this.resolveDeckArrange(player, opponent, peeked, card.boost.choice, extra && extra.deckArrange, card.boost.afterArrange, card.name);
+        }
       }
       if (card.boost.resolve) card.boost.resolve(ctx);
       triggersStrike = !!card.boost.triggersStrike || !!ctx.grantTriggersStrike;
@@ -2123,10 +2154,19 @@ class Engine {
       // below (every prior continuous boost with bonusAction was hypothetical
       // until this card), so it fell through unread here.
       bonusAction = !!card.boost.bonusAction || !!ctx.grantBonusAction;
+      if (pendingDeckArrange) {
+        return { ok: true, pendingDeckArrange: true, peeked, triggersStrike, bonusAction, card, mayTriggerStrike, freeCriticalOnFollowupStrike };
+      }
     } else {
+      let pendingDeckArrange = false;
+      let peeked = null;
       if (card.boost.choice && card.boost.choice.kind === 'deck_arrange') {
-        const peeked = this.peekTopN(player, card.boost.choice.count || 3);
-        this.resolveDeckArrange(player, opponent, peeked, card.boost.choice, extra && extra.deckArrange, card.boost.afterArrange, card.name);
+        peeked = this.peekTopN(player, card.boost.choice.count || 3);
+        if (extra && extra.deferDeckArrange && peeked.length > 0) {
+          pendingDeckArrange = true;
+        } else {
+          this.resolveDeckArrange(player, opponent, peeked, card.boost.choice, extra && extra.deckArrange, card.boost.afterArrange, card.name);
+        }
       }
       if (card.boost.resolve) card.boost.resolve(ctx);
       // GG Cross: "if the opponent was Pulled past you, add this card to your
@@ -2140,6 +2180,9 @@ class Engine {
       bonusAction = !!card.boost.bonusAction || !!ctx.grantBonusAction;
       triggersStrike = !!card.boost.triggersStrike || !!ctx.grantTriggersStrike;
       mayTriggerStrike = !!card.boost.mayTriggerStrike || !!ctx.grantMayTriggerStrike;
+      if (pendingDeckArrange) {
+        return { ok: true, pendingDeckArrange: true, peeked, triggersStrike, bonusAction, card, mayTriggerStrike, freeCriticalOnFollowupStrike };
+      }
     }
     boostObs.postBoostDist = Math.abs(player.pos - (opponent ? opponent.pos : player.pos));
     return { ok: true, triggersStrike, bonusAction, card, mayTriggerStrike, freeCriticalOnFollowupStrike };
@@ -2511,6 +2554,8 @@ class Engine {
   *resolveStrikeSteps({ initiator, attackerSel, defenderSel, gaugePay }) {
     const other = this.other(initiator);
     const A = this.P(initiator), D = this.P(other);
+    if (A.strikeState) { A.strikeState.movedThisStrike = false; A.strikeState.movedPastOpponent = false; }
+    if (D.strikeState) { D.strikeState.movedThisStrike = false; D.strikeState.movedPastOpponent = false; }
     this.roundNum = (this.roundNum || 0) + 1;
     const roundNum = this.roundNum;
     // Who chose to start an exchange, and from how far away — the strongest public read
@@ -2545,8 +2590,8 @@ class Engine {
         return cab && cab.grantsFreeCritical && (!cab.targetKey || cab.targetKey === baseKey);
       });
     };
-    if (hasConditionalFreeCrit(A, aCard)) gp[A.id] = true;
-    if (hasConditionalFreeCrit(D, dCard)) gp[D.id] = true;
+    if (hasConditionalFreeCrit(A, aCard) || this.hasFreeCriticalBoost(A)) gp[A.id] = true;
+    if (hasConditionalFreeCrit(D, dCard) || this.hasFreeCriticalBoost(D)) gp[D.id] = true;
 
     this.logMsg(`\u2014\u2014\u2014 Round ${roundNum}: ${A.name} plays ${aCard.name}${aCard.isEX ? ' (EX)' : ''}${attackerSel.fromWildSwing ? ' [Wild Swing]' : ''}${gp[A.id] ? ' [Critical]' : ''}, ${D.name} plays ${dCard.name}${dCard.isEX ? ' (EX)' : ''}${defenderSel.fromWildSwing ? ' [Wild Swing]' : ''}${gp[D.id] ? ' [Critical]' : ''} \u2014\u2014\u2014`);
 
@@ -2586,8 +2631,8 @@ class Engine {
       };
     }
     aCard = attackerSel.card; dCard = defenderSel.card;
-    if (hasConditionalFreeCrit(A, aCard)) gp[A.id] = true;
-    if (hasConditionalFreeCrit(D, dCard)) gp[D.id] = true;
+    if (hasConditionalFreeCrit(A, aCard) || this.hasFreeCriticalBoost(A)) gp[A.id] = true;
+    if (hasConditionalFreeCrit(D, dCard) || this.hasFreeCriticalBoost(D)) gp[D.id] = true;
 
     // Update public behavioral tendency profile from the revealed Strike cards.
     const setDist = Math.abs(A.pos - D.pos);
@@ -3122,10 +3167,16 @@ class Engine {
           defender.boostsInPlay.some(b => b.card.boost && b.card.boost.stunImmune);
         const doublePos = !!(attCard.hooks && attCard.hooks.doublePositivePowBonuses) ||
           attacker.boostsInPlay.some(b => b.card.boost && b.card.boost.doublePositivePowBonuses);
+        const effRangeBand = getEffectiveRangeBand(attacker, defender, attCard, attCriticalPaid, attacker.id === initiator);
+        const curDist = engine.range(attacker, defender);
+        const curInRange = effRangeBand.minR != null && curDist >= effRangeBand.minR && curDist <= effRangeBand.maxR;
         const ans = yield {
           type: 'optional_force_spend_pow', playerId: attacker.id, max: maxForce,
           timing,
           cardName: attCard.name, cardKey: attCard.key,
+          inRange: curInRange,
+          dist: curDist,
+          cardRange: effRangeBand.minR != null ? [effRangeBand.minR, effRangeBand.maxR] : null,
           currentPow: (attStats.pow || 0) + (ctx.powBonus || 0),
           powPerForce: (spec.powPerForce || 1) * (doublePos ? 2 : 1),
           defenderArm: attStats.ignoreArmor ? 0 : (defStats.arm || 0),
@@ -3134,36 +3185,51 @@ class Engine {
           defenderStunImmune: defStunImmune,
           isFirstActivation: whoTag === first,
         };
-        const want = Math.max(0, Math.min(maxForce, ans | 0));
-        if (want > 0) {
-          const discardFromZone = (uid) => {
-            const taken = engine.discardFromHand(attacker, uid);
-            if (taken) return taken;
-            const gi = attacker.gauge.findIndex(c => c.uid === uid);
-            if (gi !== -1) {
-              const [gCard] = attacker.gauge.splice(gi, 1);
-              attacker.discard.push(gCard);
-              return gCard;
-            }
-            return null;
-          };
-          const spentCards = [];
-          let spent = 0;
-          for (const c of byCost) {
-            const v = engine.forceValueOfCard(c);
-            if (spent + v > want) continue;
-            const taken = discardFromZone(c.uid);
-            if (taken) { spentCards.push(taken); spent += v; }
-            if (spent >= want) break;
+        const discardFromZone = (uid) => {
+          const taken = engine.discardFromHand(attacker, uid);
+          if (taken) return taken;
+          const gi = attacker.gauge.findIndex(c => c.uid === uid);
+          if (gi !== -1) {
+            const [gCard] = attacker.gauge.splice(gi, 1);
+            attacker.discard.push(gCard);
+            return gCard;
           }
-          if (spent < want) {
+          return null;
+        };
+        const spentCards = [];
+        let spent = 0;
+        if (ans && typeof ans === 'object' && Array.isArray(ans.uids)) {
+          const seen = new Set();
+          for (const uid of ans.uids) {
+            if (seen.has(uid)) continue;
+            seen.add(uid);
+            const taken = discardFromZone(uid);
+            if (taken) {
+              spentCards.push(taken);
+              spent += engine.forceValueOfCard(taken);
+            }
+          }
+        } else {
+          const want = Math.max(0, Math.min(maxForce, ans | 0));
+          if (want > 0) {
             for (const c of byCost) {
-              if (spentCards.some(sc => sc.uid === c.uid)) continue;
+              const v = engine.forceValueOfCard(c);
+              if (spent + v > want) continue;
               const taken = discardFromZone(c.uid);
-              if (taken) { spentCards.push(taken); spent += engine.forceValueOfCard(c); }
+              if (taken) { spentCards.push(taken); spent += v; }
               if (spent >= want) break;
             }
+            if (spent < want) {
+              for (const c of byCost) {
+                if (spentCards.some(sc => sc.uid === c.uid)) continue;
+                const taken = discardFromZone(c.uid);
+                if (taken) { spentCards.push(taken); spent += engine.forceValueOfCard(c); }
+                if (spent >= want) break;
+              }
+            }
           }
+        }
+        if (spent > 0) {
           const gained = Math.min(spec.max, spent) * (spec.powPerForce || 1);
           ctx.powBonus += gained;
           engine.logMsg(`${attacker.name} spends ${spent} Force for +${gained}POW (${attCard.name}): discards ${spentCards.map(c => c.name).join(', ')}.`, 'force', attacker.id);
@@ -3173,6 +3239,8 @@ class Engine {
       if (attCard.hooks && attCard.hooks.before) attCard.hooks.before(ctx);
       if (attCard.hooks && attCard.hooks.beforeInteractiveMove) {
         const spec = attCard.hooks.beforeInteractiveMove;
+        const effMoveBand = getEffectiveRangeBand(attacker, defender, attCard, attCriticalPaid, attacker.id === initiator);
+        const effRangeArr = effMoveBand.minR != null ? [effMoveBand.minR, effMoveBand.maxR] : null;
         if (spec.kind === 'advance') {
           const { spaces, stepBySpace } = engine.getAdvanceSpaces(attacker, defender, spec.min || 0, spec.max || 3);
           const defaultSpace = engine.chooseDefaultTeleportSpace(attacker, defender, spaces, attCard);
@@ -3180,7 +3248,7 @@ class Engine {
             type: 'self_move', timing: 'before', mode: 'advance',
             playerId: attacker.id, cardName: attCard.name, cardKey: attCard.key,
             spaces, stepBySpace, selfPos: attacker.pos, opponentPos: defender.pos, defaultSpace,
-            cardRange: attCard.range ? [attCard.range[0], attCard.range[1]] : null,
+            cardRange: effRangeArr,
             prefersCrossUp: !!(attCard.hooks.bonusIfSideSwapped || (attCriticalPaid && attCard.key === 'blanka_rolling_attack') || attacker.exceeded),
           };
           const targetPos = (Number.isInteger(answer) && spaces.includes(answer)) ? answer : defaultSpace;
@@ -3198,7 +3266,7 @@ class Engine {
             type: 'self_move', timing: 'before', mode: 'teleport',
             playerId: attacker.id, cardName: attCard.name, cardKey: attCard.key,
             spaces, selfPos: attacker.pos, opponentPos: defender.pos, defaultSpace,
-            cardRange: attCard.range ? [attCard.range[0], attCard.range[1]] : null,
+            cardRange: effRangeArr,
           };
           const targetPos = (Number.isInteger(answer) && spaces.includes(answer)) ? answer : defaultSpace;
           if (targetPos !== attacker.pos) {
@@ -3495,7 +3563,7 @@ class Engine {
           criticalPaid: !!attCriticalPaid,
         });
         // Range-1 defensive retaliation hooks (Blanka's Lightning Beast, Electric Thunder, Static Charge).
-        if (rng === 1) {
+        if (rng === 1 && defender.life > 0 && !engine.gameOver) {
           const defChar = CHARACTERS[defender.characterKey];
           if (defChar && defChar.onWasHitAtRange1) {
             defChar.onWasHitAtRange1(engine, attacker, defender);
@@ -3609,7 +3677,7 @@ class Engine {
       // Normals-gated, generator sibling of attackAfterHook above — a generator
       // because choosing the space is a real decision, exactly like normalsHitHook's
       // Push/Pull choice.
-      if (attCard.type === 'normal' && attChar.normalsAfterHook) yield* attChar.normalsAfterHook(ctx);
+      if (attCard.type === 'normal' && attChar.normalsAfterHook && !koWinnerId && A.life > 0 && D.life > 0) yield* attChar.normalsAfterHook(ctx);
       if (attacker.strikeState.setOptionAfter) { attacker.strikeState.setOptionAfter(engine, attacker, defender, ctx); }
       // One Vision's "After: Play this as its Boost and sustain it." — self-
       // applies its OWN boost effect immediately and for free (this is the
@@ -3713,46 +3781,44 @@ class Engine {
     // set — so it's checked generically here in cleanupBoosts, the same place
     // toGaugeIfHitThisStrike already is, rather than tied to one card's hooks.
     // End-of-Strike continuous boost triggers (Blanka's Overcharge: if opponent at Range 1~2, lose 2 Life).
-    for (const [owner, opp] of [[A, D], [D, A]]) {
-      for (const b of owner.boostsInPlay) {
-        if (b.card && b.card.boost && b.card.boost.onEndOfStrike) {
-          b.card.boost.onEndOfStrike(this, owner, opp);
-          if (opp.life <= 0 && !koWinnerId) koWinnerId = owner.id;
+    if (!this.gameOver) {
+      for (const [owner, opp] of [[A, D], [D, A]]) {
+        if (owner.life <= 0 || opp.life <= 0 || this.gameOver) continue;
+        for (const b of owner.boostsInPlay) {
+          if (b.card && b.card.boost && b.card.boost.onEndOfStrike) {
+            b.card.boost.onEndOfStrike(this, owner, opp);
+            if (opp.life <= 0 && !koWinnerId) koWinnerId = owner.id;
+          }
         }
       }
     }
-    yield* this.cleanupBoosts(A, aCard ? aCard.type : null, wasHit(A), stunnedPlayerId === D.id, stunnedPlayerId === A.id, didHit(A));
-    yield* this.cleanupBoosts(D, dCard ? dCard.type : null, wasHit(D), stunnedPlayerId === A.id, stunnedPlayerId === D.id, didHit(D));
-    // Card-level cleanup effects (Nagoriyuki's Specials have "Cleanup: Draw 4. Discard 2.")
-    this.triggerCardCleanup(A, stunnedPlayerId === A.id ? null : aCard);
-    this.triggerCardCleanup(D, stunnedPlayerId === D.id ? null : dCard);
+    if (!koWinnerId && !this.gameOver && A.life > 0 && D.life > 0) {
+      yield* this.cleanupBoosts(A, aCard ? aCard.type : null, wasHit(A), stunnedPlayerId === D.id, stunnedPlayerId === A.id, didHit(A));
+      yield* this.cleanupBoosts(D, dCard ? dCard.type : null, wasHit(D), stunnedPlayerId === A.id, stunnedPlayerId === D.id, didHit(D));
+      // Card-level cleanup effects (Nagoriyuki's Specials have "Cleanup: Draw 4. Discard 2.")
+      this.triggerCardCleanup(A, stunnedPlayerId === A.id ? null : aCard);
+      this.triggerCardCleanup(D, stunnedPlayerId === D.id ? null : dCard);
+    }
     pushTimeline({ phase: 'cleanup', actor: null, confirmedLethal: this.gameOver || this.P('p1').life <= 0 || this.P('p2').life <= 0 });
-    // Character-level CLEANUP hooks (Platinum the Trinity's Innate/Exceed are both
-    // "Cleanup: You may reveal the top card of your deck..."). Distinct from
-    // onAfterStrike below, and deliberately ordered here — after the boost sweep and
-    // the card-level Cleanup clauses — so a boost this hook puts into play is not
-    // immediately swept by the same cleanup, and so "sustain one of your Continuous
-    // Boosts" sees the boosts that actually survived. Generators, same as
-    // onAfterStrike, so they can pause for a real choice.
     const charCleanupA = CHARACTERS[A.characterKey];
     const charCleanupD = CHARACTERS[D.characterKey];
-    if (charCleanupA && charCleanupA.onStrikeCleanup) {
-      yield* charCleanupA.onStrikeCleanup(this, A, D, { card: aCard, opponentStunned: stunnedPlayerId === D.id, wasStunned: stunnedPlayerId === A.id });
+    if (!koWinnerId && !this.gameOver && A.life > 0 && D.life > 0) {
+      if (charCleanupA && charCleanupA.onStrikeCleanup) {
+        yield* charCleanupA.onStrikeCleanup(this, A, D, { card: aCard, opponentStunned: stunnedPlayerId === D.id, wasStunned: stunnedPlayerId === A.id });
+      }
+      if (charCleanupD && charCleanupD.onStrikeCleanup) {
+        yield* charCleanupD.onStrikeCleanup(this, D, A, { card: dCard, opponentStunned: stunnedPlayerId === A.id, wasStunned: stunnedPlayerId === D.id });
+      }
     }
-    if (charCleanupD && charCleanupD.onStrikeCleanup) {
-      yield* charCleanupD.onStrikeCleanup(this, D, A, { card: dCard, opponentStunned: stunnedPlayerId === A.id, wasStunned: stunnedPlayerId === D.id });
-    }
-    // Character-level After-Strike hooks (e.g., Leo's "may Exceed if opponent stunned",
-    // Millia's "may draw 1/Advance 2/Retreat 2[/gain Advantage]"). Generators (`yield*`,
-    // not a plain call) so they can pause for a genuine player choice — see the
-    // `named_choice`/`may_exceed_choice` yield types.
     const charA = CHARACTERS[A.characterKey];
     const charD = CHARACTERS[D.characterKey];
-    if (charA && charA.onAfterStrike) {
-      yield* charA.onAfterStrike(this, A, D, { opponentStunned: stunnedPlayerId === D.id });
-    }
-    if (charD && charD.onAfterStrike) {
-      yield* charD.onAfterStrike(this, D, A, { opponentStunned: stunnedPlayerId === A.id });
+    if (!koWinnerId && !this.gameOver && A.life > 0 && D.life > 0) {
+      if (charA && charA.onAfterStrike) {
+        yield* charA.onAfterStrike(this, A, D, { opponentStunned: stunnedPlayerId === D.id });
+      }
+      if (charD && charD.onAfterStrike) {
+        yield* charD.onAfterStrike(this, D, A, { opponentStunned: stunnedPlayerId === A.id });
+      }
     }
     resetStrikeState(A);
     resetStrikeState(D);
@@ -5314,7 +5380,7 @@ class Engine {
         const oppPublic = publicInfoOf(opp, engine);
         const mods = engine.activeBoostMods(player);
         const choiceKind = card.boost && card.boost.choice && card.boost.choice.kind;
-        let namedKey = null, namedRange = null, targetBoostUid = null, pushPullDirection = null, moveDirection = null, bonusForceUids = null, eddieSpace = null, handToGaugeUid = undefined;
+        let namedKey = null, namedRange = null, targetBoostUid = null, pushPullDirection = null, moveDirection = null, bonusForceUids = null, eddieSpace = null, handToGaugeUid = undefined, advanceSteps = undefined, teleportSpace = undefined;
         if (choiceKind === 'card_name') {
           const oppPool = [];
           const seen = new Set();
@@ -5362,11 +5428,34 @@ class Engine {
             rng: effRng,
             randomness,
           });
+        } else if (choiceKind === 'self_advance') {
+          const minSt = (card.boost.choice && card.boost.choice.min) || 0;
+          const maxSt = (card.boost.choice && card.boost.choice.max) || 2;
+          const retreatFirst = (card.boost.choice && card.boost.choice.retreatFirst) || 0;
+          let basePos = player.pos;
+          if (retreatFirst > 0) {
+            const retDir = player.pos <= opp.pos ? -1 : 1;
+            basePos = Math.max(0, Math.min(BOARD_SIZE - 1, player.pos + retDir * retreatFirst));
+          }
+          let bestSt = maxSt, bestScore = -1e9;
+          for (let st = minSt; st <= maxSt; st++) {
+            const endPos = st === 0 ? basePos : engine.simulateAdvance(basePos, opp.pos, st, player).pos;
+            const d = Math.abs(endPos - opp.pos);
+            const inRangeCount = player.hand.filter(c => c.uid !== card.uid && c.range && d >= c.range[0] && d <= c.range[1]).length;
+            const crossed = (basePos < opp.pos && endPos > opp.pos) || (basePos > opp.pos && endPos < opp.pos);
+            const sc = inRangeCount * 2 + (crossed && player.exceeded ? 1.5 : 0);
+            if (sc > bestScore) { bestScore = sc; bestSt = st; }
+          }
+          advanceSteps = bestSt;
+        } else if (choiceKind === 'teleport_space') {
+          const maxDist = (card.boost.choice && card.boost.choice.maxDist) || 3;
+          const legal = engine.getTeleportSpaces(player, opp, maxDist);
+          teleportSpace = engine.chooseDefaultTeleportSpace(player, opp, legal);
         }
         if (card.boost && card.boost.optionalForceSpend) {
           bonusForceUids = chooseOptionalBoostForceSpend({ player, oppPublic, card, baseForceUids });
         }
-        return { namedCardKey: namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid };
+        return { namedCardKey: namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid, advanceSteps, teleportSpace };
       },
       choosePendingRangeDiscard(engine, player, matchingCards) {
         return chooseRangeDiscard(matchingCards, effRng);
@@ -5866,7 +5955,8 @@ class Engine {
           } else {
             e.startRound();
           }
-          const res = char.action.resolve(e, player, opp, action.direction) || {};
+          const arg = action.steps != null ? action.steps : action.direction;
+          const res = char.action.resolve(e, player, opp, arg) || {};
           if (res.triggersStrike || (res.mayStrike && policy.wantsExceedFollowupStrike(e, player, opp))) {
             if (res.triggersStrike) player.turnState.actionStrikeThisTurn = true;
             const sRes = executeStrike(pid);
@@ -5915,7 +6005,10 @@ class Engine {
 
         if (action.type === 'move') {
           actionCounts[pid].move++;
+          const char = CHARACTERS[player.characterKey];
+          player._lastPaidMoveCrossed = false;
           let moved = false;
+          let moveDir = null;
           if (Number.isInteger(action.targetSpace) && action.targetSpace !== player.pos && action.targetSpace !== opp.pos) {
             const ts = action.targetSpace;
             const movingTowardOpp = (player.pos < opp.pos && ts > player.pos) || (player.pos > opp.pos && ts < player.pos);
@@ -5930,6 +6023,7 @@ class Engine {
               if (dir === 'advance') e.advanceSelfPaid(player, opp, steps);
               else e.retreatSelfPaid(player, opp, steps);
               moved = true;
+              moveDir = dir;
             }
           }
           if (!moved) {
@@ -5958,6 +6052,7 @@ class Engine {
                   if (dir === 'advance') e.advanceSelfPaid(player, opp, d);
                   else e.retreatSelfPaid(player, opp, d);
                   moved = true;
+                  moveDir = dir;
                   break;
                 }
               }
@@ -5967,6 +6062,20 @@ class Engine {
             illegalFallbacks++;
             e.startRound();
             e.draw(player, 1);
+          }
+          if (moveDir === 'advance' && player._lastPaidMoveCrossed && !e.gameOver && char && char.mayStrikeOnMovePassThrough && char.mayStrikeOnMovePassThrough(player)) {
+            const wantsStrike = typeof action.followUpStrike === 'boolean'
+              ? action.followUpStrike
+              : (typeof policy.wantsMovePassThroughStrike === 'function' ? !!policy.wantsMovePassThroughStrike(e, player, opp) : true);
+            if (wantsStrike) {
+              const sRes = executeStrike(pid);
+              if (!e.gameOver && !e.winner && sRes) {
+                e.beginTurn(sRes.nextActive);
+                e.checkStartOfTurnExpiry(e.P(sRes.nextActive));
+                runOverdriveTick(sRes.nextActive);
+              }
+              break;
+            }
           }
           finishNonStrikeTurn(pid);
           break;

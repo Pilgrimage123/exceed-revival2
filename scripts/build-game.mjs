@@ -56,26 +56,28 @@ export function compileModernAiBundle() {
   if (!fs.existsSync(aiWorkerEntry)) {
     throw new Error(`Missing Modern AI worker entrypoint: ${aiWorkerEntry}`);
   }
+  const tscJs = path.join(rootDir, 'node_modules', 'typescript', 'bin', 'tsc');
   const tscBin = path.join(rootDir, 'node_modules', '.bin', process.platform === 'win32' ? 'tsc.cmd' : 'tsc');
-  if (!fs.existsSync(tscBin)) {
+  if (!fs.existsSync(tscJs) && !fs.existsSync(tscBin)) {
     throw new Error(`TypeScript compiler binary not found at ${tscBin}`);
   }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'exceed-ai-bundle-'));
   try {
-    execFileSync(
-      tscBin,
-      [
-        '--ignoreConfig',
-        '--target', 'ES2022',
-        '--module', 'CommonJS',
-        '--rewriteRelativeImportExtensions',
-        '--rootDir', path.join(rootDir, 'src', 'ai'),
-        '--outDir', tmpDir,
-        '--skipLibCheck',
-        aiWorkerEntry,
-      ],
-      { cwd: rootDir, stdio: 'pipe' },
-    );
+    const tscArgs = [
+      '--ignoreConfig',
+      '--target', 'ES2022',
+      '--module', 'CommonJS',
+      '--rewriteRelativeImportExtensions',
+      '--rootDir', path.join(rootDir, 'src', 'ai'),
+      '--outDir', tmpDir,
+      '--skipLibCheck',
+      aiWorkerEntry,
+    ];
+    if (fs.existsSync(tscJs)) {
+      execFileSync(process.execPath, [tscJs, ...tscArgs], { cwd: rootDir, stdio: 'pipe' });
+    } else {
+      execFileSync(tscBin, tscArgs, { cwd: rootDir, stdio: 'pipe', shell: process.platform === 'win32' });
+    }
 
     const modules = collectJsFiles(tmpDir);
     if (modules.length === 0) {

@@ -62,24 +62,45 @@ export const DEFAULT_POST_STRIKE_WEIGHTS: PostStrikeEvalWeights = Object.freeze(
   terminalLifeSlope: 10,
 });
 
+export function cardIntrinsicQuality(
+  card: Layer2CardInstance,
+  dist: number,
+  player: Layer2EnginePlayer,
+  opponent: Layer2EnginePlayer,
+  gaugeCount: number,
+  charDef: Record<string, any> | undefined,
+): number {
+  if (!card) return 0;
+  if (card.alwaysMiss) {
+    return 0.28 + (player.life <= 10 ? 0.14 : 0);
+  }
+  const affordable = (card.gaugeCost || 0) <= gaugeCount;
+  const reaches = affordable && canCardReachAtDist(card, dist, player, opponent, charDef);
+  const combat = 0.055 * (card.pow || 0) + 0.05 * (card.spd || 0) + 0.025 * (card.arm || 0);
+  const reachMult = reaches ? 1.0 : affordable ? 0.42 : 0.22;
+  return Math.min(1.15, Math.max(0.12, 0.14 + combat * reachMult));
+}
+
 function countLivePairsAndRangeFit(
   player: Layer2EnginePlayer,
   opponent: Layer2EnginePlayer,
   dist: number,
   gaugeCount: number,
   charDef: Record<string, any> | undefined,
-): { livePairs: number; rangeFit: number } {
+): { livePairs: number; rangeFit: number; handQuality: number } {
   const hand = player.hand;
   const n = hand.length;
-  if (n === 0) return { livePairs: 0, rangeFit: 0 };
+  if (n === 0) return { livePairs: 0, rangeFit: 0, handQuality: 0 };
 
   const keyCounts = new Map<string, number>();
   let reachable = 0;
   let validAttackCount = 0;
+  let handQuality = 0;
 
   for (let i = 0; i < n; i++) {
     const c = hand[i];
     if (!c) continue;
+    handQuality += cardIntrinsicQuality(c, dist, player, opponent, gaugeCount, charDef);
     if ((c.gaugeCost || 0) <= gaugeCount && !c.alwaysMiss) {
       validAttackCount++;
       const prev = keyCounts.get(c.key) || 0;
@@ -95,13 +116,19 @@ function countLivePairsAndRangeFit(
     if (cnt >= 2) livePairs += Math.floor(cnt / 2);
   }
   const rangeFit = validAttackCount > 0 ? reachable / validAttackCount : 0;
-  return { livePairs, rangeFit };
+  return { livePairs, rangeFit, handQuality };
 }
 
 /**
  * Single-sided non-terminal state potential V_p(s').
  * Subtracting V_opp(s') from V_ai(s') guarantees exact zero-sum antisymmetry.
  */
+export interface UnseenOpponentSummary {
+  readonly expectedPerCardQuality: number;
+  readonly expectedRangeFit: number;
+  readonly expectedExPairs: number;
+}
+
 export function evaluateSinglePlayerPotential(
   engine: Layer2EngineInstance,
   player: Layer2EnginePlayer,
@@ -109,6 +136,7 @@ export function evaluateSinglePlayerPotential(
   nextActiveId: 'p1' | 'p2',
   charactersMap?: Record<string, any>,
   weights: PostStrikeEvalWeights = DEFAULT_POST_STRIKE_WEIGHTS,
+  unseenSummary?: UnseenOpponentSummary,
 ): number {
   const charDef = charactersMap ? charactersMap[player.characterKey] : undefined;
 
@@ -118,15 +146,29 @@ export function evaluateSinglePlayerPotential(
     weights.wHp * life +
     weights.wSurv * Math.log((life + weights.survDelta) / weights.survDelta);
 
-  // 2. Resource equity: hand diminishing curve, Gauge, Exceed readiness, EX pairs, deck-out risk
+  // 2. Resource equity: hand diminishing curve, card quality, unseen deck equity, Gauge, Exceed readiness, EX pairs, deck-out risk
   const maxHand = typeof engine.getMaxHandSize === 'function' ? engine.getMaxHandSize(player.characterKey) : 7;
   const gauge = typeof engine.gaugeCount === 'function' ? engine.gaugeCount(player) : player.gauge.length;
   const exceedCost = typeof engine.exceedCostFor === 'function' ? engine.exceedCostFor(player) : 3;
   const dist = Math.abs(player.pos - opponent.pos);
-  const { livePairs, rangeFit } = countLivePairsAndRangeFit(player, opponent, dist, gauge, charDef);
+  let livePairs: number;
+  let rangeFit: number;
+  let handQuality: number;
+  if (unseenSummary) {
+    handQuality = player.hand.length * unseenSummary.expectedPerCardQuality;
+    rangeFit = unseenSummary.expectedRangeFit;
+    livePairs = unseenSummary.expectedExPairs * Math.min(1, player.hand.length / 4);
+  } else {
+    const res = countLivePairsAndRangeFit(player, opponent, dist, gauge, charDef);
+    livePairs = res.livePairs;
+    rangeFit = res.rangeFit;
+    handQuality = res.handQuality;
+  }
 
   let vRes =
     diminishingHandUtility(player.hand.length, maxHand) +
+    0.32 * handQuality +
+    0.18 * player.deck.length +
     weights.wGauge * gauge +
     weights.wPair * livePairs;
 
@@ -176,7 +218,7 @@ export function evaluatePostStrikeState(
   nextActiveId?: 'p1' | 'p2',
   charactersMap?: Record<string, any>,
   weights: PostStrikeEvalWeights = DEFAULT_POST_STRIKE_WEIGHTS,
-  opts?: { readonly useAnalyticBaseline?: boolean },
+  opts?: { readonly useAnalyticBaseline?: boolean; readonly oppUnseenSummary?: UnseenOpponentSummary },
 ): number {
   const me = engine.P(perspectiveId);
   const opp = engine.P(engine.other(perspectiveId));
@@ -213,7 +255,7 @@ export function evaluatePostStrikeState(
   }
 
   const vMe = evaluateSinglePlayerPotential(engine, me, opp, effNextActive, charactersMap, weights);
-  const vOpp = evaluateSinglePlayerPotential(engine, opp, me, effNextActive, charactersMap, weights);
+  const vOpp = evaluateSinglePlayerPotential(engine, opp, me, effNextActive, charactersMap, weights, opts?.oppUnseenSummary);
   return vMe - vOpp;
 }
 

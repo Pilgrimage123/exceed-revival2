@@ -2,7 +2,7 @@
 
 **Archetype:** Long-Range Zoner / Space Control & Foresight  
 **Season Mechanic:** **Critical** *(When you set an attack for a Strike, you may spend 1 Gauge to activate its **Critical** effect.)*  
-**Exceed Cost:** 3 Gauge
+**Exceed Cost:** 2 Gauge
 
 ---
 
@@ -21,13 +21,14 @@
 
 | Range | Power | Speed | Armor | Guard |
 | :---: | :---: | :---: | :---: | :---: |
-| **2~5** | **3** | **4** | **0** | **0** |
+| **2~5** | **4** | **5** | **0** | **0** |
 
 * **Hit:** Push 1.
-* **Critical:** **+2 Power** and **+0~1 Range**.
+* **Critical:** **+1 Power** and **+0~1 Range**.
 
 > **Boost — Yoga Meditation** *(Cost: 0 Force | Instant)*  
-> Look at the top 3 cards of your deck. Put 1 into your hand and the rest on the top or bottom of your deck in any order. If you are at Range 4 or greater, add the top card of your deck to your Gauge.
+> Look at the top 4 cards of your deck. Put 1 into your hand and the rest on the top or bottom of your deck in any order.  
+> **Take another action.**
 
 ---
 
@@ -35,10 +36,10 @@
 
 | Range | Power | Speed | Armor | Guard |
 | :---: | :---: | :---: | :---: | :---: |
-| **1~2** | **5** | **3** | **0** | **3** |
+| **1~2** | **5** | **3** | **0** | **4** |
 
 * **Hit:** Push 2.
-* **Critical:** **+1 Power** and **Ignore Guard**.
+* **Critical:** **+1 Power**, **Ignore Armor**, and **Ignore Guard**.
 
 > **Boost — Breath of Agni** *(Cost: 1 Force | Continuous)*  
 > **+2 Power** and **Ignore Guard**.
@@ -51,12 +52,12 @@
 | :---: | :---: | :---: | :---: | :---: |
 | **1~3** | **4** | **3** | **0** | **3** |
 
-* *If the opponent moved during this Strike, this attack has **+2 Power** and **+3 Guard**.*
+* *If the opponent moved at least 1 space during this Strike, this attack has **+2 Power** and **+3 Guard**.*
 * **Hit:** Push 2.
 * **Critical:** **+1 Power** and **+2 Guard**.
 
 > **Boost — Agni's Discipline** *(Cost: 1 Force | Continuous)*  
-> **Now:** Look at the top 3 cards of your deck and put them back on the top or bottom of your deck in any order.  
+> **Now:** Look at the top 3 cards of your deck. Put 1 into your hand and the rest on the top or bottom of your deck in any order.  
 > **+1 Speed.** **Hit:** Push 1.
 
 ---
@@ -71,8 +72,8 @@
 * **Hit:** Push 1.
 * **Critical:** **+1 Power.** **Hit:** Gain **Advantage**.
 
-> **Boost — Yoga Float** *(Cost: 1 Force | Instant)*  
-> Move 1, then you may **Strike**.
+> **Boost — Yoga Float** *(Cost: 0 Force | Instant)*  
+> Move up to 2, then **Strike**.
 
 ---
 
@@ -86,17 +87,17 @@
 * **Critical:** **+2 Power.** **Hit:** Gain **Advantage**.
 
 > **Boost — Yoga Illusion** *(Cost: 2 Force | Instant)*  
-> Place yourself in any unoccupied space up to 3 spaces away *(counting occupied spaces)*. Take another turn.
+> Place yourself in any unoccupied space up to 3 spaces away *(counting occupied spaces)*. **Take another action.**
 
 ---
 
 ## Ultra Attacks (4 Cards — 2 Copies Each)
 
-### 1. Yoga Inferno *(Cost: 3 Gauge)*
+### 1. Yoga Inferno *(Cost: 2 Gauge)*
 
 | Range | Power | Speed | Armor | Guard |
 | :---: | :---: | :---: | :---: | :---: |
-| **1~4** | **7** | **4** | **0** | **3** |
+| **1~4** | **6** | **4** | **0** | **3** |
 
 * *While at Range 3 or greater, this attack has **+1 Speed**.*
 * **Ignore Armor.**
@@ -141,7 +142,13 @@ Dhalsim uses the standard 16-card Exceed Normal suite (2 copies each). Because *
 
 ## Playstyle & Design Notes
 
-* **Full-Speed Reach vs. True Range 1 Fragility:** Rather than stretching his range at reduced Speed like Axl Low, Dhalsim projects full-speed **Grasp** (`2`), **Cross** (`2~3`), and **Sweep** (`2~4`) outward while leaving a severe Range 1 blindspot where 18 of his 30 cards whiff. Opponents who break through his zoning and corner him earn a genuine, lethal advantage.
-* **Wisdom & Foresight:** **Yoga Meditation** and **Agni's Discipline** translate Dhalsim's calm, calculating nature into top-deck manipulation. Skilled players can bury bricked Normals (**Assault**, **Dive**), tuck unwanted cards on top to convert directly into Gauge at Range 4+, or stack a **Block** / **Yoga Flame** on top of the deck to insure against forced Range 1 Wild Swings.
-* **Calculated Risks:** **Yoga Mummy** rewards clean hits with a Push back to Range 2, but getting blocked or stuffed leaves Dhalsim stranded in his deadzone. Similarly, **Yoga Teleport** (Speed 5) and **Yoga Illusion** (2 Force) give him non-linear escapes without letting him ignore rushdown pressure for free.
-* **Exceed Power Spike:** At 3 Gauge, **Yoga Enlightenment** unlocks free **Critical** triggers whenever Dhalsim sets an attack from Range 3+, letting him fire enhanced **Yoga Fires** (`2~6`, Power 5) or warp in with a free Critical **Yoga Teleport** for Speed 5 / Power 4 / **Advantage** mixups.
+* **Full-Speed Reach vs. True Range 1 Fragility:** Rather than stretching his range at reduced Speed like Axl Low, Dhalsim projects full-speed **Grasp** (`2`), **Cross** (`2~3`), and **Sweep** (`2~4`) outward while leaving a severe Range 1 blindspot where 18 of his 30 cards whiff. Because Specials drain into Gauge, Force, and Continuous Boosts over the course of a match, Dhalsim's Specials, Ultras, and Boosts are intentionally tuned slightly above curve to compensate for Special attrition and clogged hands.
+* **Wisdom & Foresight:** **Yoga Meditation** (free, top 4, take another action) and **Agni's Discipline** (1 Force, top 3, +1 SPD) translate Dhalsim's calm, calculating nature into top-deck manipulation; **Yoga Float** (free, Move up to 2 then Strike) rounds out his cheap tempo tools. Skilled players can bury bricked Normals (**Assault**, **Dive**), dig four cards deep for a live attack while still acting this turn, or stack a **Block** / **Yoga Flame** on top of the deck to insure against forced Range 1 Wild Swings.
+* **Calculated Risks:** **Yoga Mummy** rewards clean hits with a Push back to Range 2, but getting blocked or stuffed leaves Dhalsim stranded in his deadzone. **Yoga Float** forces a Strike after moving, so it cannot be used as a free disengage without a live follow-up, while **Yoga Teleport** (Speed 5) and **Yoga Illusion** (2 Force) give him non-linear escapes without letting him ignore rushdown pressure for free.
+* **Exceed Power Spike:** At 2 Gauge, **Yoga Enlightenment** unlocks free **Critical** triggers whenever Dhalsim sets an attack from Range 3+, letting him fire enhanced **Yoga Fires** (`2~6`, Power 5, Speed 5) or warp in with a free Critical **Yoga Teleport** for Speed 5 / Power 4 / **Advantage** mixups.
+
+---
+
+## Non-Negotiable Design Pillar
+
+* **Unchangeable Identity — `+1~1` Range-1 Blindspot (`Mysteries of Yoga`):** Dhalsim's Normal Attacks **must** keep `+1~1 Range` (leaving a strict Range-1 blindspot where non-Block Normals whiff). Future balance passes must **never** relax `Mysteries of Yoga` to `+0~1 Range`; balance tuning must work through Specials, Ultras, Exceed cost/triggers, and AI spacing/deck-filtering instead.

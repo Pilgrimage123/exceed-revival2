@@ -865,7 +865,7 @@ function simulateCharacterStrikeHooks(characterKey, card, exceeded, isInitiator,
 }
 
 function characterStrikePassives(card, characterKey, exceeded, isInitiator, boostCount = 0, dist = null) {
-  const out = { pow: 0, spd: 0, arm: 0, grd: 0, rangeBonus: 0 };
+  const out = { pow: 0, spd: 0, arm: 0, grd: 0, rangeBonus: 0, rangeMinBonus: 0 };
   const char = characterKey && CHARACTERS[characterKey];
   if (!char || !card) return out;
   const dummy = { exceeded: !!exceeded, boostsInPlay: new Array(boostCount || 0) };
@@ -881,6 +881,9 @@ function characterStrikePassives(card, characterKey, exceeded, isInitiator, boos
   if (char.rangeConditionalStatBonus && isInitiator && dist === 1) {
     const rm = char.rangeConditionalStatBonus(dummy) || {};
     out.pow += rm.pow || 0; out.spd += rm.spd || 0; out.arm += rm.arm || 0; out.grd += rm.grd || 0;
+  }
+  if (card.type === 'normal' && char.normalsRangeMinBonus) {
+    out.rangeMinBonus += char.normalsRangeMinBonus(dummy) || 0;
   }
   if (card.type === 'normal' && char.normalsRangeBonus) {
     out.rangeBonus += char.normalsRangeBonus(dummy) || 0;
@@ -1243,11 +1246,13 @@ function evalMatchupDetail({
     }
     return Math.abs(ownPos - targetPos);
   };
+  const myMinRangeBonus = myPass.rangeMinBonus || 0;
+  const oppMinRangeBonus = oppPass.rangeMinBonus || 0;
   const myExtraRange = myPass.rangeBonus + (mb.rangeMaxBonus || 0) +
     (myCard.hooks?.rangeMaxBonusIfInitiating && iInitiated ? myCard.hooks.rangeMaxBonusIfInitiating : 0);
   const oppExtraRange = oppPass.rangeBonus + (ob.rangeMaxBonus || 0) +
     (oppCard.hooks?.rangeMaxBonusIfInitiating && !iInitiated ? oppCard.hooks.rangeMaxBonusIfInitiating : 0);
-  const cardReachesAtPostDist = (card, d, extraRange) => !!(card && !card.alwaysMiss && card.range && d >= card.range[0] && d <= card.range[1] + (extraRange || 0));
+  const cardReachesAtPostDist = (card, d, extraRange, extraMinRange = 0) => !!(card && !card.alwaysMiss && card.range && d >= card.range[0] + (extraMinRange || 0) && d <= card.range[1] + (extraRange || 0));
 
   let myBeforeRes, oppBeforeRes;
   let myAttackDist, myPostBeforeDist, oppAttackDist, oppPostBeforeDist;
@@ -1265,7 +1270,7 @@ function evalMatchupDetail({
     effMyPos = myBeforeRes.pos;
     myAttackDist = attackSourceDist(myCard, myCharacterKey, myPos, eddiePositions && eddiePositions.mine, oppPos);
     myPostBeforeDist = attackSourceDist(myCard, myCharacterKey, effMyPos, eddiePositions && eddiePositions.mine, oppPos);
-    myHits = cardReachesFrom(myCard, myAttackDist, mb, myExtraRange, myCritBeforeMove, iInitiated) || (effMyPos !== myPos && cardReachesAtPostDist(myCard, myPostBeforeDist, myExtraRange));
+    myHits = cardReachesFrom(myCard, myAttackDist, mb, myExtraRange, myCritBeforeMove, iInitiated, myMinRangeBonus) || (effMyPos !== myPos && cardReachesAtPostDist(myCard, myPostBeforeDist, myExtraRange, myMinRangeBonus));
     if (cammyCrossesOpponent(myCard, dist, myPos, oppPos)) myHits = true;
     if (myCard.rangeIncludeIfSideSwapped && myBeforeRes.didCrossUp) myHits = true;
 
@@ -1285,7 +1290,7 @@ function evalMatchupDetail({
     effOppPos = oppBeforeRes.pos;
     oppAttackDist = attackSourceDist(oppCard, oppCharacterKey, midOppPos, eddiePositions && eddiePositions.theirs, midMyPos);
     oppPostBeforeDist = attackSourceDist(oppCard, oppCharacterKey, effOppPos, eddiePositions && eddiePositions.theirs, midMyPos);
-    oppHits = cardReachesFrom(oppCard, oppAttackDist, ob, oppExtraRange, oppCritBeforeMove, !iInitiated) || (effOppPos !== midOppPos && cardReachesAtPostDist(oppCard, oppPostBeforeDist, oppExtraRange));
+    oppHits = cardReachesFrom(oppCard, oppAttackDist, ob, oppExtraRange, oppCritBeforeMove, !iInitiated, oppMinRangeBonus) || (effOppPos !== midOppPos && cardReachesAtPostDist(oppCard, oppPostBeforeDist, oppExtraRange, oppMinRangeBonus));
     if (cammyCrossesOpponent(oppCard, Math.abs(midOppPos - midMyPos), midOppPos, midMyPos)) oppHits = true;
     if (oppCard.rangeIncludeIfSideSwapped && oppBeforeRes.didCrossUp) oppHits = true;
     endMyPos = midMyPos; endOppPos = effOppPos;
@@ -1295,7 +1300,7 @@ function evalMatchupDetail({
     effOppPos = oppBeforeRes.pos;
     oppAttackDist = attackSourceDist(oppCard, oppCharacterKey, oppPos, eddiePositions && eddiePositions.theirs, myPos);
     oppPostBeforeDist = attackSourceDist(oppCard, oppCharacterKey, effOppPos, eddiePositions && eddiePositions.theirs, myPos);
-    oppHits = cardReachesFrom(oppCard, oppAttackDist, ob, oppExtraRange, oppCritBeforeMove, !iInitiated) || (effOppPos !== oppPos && cardReachesAtPostDist(oppCard, oppPostBeforeDist, oppExtraRange));
+    oppHits = cardReachesFrom(oppCard, oppAttackDist, ob, oppExtraRange, oppCritBeforeMove, !iInitiated, oppMinRangeBonus) || (effOppPos !== oppPos && cardReachesAtPostDist(oppCard, oppPostBeforeDist, oppExtraRange, oppMinRangeBonus));
     if (cammyCrossesOpponent(oppCard, dist, oppPos, myPos)) oppHits = true;
     if (oppCard.rangeIncludeIfSideSwapped && oppBeforeRes.didCrossUp) oppHits = true;
 
@@ -1315,7 +1320,7 @@ function evalMatchupDetail({
     effMyPos = myBeforeRes.pos;
     myAttackDist = attackSourceDist(myCard, myCharacterKey, midMyPos, eddiePositions && eddiePositions.mine, midOppPos);
     myPostBeforeDist = attackSourceDist(myCard, myCharacterKey, effMyPos, eddiePositions && eddiePositions.mine, midOppPos);
-    myHits = cardReachesFrom(myCard, myAttackDist, mb, myExtraRange, myCritBeforeMove, iInitiated) || (effMyPos !== midMyPos && cardReachesAtPostDist(myCard, myPostBeforeDist, myExtraRange));
+    myHits = cardReachesFrom(myCard, myAttackDist, mb, myExtraRange, myCritBeforeMove, iInitiated, myMinRangeBonus) || (effMyPos !== midMyPos && cardReachesAtPostDist(myCard, myPostBeforeDist, myExtraRange, myMinRangeBonus));
     if (cammyCrossesOpponent(myCard, Math.abs(midMyPos - midOppPos), midMyPos, midOppPos)) myHits = true;
     if (myCard.rangeIncludeIfSideSwapped && myBeforeRes.didCrossUp) myHits = true;
     endMyPos = effMyPos; endOppPos = midOppPos;
@@ -1688,7 +1693,7 @@ function evalMatchupDetail({
           spd: (myCard.spd || 0) + eff.spd,
           arm: (myCard.arm || 0) + eff.arm,
           grd: (myCard.grd || 0) + eff.grd,
-          range: myCard.range ? [myCard.range[0], myCard.range[1] + eff.rangeBonus] : myCard.range,
+          range: myCard.range ? [myCard.range[0] + (eff.rangeMinBonus || 0), myCard.range[1] + eff.rangeBonus] : myCard.range,
         });
         let modOppPos = oppPos;
         if (eff.pullBefore > 0 && dist > 1) {
@@ -2825,6 +2830,10 @@ function resolveAIStrikeRequest(request, rng, randomness = 0, ctx = null) {
     if (request.type === 'place_eddie') {
       return chooseEddieSpace({ ...request, rng, randomness: 1 });
     }
+    if (request.type === 'self_move') {
+      const spaces = Array.isArray(request.spaces) ? request.spaces : [];
+      return spaces.length ? spaces[Math.floor(rng() * spaces.length)] : (request.defaultSpace ?? null);
+    }
     return null;
   }
   if (request.type === 'grasp_move') {
@@ -2952,6 +2961,7 @@ function resolveAIStrikeRequest(request, rng, randomness = 0, ctx = null) {
     return true;
   }
   if (request.type === 'optional_force_spend_pow') {
+    if (request.timing === 'before' && request.inRange === false) return 0;
     // Threshold-aware spend (Temple Massage, Thunder Knuckle, Slashy Slashy!):
     // pay to reach Lethal or Stun; avoid burning Force for pointless non-stunning chip damage.
     if (ctx && (ctx.hand || ctx.gauge)) {
@@ -2989,6 +2999,32 @@ function resolveAIStrikeRequest(request, rng, randomness = 0, ctx = null) {
       return curPow > 0 ? 0 : Math.min(maxAffordable, 1);
     }
     return request.max;
+  }
+  if (request.type === 'self_move') {
+    const spaces = Array.isArray(request.spaces) ? request.spaces : [];
+    if (spaces.length === 0) return request.defaultSpace ?? null;
+    const oppPos = request.opponentPos != null ? request.opponentPos : 4;
+    const selfPos = request.selfPos != null ? request.selfPos : 0;
+    const range = request.cardRange;
+    const prefersCross = !!request.prefersCrossUp;
+    let best = request.defaultSpace ?? spaces[0];
+    let bestScore = -1e9;
+    for (const s of spaces) {
+      const d = Math.abs(s - oppPos);
+      const crossed = (selfPos < oppPos && s > oppPos) || (selfPos > oppPos && s < oppPos);
+      let sc = 0;
+      if (request.timing === 'before' && range) {
+        if (d >= range[0] && d <= range[1]) sc += 100;
+        else sc -= Math.abs(d - range[0]) * 10;
+      } else if (request.timing === 'after') {
+        const isZoner = ctx && ctx.characterKey === 'dhalsim';
+        sc += isZoner ? d * 4 : -Math.abs(d - 2) * 3;
+      }
+      if (prefersCross && crossed) sc += 25;
+      if (s === 0 || s === 8) sc -= 3;
+      if (sc > bestScore) { bestScore = sc; best = s; }
+    }
+    return best;
   }
   if (request.type === 'may_exceed_choice') {
     return true;
@@ -3452,9 +3488,9 @@ function reachableDistsForCard(card, dist, boostMods, critBeforeMove = null, iIn
 // Can this card connect, set from `dist`, once its own Before-movement is taken into
 // account? Replaces the "widen range[1] by the movement amount" approximation, which
 // silently assumed movement only ever helps.
-function cardReachesFrom(card, dist, boostMods, rangeMaxBonus, critBeforeMove = null, iInitiated = true) {
+function cardReachesFrom(card, dist, boostMods, rangeMaxBonus, critBeforeMove = null, iInitiated = true, rangeMinBonus = 0) {
   if (!card || !card.range) return false;
-  const lo = card.range[0], hi = card.range[1] + (rangeMaxBonus || 0);
+  const lo = card.range[0] + (rangeMinBonus || 0), hi = card.range[1] + (rangeMaxBonus || 0);
   for (const d of reachableDistsForCard(card, dist, boostMods, critBeforeMove, iInitiated)) {
     if (d >= lo && d <= hi) return true;
   }
@@ -3479,11 +3515,13 @@ function isEffectivelyInRange(card, dist, boostMods, characterKey = null, exceed
   if (!card || !card.range) return false;
   let rangeMaxBonus = (card.hooks && card.hooks.rangeMaxBonusIfInitiating ? card.hooks.rangeMaxBonusIfInitiating : 0) +
     ((boostMods && boostMods.rangeMaxBonus) || 0);
+  let rangeMinBonus = 0;
   if (characterKey) {
     const pass = characterStrikePassives(card, characterKey, exceeded, false, (boostMods && boostMods.boostCount) || 0);
     rangeMaxBonus += pass.rangeBonus;
+    rangeMinBonus += pass.rangeMinBonus || 0;
   }
-  return cardReachesFrom(card, dist, boostMods, rangeMaxBonus);
+  return cardReachesFrom(card, dist, boostMods, rangeMaxBonus, null, true, rangeMinBonus);
 }
 
 function vegaEdgeTargetDistance(myCharacterKey, hand, currentDist, myPos, oppPos) {
@@ -3568,7 +3606,7 @@ function scoreBoostCard(card) {
   if (b.grantsBeforeRetreat) score += 1.0;
   const drawCnt = getBoostDrawCount(card);
   if (drawCnt > 0) score += drawCnt * 0.7;
-  if (b.bonusAction) score += 1.6;
+  if (b.bonusAction || b.grantsAnotherTurn) score += 1.6;
   if (b.triggersStrike && choiceKind !== 'normal_name') score += 1.25;
   else if (b.optionalForceSpend && b.optionalForceSpend.triggersStrike) score += 0.75;
   const bt = (card && card.boostText) || '';
@@ -3987,6 +4025,8 @@ function scoreBoostCardContextual(card, { hand, dist, oppBoostsInPlay, oppPublic
 // ---------------- Critical (see cards.js's header comment + engine.canPayCritical
 // for the full rule) ----------------
 function chooseCriticalPayment({ card, rng, randomness = 0, ownerCharacterKey = null, dist = null, fromWildSwing = false, oppPublic = null, myBoostMods = null, myExceeded = false, myGaugeCount = null, myPos = null, myLife = null, oppLife = null, iInitiated = true, oppKnownStrike = null, player = null }) {
+  const char = CHARACTERS[ownerCharacterKey] || {};
+  if (char.freeCriticalMinRange && myExceeded && dist != null && dist >= char.freeCriticalMinRange) return true;
   if (randomness > 0 && rng() < randomness) return rng() < 0.5;
   if (oppPublic != null && myPos != null && card && !card.alwaysMiss) {
     if (!hasRealCriticalValue(card, ownerCharacterKey, dist, fromWildSwing)) return false;
@@ -5569,7 +5609,7 @@ function planCandidateActions(st, ctx, mePublicFull, canExceed, boosts, windowOv
       if (bIdx >= 0 && ((st.usedMask || 0) & (1 << bIdx))) continue;
       const boostObj = b.card && b.card.boost;
       const hasUsefulMove = b.reposition != null && b.reposition !== st.dist;
-      const hasLivePayoff = b.score > 0.05 || hasUsefulMove || !!(boostObj && (boostObj.bonusAction || boostObj.triggersStrike));
+      const hasLivePayoff = b.score > 0.05 || hasUsefulMove || !!(boostObj && (boostObj.bonusAction || boostObj.grantsAnotherTurn || boostObj.triggersStrike));
       if (!hasLivePayoff) continue;
       usedBoosts++;
       acts.push({ type: 'boost', uid: b.card.uid, _boost: b });
@@ -5602,7 +5642,7 @@ function planCandidateActions(st, ctx, mePublicFull, canExceed, boosts, windowOv
     acts.push({ type: 'reshuffle' });
   }
   const char = CHARACTERS[mePublicFull.characterKey];
-  if (char && char.action) {
+  if (char && char.action && !(char.action.normalOnly && mePublicFull.exceeded)) {
     const cost = typeof char.actionForceCost === 'function' ? (char.actionForceCost(mePublicFull) || 0) : (char.actionForceCost || 0);
     const plan = char.action.planning;
     const closes = plan && plan.closes != null ? plan.closes : char.action.planCloses;
@@ -5614,6 +5654,10 @@ function planCandidateActions(st, ctx, mePublicFull, canExceed, boosts, windowOv
         if (canSelfMove || !(plan && plan.moveAmount > 0)) {
           acts.push({ type: 'action', direction: 'advance', _spec: char.action, _forceCost: cost });
           acts.push({ type: 'action', direction: 'retreat', _spec: char.action, _forceCost: cost });
+        }
+      } else if (Array.isArray(char.action.needsAdvanceSteps)) {
+        for (const steps of char.action.needsAdvanceSteps) {
+          acts.push({ type: 'action', steps, _spec: char.action, _forceCost: cost });
         }
       } else {
         acts.push({ type: 'action', _spec: char.action, _forceCost: cost });
@@ -5830,7 +5874,7 @@ function planApplyMyAction(st0, act, ctx, extra) {
         ctx.oppProfile && ctx.myProfile && (ctx.oppProfile.boostQuality - ctx.myProfile.boostQuality) > 0.35 && !freeContinuousStrike) {
       st.quality = (st.quality || 0) - 0.25;
     }
-    if (bObj && (bObj.bonusAction || bObj.triggersStrike || freeContinuousStrike)) {
+    if (bObj && (bObj.bonusAction || bObj.grantsAnotherTurn || bObj.triggersStrike || freeContinuousStrike)) {
       // A boost with bonusAction (like Astral Heat's Burst: "Draw 2. Seal this and take another action."),
       // triggersStrike (like Focus's Reading / Anji's Matsuri), or C. Viper's Exceeded Continuous Boost
       // resolves and immediately grants a follow-up action on the same turn without handing the turn to the opponent first.
@@ -6350,7 +6394,7 @@ function planThreeTurns({ mePublicFull, oppPublic, canExceed, rng, myBoostMods, 
 function scoreCharacterAction(characterKey, ctx) {
   const { mePublicFull, dist, handCount, inRangeCount, boostMods } = ctx;
   const char = CHARACTERS[characterKey];
-  if (!char || !char.action) return -Infinity;
+  if (!char || !char.action || (char.action.normalOnly && mePublicFull && mePublicFull.exceeded)) return -Infinity;
   const plan = char.action.planning;
   if (!plan) return scoreCharacterActionLegacy(characterKey, ctx);
 
@@ -6419,7 +6463,7 @@ function scoreCharacterAction(characterKey, ctx) {
 // has no metadata yet (adding one should be a cards.js edit, not an ai.js one).
 function scoreCharacterActionLegacy(characterKey, { mePublicFull, oppPublic, dist, life, maxLife, oppLife, oppMaxLife, handCount, inRangeCount }) {
   const char = CHARACTERS[characterKey];
-  if (!char || !char.action) return -Infinity;
+  if (!char || !char.action || (char.action.normalOnly && mePublicFull && mePublicFull.exceeded)) return -Infinity;
 
   // Ryu's action: Move 1 (free repositioning every turn).
   if (characterKey === 'ryu') {
@@ -6650,7 +6694,7 @@ function isNativeActionLegal(action, me, opp, canExceed) {
   if (action.type === 'reshuffle') return !me.reshuffleUsed;
   if (action.type === 'action') {
     const char = CHARACTERS[me.characterKey];
-    if (!char || !char.action) return false;
+    if (!char || !char.action || (char.action.normalOnly && me.exceeded)) return false;
     const cost = typeof char.actionForceCost === 'function' ? (char.actionForceCost(me) || 0) : (char.actionForceCost || 0);
     return cost === 0 || canPayExactForce(pool, cost);
   }
@@ -7713,7 +7757,7 @@ function coachResolveMoveSpec(mePublicFull, oppPublic, targetRange, engine = nul
     const spaces = Math.abs(targetSpace - mePublicFull.pos) - (crossed ? 1 : 0);
     if (spaces > 0) {
       const force = (dir === 'advance' && engine && typeof engine.simulateAdvance === 'function')
-        ? engine.simulateAdvance(mePublicFull.pos, oppPublic.pos, spaces).force
+        ? engine.simulateAdvance(mePublicFull.pos, oppPublic.pos, spaces, mePublicFull).force
         : Math.abs(targetSpace - mePublicFull.pos);
       return { dir, spaces, targetRange: Math.abs(targetSpace - oppPublic.pos), targetSpace, force };
     }
@@ -7733,7 +7777,7 @@ function coachResolveMoveSpec(mePublicFull, oppPublic, targetRange, engine = nul
     if (endPos < 0 || endPos >= BOARD_SIZE) return null;
   }
   if (dir === 'advance' && engine && typeof engine.simulateAdvance === 'function') {
-    const sim = engine.simulateAdvance(mePublicFull.pos, oppPublic.pos, spaces);
+    const sim = engine.simulateAdvance(mePublicFull.pos, oppPublic.pos, spaces, mePublicFull);
     force = sim.force;
     const endDist = Math.abs(sim.pos - oppPublic.pos);
     return { dir, spaces, targetRange: endDist, force };
@@ -7794,7 +7838,7 @@ function coachVerifyNeutralAction(action, { mePublicFull, oppPublic, canExceed, 
     }
     case 'action': {
       const char = CHARACTERS[mePublicFull.characterKey];
-      if (!char || !char.action) return { legal: false };
+      if (!char || !char.action || (char.action.normalOnly && mePublicFull.exceeded)) return { legal: false };
       if (char.action.needsHandToGaugeChoice && (mePublicFull.hand || []).length < 1) return { legal: false };
       const need = engine && typeof engine.actionForceCostFor === 'function' ? engine.actionForceCostFor(mePublicFull) : (char.actionForceCost || 0);
       const payment = coachExplainForcePayment(mePublicFull, need, null, payOpts);
@@ -9272,6 +9316,22 @@ function adviseCurrentDecision({ mode, meFull, oppPublic, engine = null, sel = n
       });
     }
 
+    if (req.type === 'self_move') {
+      const targetSpace = Number.isInteger(ans) ? ans : (req.defaultSpace ?? req.selfPos);
+      const nextDist = req.opponentPos != null ? Math.abs(targetSpace - req.opponentPos) : dist;
+      const crossed = req.opponentPos != null && ((req.selfPos < req.opponentPos && targetSpace > req.opponentPos) || (req.selfPos > req.opponentPos && targetSpace < req.opponentPos));
+      const modeVerb = req.mode === 'teleport' ? 'Teleport' : (req.mode === 'advance' ? 'Advance' : 'Move');
+      return pack({
+        contextLabel: `Mid-Strike: ${req.cardName || 'Movement'}`,
+        headline: `${modeVerb} to Space ${targetSpace + 1} (Range ${nextDist})`,
+        exactPlay: `Select Space ${targetSpace + 1}`,
+        why: req.timing === 'before'
+          ? `Space ${targetSpace + 1} puts you at Range ${nextDist}${crossed ? ' (cross-up)' : ''} so ${req.cardName || 'your attack'} connects cleanly.`
+          : `Repositioning to Space ${targetSpace + 1} (Range ${nextDist}) sets up your next turn.`,
+        exec: { kind: 'mid_self_move', space: targetSpace },
+      });
+    }
+
     if (req.type === 'hadoken_recycle') {
       return pack({
         contextLabel: 'Mid-Strike: Recycle Card',
@@ -9324,6 +9384,19 @@ function adviseCurrentDecision({ mode, meFull, oppPublic, engine = null, sel = n
         exactPlay: 'Accept the free Exceed upgrade',
         why: 'Upgrading to Exceed at no Gauge cost gives permanent power for the rest of the match.',
         exec: { kind: 'mid_may_exceed', wants: true },
+      });
+    }
+
+    if (req.type === 'place_eddie') {
+      const eddiePos = Number.isInteger(ans) ? ans : null;
+      return pack({
+        contextLabel: 'Mid-Strike: Place Eddie',
+        headline: eddiePos != null ? `Place Eddie on Space ${eddiePos + 1}` : 'Skip Placing Eddie',
+        exactPlay: eddiePos != null ? `Select Space ${eddiePos + 1}` : 'Decline placing Eddie',
+        why: eddiePos != null
+          ? `Space ${eddiePos + 1} maximizes how many of your Specials/Ultras threaten ${oppPublic.name || 'the opponent'} next turn.`
+          : 'Keeping Eddie off the board preserves your current positioning.',
+        exec: { kind: 'place_eddie', pos: eddiePos },
       });
     }
 

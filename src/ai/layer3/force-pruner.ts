@@ -75,7 +75,7 @@ export function estimateQuickBoostValue(
   }
   const drawAmt = bSum.draw;
   if (drawAmt > 0 && !(player.reshuffleUsed && player.deck.length <= 2)) v += 0.35 * drawAmt;
-  if (b.bonusAction) v += 0.7;
+  if (b.bonusAction || b.grantsAnotherTurn) v += 0.7;
   if (b.triggersStrike) v += 0.45;
   if (b.heal && player.life < player.maxLife) v += 0.4 * Math.min(b.heal, player.maxLife - player.life);
   if (isOppBoostDiscard && opp.boostsInPlay.length > 0) v += 1.0;
@@ -83,6 +83,19 @@ export function estimateQuickBoostValue(
     v += dist > 3 ? 0.38 : 0.2;
   }
   if (bSum.gainGauge > 0) v += 0.35 * bSum.gainGauge;
+  if (b.choice && b.choice.kind === 'deck_arrange') {
+    v += 0.25;
+    if ((b.force || 0) === 0 && b.bonusAction) {
+      const handFit = handRangeFitAtDist(player, opp, dist, charDef, card.uid);
+      if (handFit < 0.6) v += 0.65 * (1 - handFit);
+    }
+    if (b.afterArrange && b.afterArrange.gaugeTopIfRangeAtLeast && dist >= b.afterArrange.gaugeTopIfRangeAtLeast) {
+      v += 0.45;
+    }
+  }
+  if (b.choice && b.choice.kind === 'teleport_space') {
+    v += dist <= 2 ? 0.55 : 0.25;
+  }
   if (card.isAstral) v += 1.6;
   // Preserve negative scores for opponent-buffing drawbacks (e.g., opponentPowMod: +3)
   return b.opponentPowMod ? Math.max(-1.2, v) : Math.max(0, v);
@@ -473,6 +486,43 @@ export function buildCanonicalBoostChoice(
       }
     }
     choice.eddieSpace = bestSpace;
+  } else if (choiceKind === 'self_advance') {
+    const minSt = (b.choice && b.choice.min) || 0;
+    const maxSt = (b.choice && b.choice.max) || 2;
+    const retreatFirst = (b.choice && b.choice.retreatFirst) || 0;
+    let basePos = player.pos;
+    if (retreatFirst > 0) {
+      const retDir = player.pos <= opp.pos ? -1 : 1;
+      basePos = Math.max(0, Math.min(8, player.pos + retDir * retreatFirst));
+    }
+    let bestSt = maxSt;
+    let bestFit = -1e9;
+    const engAny = engine as Record<string, any>;
+    for (let st = minSt; st <= maxSt; st++) {
+      const endPos = st === 0 ? basePos : (typeof engAny.simulateAdvance === 'function' ? engAny.simulateAdvance(basePos, opp.pos, st, player).pos : basePos);
+      const endDist = Math.abs(endPos - opp.pos);
+      let fit = handRangeFitAtDist(player, opp, endDist, charDef, card.uid);
+      const crossed = (basePos < opp.pos && endPos > opp.pos) || (basePos > opp.pos && endPos < opp.pos);
+      if (crossed && player.exceeded) fit += 0.6;
+      if (fit > bestFit) { bestFit = fit; bestSt = st; }
+    }
+    choice.advanceSteps = bestSt;
+  } else if (choiceKind === 'teleport_space') {
+    const engAny = engine as Record<string, any>;
+    const maxDist = (b.choice && b.choice.maxDist) || 3;
+    const spaces: number[] =
+      typeof engAny.getTeleportSpaces === 'function' ? engAny.getTeleportSpaces(player, opp, maxDist) : [player.pos];
+    let bestSpace = spaces[0] != null ? spaces[0] : player.pos;
+    let bestFit = -1e9;
+    for (const sp of spaces) {
+      const d = Math.abs(sp - opp.pos);
+      let fit = handRangeFitAtDist(player, opp, d, charDef, card.uid);
+      if (sp === 0 || sp === 8) fit -= 0.15;
+      if (fit > bestFit) { bestFit = fit; bestSpace = sp; }
+    }
+    choice.teleportSpace = bestSpace;
+  } else if (choiceKind === 'deck_look' || choiceKind === 'deck_arrange') {
+    // Deck-look (Sickle Storm) resolves interactively; deck_arrange uses engine heuristic when omitted.
   }
 
   return choice;
@@ -493,7 +543,7 @@ export function enumerateCanonicalNeutralMacros(
   const opp = engine.P(engine.other(actorId));
   const charDef = globals.CHARACTERS[player.characterKey] as Record<string, any> | undefined;
   const rawLegal: LegalNeutralAction[] = engine.getLegalNeutralActions(actorId);
-  const maxMacros = opts.maxMacros || 16;
+  const maxMacros = opts.maxMacros || 18;
   const includeCancelVariants = opts.includeCancelVariants !== false;
 
   const macros: NeutralMacroAction[] = [];
@@ -604,6 +654,31 @@ export function enumerateCanonicalNeutralMacros(
       });
       if (!plan) continue;
       const dirWord = act.direction === 'advance' ? 'Advance' : 'Retreat';
+      const crossed = act.direction === 'advance' &&
+        ((player.pos < opp.pos && act.targetSpace > opp.pos) || (player.pos > opp.pos && act.targetSpace < opp.pos));
+      const canPassThroughStrike = !!(
+        crossed &&
+        charDef &&
+        typeof charDef.mayStrikeOnMovePassThrough === 'function' &&
+        charDef.mayStrikeOnMovePassThrough(player)
+      );
+      if (canPassThroughStrike) {
+        pushMacro({
+          actionId: `move:${act.targetSpace}+strike`,
+          label: `Move to Space ${act.targetSpace + 1} (${dirWord} ${act.steps || cost}, ${cost}F) + Strike`,
+          payload: {
+            type: 'move',
+            targetSpace: act.targetSpace,
+            direction: act.direction,
+            steps: act.steps,
+            forceCardKeys: plan.forceCardKeys,
+            forceUids: plan.forceUids,
+            followUpStrike: true,
+          },
+          forceCost: cost,
+          targetSpace: act.targetSpace,
+        });
+      }
       pushMacro({
         actionId: `move:${act.targetSpace}`,
         label: `Move to Space ${act.targetSpace + 1} (${dirWord} ${act.steps || cost}, ${cost}F)`,
@@ -614,6 +689,7 @@ export function enumerateCanonicalNeutralMacros(
           steps: act.steps,
           forceCardKeys: plan.forceCardKeys,
           forceUids: plan.forceUids,
+          ...(canPassThroughStrike ? { followUpStrike: false } : {}),
         },
         forceCost: cost,
         targetSpace: act.targetSpace,
@@ -628,39 +704,61 @@ export function enumerateCanonicalNeutralMacros(
       const plan = selectCanonicalForce(engine, player, opp, cost, {
         targetDist: curDist,
         excludeUids: [card.uid],
-        afterEndTurnDraw: !card.boost.bonusAction && !card.boost.triggersStrike,
+        afterEndTurnDraw: !card.boost.bonusAction && !card.boost.grantsAnotherTurn && !card.boost.triggersStrike,
         charDef,
       });
       if (!plan) continue;
-      const boostChoice = buildCanonicalBoostChoice(engine, player, opp, card, plan.forceUids, globals);
+      const baseBoostChoice = buildCanonicalBoostChoice(engine, player, opp, card, plan.forceUids, globals);
       const boostLabel = card.boost.name ? `${card.name} — ${card.boost.name}` : card.name;
       const mayFollowupStrike = !!(
-        charDef &&
-        charDef.mayStrikeAfterContinuousBoost &&
-        card.boost.continuous &&
+        ((charDef && charDef.mayStrikeAfterContinuousBoost && card.boost.continuous) || card.boost.mayTriggerStrike) &&
         !card.boost.triggersStrike &&
         !card.boost.bonusAction
       );
 
-      // Base non-cancel boost macro (holds Continuous Boost cleanly without forced whiff-Strike)
-      pushMacro({
-        actionId: `boost:${card.key}`,
-        label: `Boost: ${boostLabel}${cost > 0 ? ` (${cost}F)` : ''}`,
-        payload: {
-          type: 'boost',
+      // Branch high-impact modal Boost choices so IS-MCTS searches both options instead of 1 guess
+      const modalKind = card.boost.choice && card.boost.choice.kind;
+      const modalVariants: { suffix: string; labelQual: string; choice: Record<string, unknown> }[] = [];
+      if (modalKind === 'push_pull') {
+        modalVariants.push(
+          { suffix: ':pull', labelQual: ' [Pull]', choice: { ...baseBoostChoice, pushPullDirection: 'pull' } },
+          { suffix: ':push', labelQual: ' [Push]', choice: { ...baseBoostChoice, pushPullDirection: 'push' } },
+        );
+      } else if (modalKind === 'direction') {
+        modalVariants.push(
+          { suffix: ':adv', labelQual: ' [Advance]', choice: { ...baseBoostChoice, moveDirection: 'advance' } },
+          { suffix: ':ret', labelQual: ' [Retreat]', choice: { ...baseBoostChoice, moveDirection: 'retreat' } },
+        );
+      } else if (modalKind === 'optional_hand_to_gauge' && baseBoostChoice.handToGaugeUid) {
+        modalVariants.push(
+          { suffix: ':gauge', labelQual: ' [+Gauge]', choice: { ...baseBoostChoice } },
+          { suffix: ':keep', labelQual: ' [Keep Hand]', choice: { ...baseBoostChoice, handToGaugeUid: null } },
+        );
+      } else {
+        modalVariants.push({ suffix: '', labelQual: '', choice: baseBoostChoice });
+      }
+
+      for (const mv of modalVariants) {
+        pushMacro({
+          actionId: `boost:${card.key}${mv.suffix}`,
+          label: `Boost: ${boostLabel}${mv.labelQual}${cost > 0 ? ` (${cost}F)` : ''}`,
+          payload: {
+            type: 'boost',
+            cardKey: card.key,
+            uid: card.uid,
+            forceCardKeys: plan.forceCardKeys,
+            forceUids: plan.forceUids,
+            boostChoice: mv.choice,
+            cancel: false,
+            followUpStrike: false,
+            retreatAfterBoost: curDist <= 2 && !card.boost.triggersStrike,
+          },
+          forceCost: cost,
           cardKey: card.key,
-          uid: card.uid,
-          forceCardKeys: plan.forceCardKeys,
-          forceUids: plan.forceUids,
-          boostChoice,
-          cancel: false,
-          followUpStrike: false,
-          retreatAfterBoost: curDist <= 2 && !card.boost.triggersStrike,
-        },
-        forceCost: cost,
-        cardKey: card.key,
-        cancelPlan: null,
-      });
+          cancelPlan: null,
+        });
+      }
+      const boostChoice = baseBoostChoice;
 
       // Explicit Boost -> immediate Strike variant for `mayStrikeAfterContinuousBoost` fighters (e.g., C. Viper)
       if (mayFollowupStrike) {
@@ -804,6 +902,7 @@ export function enumerateCanonicalNeutralMacros(
       }
 
       const dirSuffix = act.direction ? `:${act.direction}` : '';
+      const stepsSuffix = act.steps != null ? `:steps:${act.steps}` : '';
       let handToGaugeKeys: string[] | undefined;
       if (act.needsHandToGaugeChoice && act.maxHandToGauge) {
         const n = Math.min(act.maxHandToGauge, Math.max(1, player.hand.length - 2));
@@ -815,12 +914,14 @@ export function enumerateCanonicalNeutralMacros(
         if (hPlan) handToGaugeKeys = hPlan.forceCardKeys.map((e) => e.key);
       }
       const baseLabel = (charDef && charDef.action && charDef.action.label) || 'Character Action';
+      const qualLabel = act.direction ? ` (${act.direction})` : (act.steps != null ? ` (${act.steps})` : '');
       pushMacro({
-        actionId: `action${dirSuffix}`,
-        label: act.direction ? `${baseLabel} (${act.direction})` : baseLabel,
+        actionId: `action${dirSuffix}${stepsSuffix}`,
+        label: `${baseLabel}${qualLabel}`,
         payload: {
           type: 'action',
           direction: act.direction,
+          ...(act.steps != null ? { steps: act.steps } : {}),
           forceCardKeys: plan.forceCardKeys,
           forceUids: plan.forceUids,
           handToGaugeKeys,

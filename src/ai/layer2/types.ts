@@ -59,6 +59,14 @@ export interface StrikeSolveOptions {
   readonly fastWildSwing?: boolean;
   /** Optional opt-out to force analytic bootstrap Phi_0 instead of calibrated Phi_post weights. */
   readonly useAnalyticBaseline?: boolean;
+  /** Optional DifficultyTier shorthand ('student' | 'warrior' | 'champion') resolving beliefMode, personaWeight, strikeSharpening, sampleCount, and maxIterations. */
+  readonly tier?: 'student' | 'warrior' | 'champion';
+  /** Layer 1 belief mode ('flat' | 'conservation' | 'bayesian'). Defaults to 'bayesian'. */
+  readonly beliefMode?: 'flat' | 'conservation' | 'bayesian';
+  /** Character Persona bias weight (1.0 = Student, 0.45 = Warrior, 0.0 = Champion). */
+  readonly personaWeight?: number;
+  /** Strategy sharpening exponent (Infinity = argmax, 2.5 = Warrior, 1.0 = Champion Nash). */
+  readonly strikeSharpening?: number;
 }
 
 export interface EquilibriumActionEntry {
@@ -152,6 +160,8 @@ export interface StrikeYieldRequest {
   readonly selfPos?: number;
   readonly opponentPos?: number;
   readonly timing?: 'before' | 'after';
+  readonly inRange?: boolean;
+  readonly dist?: number;
   readonly mode?: 'advance' | 'teleport' | 'move';
   readonly defaultSpace?: number;
   readonly cardRange?: readonly [number, number] | null;
@@ -161,6 +171,7 @@ export interface StrikeYieldRequest {
   readonly options?: readonly { readonly key: string; readonly label?: string }[];
   readonly allowDecline?: boolean;
   readonly promptText?: string;
+  readonly powPerPullSpace?: number;
 }
 
 export interface StrikeTranspositionCacheLike {

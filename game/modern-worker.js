@@ -10,6 +10,7 @@ const ModernWorkerBridge = (() => {
 
   let worker = null;
   let blobUrl = null;
+  let mainThreadHandler = null;
   let nextReqId = 1;
   let lastError = null;
   const pending = new Map();
@@ -66,6 +67,25 @@ const ModernWorkerBridge = (() => {
       typeof URL.createObjectURL === 'function';
   }
 
+  function ensureMainThreadHandler() {
+    if (mainThreadHandler) return mainThreadHandler;
+    const g = typeof globalThis !== 'undefined' ? globalThis : {};
+    if (!g.ExceedModernAI && typeof g.__EXCEED_MODERN_AI_BUNDLE__ === 'string' && g.__EXCEED_MODERN_AI_BUNDLE__.length > 0) {
+      const fn = new Function(g.__EXCEED_MODERN_AI_BUNDLE__);
+      fn();
+    }
+    if (!g.ExceedModernAI || typeof g.ExceedModernAI.createModernWorkerHandler !== 'function') {
+      throw new Error('Modern Planner main-thread bundle is unavailable');
+    }
+    mainThreadHandler = g.ExceedModernAI.createModernWorkerHandler({
+      CHARACTERS: g.CHARACTERS,
+      NORMALS: g.NORMALS,
+      GG_NORMALS: g.GG_NORMALS,
+      Engine: g.Engine,
+    });
+    return mainThreadHandler;
+  }
+
   function ensureWorker() {
     if (worker) return worker;
     if (!canUseBlobWorker()) {
@@ -102,17 +122,31 @@ const ModernWorkerBridge = (() => {
     const id = nextReqId++;
     const timeoutMs = opts.timeoutMs != null ? opts.timeoutMs : 8000;
     const envelope = { ...payload, id };
-    const w = ensureWorker();
-    const promise = new Promise((resolve, reject) => {
-      const timer = timeoutMs > 0
-        ? setTimeout(() => {
-            if (!pending.has(id)) return;
-            pending.delete(id);
-            reject(new Error(`Modern Worker request "${payload.type}" timed out after ${timeoutMs}ms`));
-          }, timeoutMs)
-        : null;
-      pending.set(id, { resolve, reject, timer });
-      w.postMessage(envelope);
+    if (canUseBlobWorker()) {
+      try {
+        const w = ensureWorker();
+        const promise = new Promise((resolve, reject) => {
+          const timer = timeoutMs > 0
+            ? setTimeout(() => {
+                if (!pending.has(id)) return;
+                pending.delete(id);
+                reject(new Error(`Modern Worker request "${payload.type}" timed out after ${timeoutMs}ms`));
+              }, timeoutMs)
+            : null;
+          pending.set(id, { resolve, reject, timer });
+          w.postMessage(envelope);
+        });
+        return { id, promise };
+      } catch (workerErr) {
+        lastError = (workerErr && workerErr.message) || String(workerErr);
+      }
+    }
+    // Fallback strictly to main-thread Modern Planner (never Classic JS)
+    const promise = Promise.resolve().then(() => {
+      const h = ensureMainThreadHandler();
+      const res = h.handleRequest(envelope);
+      if (res && res.ok) return res;
+      throw new Error((res && res.error) || 'Main-thread Modern Planner request failed');
     });
     return { id, promise };
   }
@@ -208,6 +242,21 @@ const ModernWorkerBridge = (() => {
         infoSet,
         options: { ...options, mode },
       }, reqOpts);
+    },
+    chooseMulligan(infoSet, reqOpts = {}) {
+      return request({ type: 'choose_mulligan', infoSet }, reqOpts);
+    },
+    chooseOverdrive(infoSet, options, reqOpts = {}) {
+      return request({ type: 'choose_overdrive', infoSet, options }, reqOpts);
+    },
+    resolveStrikeYield(infoSet, yieldRequest, reqOpts = {}) {
+      return request({ type: 'resolve_strike_yield', infoSet, request: yieldRequest }, reqOpts);
+    },
+    chooseDiscardToMaxHand(infoSet, reqOpts = {}) {
+      return request({ type: 'choose_discard_to_max_hand', infoSet }, reqOpts);
+    },
+    resolveSync(payload) {
+      return ensureMainThreadHandler().handleRequest({ ...payload, id: nextReqId++ });
     },
     cancel,
     terminate,

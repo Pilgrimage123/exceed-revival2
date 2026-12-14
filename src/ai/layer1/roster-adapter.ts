@@ -6,8 +6,10 @@
  * preserving the strict no-cheating invariant (never reading opponent.hand).
  */
 
+import { BayesianUpdater } from './bayesian-updater.ts';
 import { BeliefState } from './belief-state.ts';
-import { CardDescriptor, CardPool, CardType, parseBeforeMoveSpec } from './types.ts';
+import { CompiledBeliefModel } from './probability-engine.ts';
+import { BoardState, CardDescriptor, CardPool, CardType, ObservedAction, parseBeforeMoveSpec } from './types.ts';
 
 /** Raw card shape matching game/cards.js entries. */
 export interface RawExceedCardDef {
@@ -93,6 +95,7 @@ export interface EnginePublicSnapshot {
   readonly knownDeckTop?: readonly string[];
   readonly knownDeckBottom?: readonly string[];
   readonly excludedHandKeys?: readonly string[];
+  readonly observations?: readonly Record<string, any>[] | null;
 }
 
 function toCardDescriptorWithoutIndex(
@@ -309,6 +312,125 @@ export function createBeliefStateFromPublicSnapshot(
   }
 
   return state;
+}
+
+const _sharedBayesianUpdater = new BayesianUpdater();
+
+/**
+ * Builds a tier-appropriate CompiledBeliefModel from an InformationSetSnapshot:
+ *  - 'flat' (Student): conserved zones for legal determinization, zero behavioral weights
+ *  - 'conservation' (Warrior): exact card-counting conservation, zero behavioral weights
+ *  - 'bayesian' (Champion): exact conservation + BayesianUpdater replay of public opponent observations
+ */
+export function buildOpponentBeliefForTier(
+  infoSet: {
+    readonly actor: { readonly pos: number; readonly life: number; readonly characterKey: string };
+    readonly opponent: EnginePublicSnapshot & { readonly pos: number; readonly life: number; readonly gaugeKeys: readonly string[] };
+  },
+  globals: {
+    readonly CHARACTERS: Record<string, RawExceedCharacterDef>;
+    readonly NORMALS: readonly RawExceedCardDef[];
+  },
+  beliefMode: 'flat' | 'conservation' | 'bayesian' = 'bayesian',
+): { pool: CardPool; belief: BeliefState; compiled: CompiledBeliefModel } {
+  const oppChar = globals.CHARACTERS[infoSet.opponent.characterKey];
+  if (!oppChar) {
+    throw new Error(`Unknown opponent characterKey: ${infoSet.opponent.characterKey}`);
+  }
+  const pool = buildCardPoolFromRawData(oppChar, globals.NORMALS);
+  const belief = createBeliefStateFromPublicSnapshot(pool, infoSet.opponent);
+  if (beliefMode !== 'bayesian') {
+    belief.logWeights.fill(0);
+    return { pool, belief, compiled: new CompiledBeliefModel(belief, false) };
+  }
+
+  const obs = infoSet.opponent.observations;
+  if (Array.isArray(obs) && obs.length > 0) {
+    const curDist = Math.max(1, Math.min(8, Math.abs(infoSet.actor.pos - infoSet.opponent.pos)));
+    const actorChar = globals.CHARACTERS[infoSet.actor.characterKey];
+    const threatSet = new Set<number>([1, 2]);
+    if (actorChar && Array.isArray(actorChar.specials)) {
+      for (const s of actorChar.specials) {
+        if (!s || s.alwaysMiss || !Array.isArray(s.range)) continue;
+        for (let d = s.range[0]; d <= s.range[1]; d++) {
+          if (d >= 1 && d <= 8) threatSet.add(d);
+        }
+      }
+    }
+    const baseBoard: BoardState = {
+      currentDist: curDist,
+      ourThreatRanges: Array.from(threatSet),
+      oppGaugeCount: infoSet.opponent.gaugeKeys ? infoSet.opponent.gaugeKeys.length : 0,
+      oppLife: infoSet.opponent.life ?? 30,
+      ourLife: infoSet.actor.life ?? 30,
+      oppExceeded: !!infoSet.opponent.exceeded,
+      ourPos: infoSet.actor.pos,
+      oppPos: infoSet.opponent.pos,
+      oppEddiePos: (infoSet.opponent as Record<string, any>).eddiePos ?? null,
+    };
+
+    let curBelief = belief;
+    let prevDist = curDist;
+    for (const entry of obs) {
+      if (!entry || typeof entry !== 'object') continue;
+      let mapped: ObservedAction | null = null;
+      const t = entry.type;
+      if (t === 'move' && typeof entry.dist === 'number') {
+        const toDist = Math.max(1, Math.min(8, Math.round(entry.dist)));
+        const fSpent = typeof entry.forceSpent === 'number' ? Math.max(1, entry.forceSpent) : 1;
+        const fromDist =
+          typeof entry.fromDist === 'number'
+            ? Math.max(1, Math.min(8, Math.round(entry.fromDist)))
+            : prevDist !== toDist
+              ? prevDist
+              : Math.min(8, toDist + fSpent);
+        mapped = {
+          type: 'move_paid',
+          fromDist,
+          toDist,
+          forceSpent: fSpent,
+        };
+        prevDist = toDist;
+      } else if (t === 'prepare') {
+        mapped = { type: 'prepare' };
+      } else if (t === 'changecards' || t === 'change_cards') {
+        mapped = { type: 'change_cards' };
+      } else if (t === 'strike' && typeof entry.dist === 'number') {
+        mapped = {
+          type: 'strike_initiated',
+          dist: Math.max(1, Math.min(8, Math.round(entry.dist))),
+          isWildSwing: !!entry.isWildSwing,
+        };
+      } else if (t === 'boost' && typeof entry.cardKey === 'string') {
+        mapped = {
+          type: 'boost_played',
+          cardKey: entry.cardKey,
+          canceled: !!entry.canceled,
+          postBoostDist: typeof entry.postBoostDist === 'number' ? entry.postBoostDist : undefined,
+        };
+      } else if (t === 'force_discard' && typeof entry.discardedKey === 'string' && pool.hasKey(entry.discardedKey)) {
+        mapped = {
+          type: 'force_discard',
+          discardedKey: entry.discardedKey,
+          purpose: entry.purpose || 'move',
+          forceNeeded: typeof entry.forceNeeded === 'number' ? entry.forceNeeded : 1,
+          targetDist: typeof entry.targetDist === 'number' ? entry.targetDist : curDist,
+        };
+      }
+      if (!mapped) continue;
+      try {
+        curBelief = _sharedBayesianUpdater.updateBeliefs(curBelief, mapped, {
+          ...baseBoard,
+          currentDist: typeof entry.dist === 'number' ? Math.max(1, Math.min(8, Math.round(entry.dist))) : baseBoard.currentDist,
+        }).state;
+      } catch {
+        // Ignore stale or out-of-sync historical tells safely
+      }
+    }
+    return { pool, belief: curBelief, compiled: new CompiledBeliefModel(curBelief, false) };
+  }
+
+  return { pool, belief, compiled: new CompiledBeliefModel(belief, false) };
 }
 
 // ===========================================================================

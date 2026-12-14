@@ -274,14 +274,8 @@ test('CPU character actions with triggersStrike actually initiate a Strike (Baik
       const g = new GameController('ryu', 'baiken', 'champion');
       G = g;
       g.confirmMulligan();
-      const origChooseAction = chooseAction;
-      chooseAction = () => ({ type: 'action' });
-      try {
-        g.engine.active = g.aiId;
-        g.runAITurn();
-      } finally {
-        chooseAction = origChooseAction;
-      }
+      g.engine.active = g.aiId;
+      g._executeCpuAction({ type: 'action' });
       return {
         mode: g.mode,
         actionStrikeThisTurn: g.ai().turnState.actionStrikeThisTurn,
@@ -945,12 +939,12 @@ test('Recommended beginner roster includes 6 Low-Difficulty / Low-Complexity fig
       renderCharSelect();
       const charCardsHtml = document.getElementById('charCards').innerHTML;
       const hasRecGridClass = charCardsHtml.includes('char-cards char-cards-recommended');
-      const recCardCount = (charCardsHtml.match(/class="fighter-card"/g) || []).length;
+      const recCardCount = (charCardsHtml.match(/class="fighter-card[ "]/g) || []).length;
       const collapsedToggleShows43 = charCardsHtml.includes('Show all 43 fighters');
 
       toggleRosterExpanded();
       const expandedHtml = document.getElementById('charCards').innerHTML;
-      const expandedCardCount = (expandedHtml.match(/class="fighter-card"/g) || []).length;
+      const expandedCardCount = (expandedHtml.match(/class="fighter-card[ "]/g) || []).length;
 
       renderAiCharSelect();
       const aiHtml = document.getElementById('aiCharCards').innerHTML;
