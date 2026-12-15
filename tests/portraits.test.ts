@@ -126,10 +126,10 @@ function loadPortraitsAndRoster() {
   };
 }
 
-test('Portrait Manifest covers all 43 CHARACTERS with valid Source Art paths and status invariants', () => {
+test('Portrait Manifest covers all 46 CHARACTERS with valid Source Art paths and status invariants', () => {
   const { characters, photos, headshots, manifest } = loadPortraitsAndRoster();
   const rosterKeys = Object.keys(characters);
-  assert.equal(rosterKeys.length, 43, 'Expected 43 CHARACTERS');
+  assert.equal(rosterKeys.length, 46, 'Expected 46 CHARACTERS');
   assert.equal(manifest.version, 1);
   assert.ok(manifest.fighters && typeof manifest.fighters === 'object');
 
@@ -228,7 +228,7 @@ test('1:1 square portrait pipeline math preserves 480x720 inner band, distortion
 test('Pop-out fighters have valid 720x720 alpha WebP base+overhang layers, locked hashes, and clean applyOverhangMask behavior', () => {
   const { popouts, manifest } = loadPortraitsAndRoster();
   const allFighterKeys = Object.keys(manifest.fighters);
-  assert.equal(allFighterKeys.length, 43, `Expected 43 fighters in manifest (got ${allFighterKeys.length})`);
+  assert.equal(allFighterKeys.length, 46, `Expected 46 fighters in manifest (got ${allFighterKeys.length})`);
   for (const key of allFighterKeys) {
     assert.equal(manifest.fighters[key]?.popout?.enabled, true, `Expected ${key} pop-out to be enabled in manifest`);
     assert.equal(manifest.fighters[key]?.locked, true, `Expected ${key} to be locked after verification`);
@@ -509,6 +509,38 @@ test('PortraitTester preserves Original Cammy as Universal Reference alongside L
   ctx.PortraitTester.setCompareKey('millia');
   assert.equal(ctx.PortraitTester.state.compareKey, 'millia');
 });
+
+test('Fast WebP portrait delivery variants exist for all 46 fighters and reduce transfer size', () => {
+  const { characters } = loadPortraitsAndRoster();
+  const fastRoot = path.join(ROOT, 'public', 'assets', 'portraits', 'fast');
+  const keys = Object.keys(characters);
+  assert.equal(keys.length, 46);
+
+  let origBytes = 0;
+  let fastBytes = 0;
+
+  for (const key of keys) {
+    const checks: Array<[string, string]> = [
+      [path.join(ROOT, 'public', 'assets', 'portraits', 'photos', `${key}.jpg`), path.join(fastRoot, 'photos', `${key}.webp`)],
+      [path.join(ROOT, 'public', 'assets', 'portraits', 'headshots', `${key}.jpg`), path.join(fastRoot, 'headshots', `${key}.webp`)],
+      [path.join(ROOT, 'public', 'assets', 'portraits', 'popouts', `${key}_base.webp`), path.join(fastRoot, 'popouts', `${key}_base.webp`)],
+      [path.join(ROOT, 'public', 'assets', 'portraits', 'popouts', `${key}_overhang.webp`), path.join(fastRoot, 'popouts', `${key}_overhang.webp`)],
+    ];
+    for (const [srcPath, dstPath] of checks) {
+      assert.ok(fs.existsSync(dstPath), `Missing fast WebP variant: ${dstPath}`);
+      const srcSize = fs.statSync(srcPath).size;
+      const dstBuf = fs.readFileSync(dstPath);
+      const dim = parseWebpDimensions(dstBuf);
+      assert.ok(dim.width >= 320 && dim.height >= 320, `Unexpected fast WebP dimensions for ${dstPath}: ${dim.width}x${dim.height}`);
+      assert.ok(dstBuf.length < srcSize, `Expected fast WebP (${dstBuf.length}B) to be smaller than canonical (${srcSize}B) for ${dstPath}`);
+      origBytes += srcSize;
+      fastBytes += dstBuf.length;
+    }
+  }
+
+  assert.ok(fastBytes < origBytes * 0.45, `Expected fast WebP portrait suite to save >55% bytes (${fastBytes} vs ${origBytes})`);
+});
+
 
 
 

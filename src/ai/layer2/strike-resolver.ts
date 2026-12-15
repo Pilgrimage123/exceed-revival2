@@ -108,9 +108,11 @@ export class StrikeTranspositionCache implements StrikeTranspositionCacheLike {
 export function makeStrikeActionId(a: Omit<StrikeAction, 'id'>): string {
   const base = a.kind === 'wild_swing' ? 'ws' : `${a.kind}:${a.cardKey}`;
   const flags =
+    (a.fromChargedCard ? '+ch' : '') +
     (a.spendCrit ? '+c' : '') +
     (a.faceUp ? '+f' : '') +
-    (a.spendSetTimeOption ? '+o' : '');
+    (a.spendSetTimeOption ? '+o' : '') +
+    (a.fuhaSpent && a.fuhaSpent > 0 ? `+fu${a.fuhaSpent}` : '');
   return base + flags;
 }
 
@@ -175,6 +177,10 @@ function buildCombatPrefix(
     opp.hand.length,
     me.reshuffleUsed ? 1 : 0,
     opp.reshuffleUsed ? 1 : 0,
+    me.chargedCard ? me.chargedCard.key : '-',
+    opp.chargedCard ? 1 : 0,
+    me.fuhaCards ? me.fuhaCards.length : 0,
+    opp.fuhaCards ? opp.fuhaCards.length : 0,
   ].join('|');
 }
 
@@ -199,8 +205,8 @@ export function enumerateActorStrikeActions(
   const charDef = globals.CHARACTERS[player.characterKey] as Record<string, any> | undefined;
   const oppCharDef = globals.CHARACTERS[opp.characterKey] as Record<string, any> | undefined;
 
-  // Forced Wild Swing (e.g., opponent initiated with GG Focus boost)
-  if (!isInitiator && engine.mustWildSwing(opp, player)) {
+  // Forced Wild Swing (e.g., opponent initiated with GG Focus boost) — unless actor has a Charged Card
+  if (!player.chargedCard && !isInitiator && engine.mustWildSwing(opp, player)) {
     return [
       makeAction({
         kind: 'wild_swing',
@@ -210,6 +216,7 @@ export function enumerateActorStrikeActions(
         spendCrit: false,
         faceUp: false,
         spendSetTimeOption: false,
+        ...(charDef?.hasFuha ? { fuhaSpent: 0 } : {}),
       }),
     ];
   }
@@ -233,15 +240,20 @@ export function enumerateActorStrikeActions(
 
   const actions: StrikeAction[] = [];
 
-  const emitVariants = (kind: 'single' | 'ex', card: Layer2CardInstance, cardsCommitted: 1 | 2) => {
+  const emitVariants = (
+    kind: 'single' | 'ex',
+    card: Layer2CardInstance,
+    cardsCommitted: 0 | 1 | 2,
+    fromChargedCard = false,
+  ) => {
     const baseGauge = card.gaugeCost || 0;
-    if (baseGauge > gaugeCount) return;
-    if (!engine.isValidStrikeCard(player, card)) return;
+    if (!fromChargedCard && baseGauge > gaugeCount) return;
+    if (!fromChargedCard && !engine.isValidStrikeCard(player, card)) return;
 
     const freeCrit = !!(opts.pendingFreeCritical || engine.hasFreeCriticalBoost(player, card));
     const hasCrit = cardHasMechanicalCritical(card, charDef, oppCharDef, false);
     const critOptions: boolean[] = [false];
-    if (hasCrit && (freeCrit || (canPayCrit && gaugeCount >= baseGauge + 1))) {
+    if (baseGauge <= gaugeCount && hasCrit && (freeCrit || (canPayCrit && gaugeCount >= baseGauge + 1))) {
       if (freeCrit) {
         // Free Critical strictly dominates not taking free Critical
         critOptions.length = 0;
@@ -275,27 +287,58 @@ export function enumerateActorStrikeActions(
       }
     }
 
+    const hasFuhaChar = !!(charDef && charDef.hasFuha);
+    const fuhaStored = hasFuhaChar && player.fuhaCards ? player.fuhaCards.length : 0;
+    const fuhaOptions: number[] = [0];
+    if (fuhaStored > 0 && !card.alwaysMiss) {
+      if (card.allowsExtraFuhaSpend) {
+        for (let f = 1; f <= fuhaStored; f++) fuhaOptions.push(f);
+      } else if (!player.exceeded) {
+        fuhaOptions.push(1);
+      }
+    }
+
     for (const spendCrit of critOptions) {
       const critCost = spendCrit && !freeCrit ? 1 : 0;
       for (const faceUp of faceUpOptions) {
         for (const spendSetTimeOption of setOptOptions) {
           const optGauge = spendSetTimeOption && setOptOffer?.cost?.gauge ? setOptOffer.cost.gauge : 0;
-          if (baseGauge + critCost + optGauge > gaugeCount) continue;
-          actions.push(
-            makeAction({
-              kind,
-              cardKey: card.key,
-              gaugeCost: baseGauge + critCost + optGauge,
-              cardsCommitted,
-              spendCrit,
-              faceUp,
-              spendSetTimeOption,
-            }),
-          );
+          if (!fromChargedCard && baseGauge + critCost + optGauge > gaugeCount) continue;
+          for (const fuhaSpent of fuhaOptions) {
+            actions.push(
+              makeAction({
+                kind,
+                cardKey: card.key,
+                gaugeCost: Math.min(gaugeCount, baseGauge + critCost + optGauge),
+                cardsCommitted,
+                spendCrit,
+                faceUp,
+                spendSetTimeOption,
+                ...(fromChargedCard ? { fromChargedCard: true } : {}),
+                ...(hasFuhaChar ? { fuhaSpent } : {}),
+              }),
+            );
+          }
         }
       }
     }
   };
+
+  // Balrog's Charged Card: mandatory Strike card (may still be EX'd with a matching copy in hand)
+  if (player.chargedCard) {
+    const ch = player.chargedCard;
+    emitVariants('single', ch, 0, true);
+    const matchingHand = byKey.get(ch.key);
+    if (matchingHand && matchingHand.length >= 1) {
+      const canPayEx = typeof engine.canPayStrikeCard === 'function'
+        ? engine.canPayStrikeCard(player, ch, { isEX: true, secondCard: matchingHand[0] })
+        : ((ch.gaugeCost || 0) + (ch.exExtraGaugeCost || 0) <= gaugeCount);
+      if (canPayEx) {
+        emitVariants('ex', ch, 1, true);
+      }
+    }
+    return actions;
+  }
 
   for (const [key, copies] of byKey.entries()) {
     if (restrictToReading && key !== readingKey) continue;
@@ -318,6 +361,7 @@ export function enumerateActorStrikeActions(
         spendCrit: false,
         faceUp: false,
         spendSetTimeOption: false,
+        ...(charDef?.hasFuha ? { fuhaSpent: 0 } : {}),
       }),
     );
     const hasCritMechanic = !!(
@@ -335,6 +379,7 @@ export function enumerateActorStrikeActions(
           spendCrit: true,
           faceUp: false,
           spendSetTimeOption: false,
+          ...(charDef?.hasFuha ? { fuhaSpent: 0 } : {}),
         }),
       );
     }
@@ -351,6 +396,7 @@ export function enumerateActorStrikeActions(
         spendCrit: false,
         faceUp: false,
         spendSetTimeOption: false,
+        ...(charDef?.hasFuha ? { fuhaSpent: 0 } : {}),
       }),
     );
   }
@@ -413,8 +459,10 @@ function enumerateOpponentCandidates(
     };
   }
 
-  // Case 2: Actor initiated with GG Focus boost -> opponent MUST Wild Swing
-  if (!oppIsInitiator && engine.mustWildSwing(actor, opp)) {
+  const oppHasCharged = !!opp.chargedCard;
+
+  // Case 2: Actor initiated with GG Focus boost -> opponent MUST Wild Swing (unless Charged)
+  if (!oppIsInitiator && !oppHasCharged && engine.mustWildSwing(actor, opp)) {
     const ws = makeAction({
       kind: 'wild_swing',
       cardKey: null,
@@ -434,6 +482,8 @@ function enumerateOpponentCandidates(
 
   const gaugeCount = engine.gaugeCount(opp);
   const canPayCrit = engine.canPayCritical(opp);
+  const oppHasFuhaChar = !!(oppChar && oppChar.hasFuha);
+  const oppFuhaStored = oppHasFuhaChar && Array.isArray(opp.fuhaCards) ? opp.fuhaCards.length : 0;
   const candidates: OpponentCandidateSpec[] = [];
   const familyIndexByKey = new Map<string, number>();
   const familyIds: number[] = [];
@@ -451,7 +501,7 @@ function enumerateOpponentCandidates(
 
   for (let i = 0; i < pool.size; i++) {
     const desc = pool.cards[i];
-    if (desc.gaugeCost > gaugeCount) continue;
+    if (!oppHasCharged && desc.gaugeCost > gaugeCount) continue;
 
     // Build a probe instance to validate character invalidStrikeCard / critical clauses
     const probeCard = (globals.Engine as unknown as {
@@ -487,45 +537,65 @@ function enumerateOpponentCandidates(
     const critFlags = hasCrit ? [false, true] : [false];
     const faceUpFlags = canFaceUp ? [false, true] : [false];
     const setOptFlags = hasSetOpt ? [false, true] : [false];
+    const oppFuhaOptions: number[] = [0];
+    if (oppFuhaStored > 0 && !probeCard.alwaysMiss) {
+      if (probeCard.allowsExtraFuhaSpend) {
+        for (let f = 1; f <= oppFuhaStored; f++) oppFuhaOptions.push(f);
+      } else if (!opp.exceeded) {
+        oppFuhaOptions.push(1);
+      }
+    }
+
+    const exGaugeNeeded = desc.gaugeCost + (Number((probeCard as Record<string, any>).exExtraGaugeCost) || 0);
 
     for (const spendCrit of critFlags) {
       const cCost = spendCrit ? 1 : 0;
       for (const faceUp of faceUpFlags) {
         for (const spendSetTimeOption of setOptFlags) {
           const oCost = spendSetTimeOption ? setOptGauge : 0;
-          if (desc.gaugeCost + cCost + oCost > gaugeCount) continue;
-          // Single-card column
-          candidates.push({
-            action: makeAction({
-              kind: 'single',
-              cardKey: desc.key,
-              gaugeCost: desc.gaugeCost + cCost + oCost,
-              cardsCommitted: 1,
-              spendCrit,
-              faceUp,
-              spendSetTimeOption,
-            }),
-            cap: breakdown.probAtLeastOne,
-            familyKey: desc.key,
-          });
-          familyIds.push(famIdx);
-
-          // EX column when P(H_c >= 2) > 0
-          if (breakdown.probExReady > 1e-9 && (opts.mode !== 'waterfill' || breakdown.probExReady >= 0.02)) {
+          if (!oppHasCharged && desc.gaugeCost + cCost + oCost > gaugeCount) continue;
+          for (const fuhaSpent of oppFuhaOptions) {
+            // Single-card column (or mandatory Charged Card column for opponent Balrog)
             candidates.push({
               action: makeAction({
-                kind: 'ex',
+                kind: 'single',
                 cardKey: desc.key,
-                gaugeCost: desc.gaugeCost + cCost + oCost,
-                cardsCommitted: 2,
+                gaugeCost: Math.min(gaugeCount, desc.gaugeCost + cCost + oCost),
+                cardsCommitted: oppHasCharged ? 0 : 1,
                 spendCrit,
                 faceUp,
                 spendSetTimeOption,
+                ...(oppHasCharged ? { fromChargedCard: true } : {}),
+                ...(oppHasFuhaChar ? { fuhaSpent } : {}),
               }),
-              cap: breakdown.probExReady,
+              cap: breakdown.probAtLeastOne,
               familyKey: desc.key,
             });
             familyIds.push(famIdx);
+
+            // EX column when P(H_c >= 2) > 0 (and EX gauge cost is affordable)
+            if (
+              breakdown.probExReady > 1e-9 &&
+              (opts.mode !== 'waterfill' || breakdown.probExReady >= 0.02) &&
+              exGaugeNeeded + cCost + oCost <= gaugeCount
+            ) {
+              candidates.push({
+                action: makeAction({
+                  kind: 'ex',
+                  cardKey: desc.key,
+                  gaugeCost: exGaugeNeeded + cCost + oCost,
+                  cardsCommitted: oppHasCharged ? 1 : 2,
+                  spendCrit,
+                  faceUp,
+                  spendSetTimeOption,
+                  ...(oppHasCharged ? { fromChargedCard: true } : {}),
+                  ...(oppHasFuhaChar ? { fuhaSpent } : {}),
+                }),
+                cap: breakdown.probExReady,
+                familyKey: desc.key,
+              });
+              familyIds.push(famIdx);
+            }
           }
         }
       }
@@ -533,7 +603,7 @@ function enumerateOpponentCandidates(
   }
 
   let wildSwingIndex = -1;
-  if (canPlayerWildSwing(opp) || candidates.length === 0) {
+  if ((!oppHasCharged && canPlayerWildSwing(opp)) || candidates.length === 0) {
     wildSwingIndex = candidates.length;
     const wsFam = registerFamily('__ws__', 1.0);
     candidates.push({
@@ -606,7 +676,7 @@ function commitConcreteAction(
   const opp = sim.P(sim.other(playerId));
   if (!action.cardKey) return null;
 
-  let sel: { card: Layer2CardInstance; fromWildSwing: boolean; exSecondCard?: Layer2CardInstance; faceUp?: boolean; criticalPaid?: boolean } | null;
+  let sel: { card: Layer2CardInstance; fromWildSwing: boolean; exSecondCard?: Layer2CardInstance; faceUp?: boolean; criticalPaid?: boolean; fromChargedCard?: boolean; fuhaSpent?: number } | null;
   if (fromWildSwing) {
     const deckIdx = player.deck.findIndex((c) => c.key === action.cardKey);
     let card: Layer2CardInstance;
@@ -620,6 +690,26 @@ function commitConcreteAction(
     }
     if (!sim.isValidStrikeCard(player, card)) return null;
     sel = { card, fromWildSwing: true };
+  } else if (action.fromChargedCard) {
+    if (isVirtualSide) {
+      const createCard = (globals.Engine as unknown as {
+        createCardInstance: (charKey: string, key: string, uidFn?: () => string) => Layer2CardInstance;
+      }).createCardInstance;
+      if (!player.chargedCard || player.chargedCard.key !== action.cardKey) {
+        player.chargedCard = createCard(player.characterKey, action.cardKey, () => `v_ch_${player.id}_${action.cardKey}`);
+      }
+      if (action.kind === 'ex') {
+        ensureVirtualCardCopiesInHand(sim, player, action.cardKey, 1, globals);
+      }
+    }
+    if (!player.chargedCard) return null;
+    let choice: Record<string, unknown> = { type: 'charged' };
+    if (action.kind === 'ex') {
+      const match = player.hand.find((c) => c.key === player.chargedCard!.key);
+      if (match) choice = { type: 'ex_charged', uid2: match.uid };
+    }
+    sel = sim.resolveStrikeCardSelection(player, choice);
+    if (!sel) return null;
   } else {
     const neededCopies: 1 | 2 = action.kind === 'ex' ? 2 : 1;
     let copies: Layer2CardInstance[];
@@ -663,6 +753,14 @@ function commitConcreteAction(
     sel.criticalPaid = true;
   } else {
     sel.criticalPaid = false;
+  }
+  if (!fromWildSwing && action.fuhaSpent && action.fuhaSpent > 0 && typeof sim.spendFuha === 'function') {
+    const stored = player.fuhaCards ? player.fuhaCards.length : 0;
+    const actual = Math.min(action.fuhaSpent, stored);
+    if (actual > 0) {
+      sim.spendFuha(player, actual);
+      sel.fuhaSpent = actual;
+    }
   }
   return sel;
 }
@@ -850,6 +948,7 @@ function normalizeOpponentSnapshotForStrike(
   bump(oppSnap.gaugeKeys);
   bump(oppSnap.boostKeys);
   bump(oppSnap.sealedKeys);
+  bump(oppSnap.fuhaKeys);
   bump(oppSnap.overdriveKeys);
 
   for (let i = 0; i < oppPool.size; i++) {
@@ -867,7 +966,8 @@ function normalizeOpponentSnapshotForStrike(
     expectedPoolCards += Math.max(0, desc.totalCopies - pub - oop);
   }
 
-  let deficit = expectedPoolCards - (oppSnap.handCount + oppSnap.deckCount);
+  const chargedCount = oppSnap.hasChargedCard ? 1 : 0;
+  let deficit = expectedPoolCards - (oppSnap.handCount + oppSnap.deckCount + chargedCount);
   if (deficit <= 0) return oppSnap;
 
   const revealedStrike: string[] = [];
@@ -1051,7 +1151,9 @@ export function solveStrike(
       let bestScore = -Infinity;
       for (let i = 0; i < actions.length; i++) {
         const act = actions[i];
-        const card = act.cardKey ? actorP.hand.find((c) => c.key === act.cardKey) : null;
+        const card = act.fromChargedCard && actorP.chargedCard
+          ? actorP.chargedCard
+          : (act.cardKey ? actorP.hand.find((c) => c.key === act.cardKey) : null);
         const pBias = scorePersonaStrikeBias(act, card, baseEngine, actorP, oppP, aChar, actorInitiates, personaWeight);
         const sc = entries[i].expectedValue + pBias;
         if (sc > bestScore + 1e-12) {
@@ -1066,7 +1168,9 @@ export function solveStrike(
     let wSum = 0;
     for (let i = 0; i < actions.length; i++) {
       const act = actions[i];
-      const card = act.cardKey ? actorP.hand.find((c) => c.key === act.cardKey) : null;
+      const card = act.fromChargedCard && actorP.chargedCard
+        ? actorP.chargedCard
+        : (act.cardKey ? actorP.hand.find((c) => c.key === act.cardKey) : null);
       const pBias = scorePersonaStrikeBias(act, card, baseEngine, actorP, oppP, aChar, actorInitiates, personaWeight);
       const w = Math.pow(Math.max(0, strategy[i]) + 1e-4, strikeSharpening) * Math.exp(pBias * 0.75);
       weights[i] = w;

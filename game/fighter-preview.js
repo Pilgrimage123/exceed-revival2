@@ -15,7 +15,7 @@ var FighterPreview = (() => {
     inspectedDeckFilter: null,
   };
 
-  // Canonical Mechanical Complexity ratings for all 43 playable fighters (Section 1 of fighter_rating.md)
+  // Canonical Mechanical Complexity ratings for all 46 playable fighters (Section 1 of fighter_rating.md)
   // Measures rules machinery, extra zones/tokens, non-standard deck rules, and interactive engine prompts.
   const FIGHTER_COMPLEXITY = {
     zato1:      { score: 5.0, stars: '★★★★★', rank: 1,  tier: 'Master',       hook: 'Eddie (eddiePos) — third board token with two space pickers, Eddie-origin range math, and post-Special removal' },
@@ -32,38 +32,41 @@ var FighterPreview = (() => {
     goldlewis:  { score: 3.5, stars: '★★★½',  rank: 12, tier: 'High',         hook: 'Non-standard 36-card deck with 10 distinct kit cards, 9-card hand limit, +2 opening hand draw, and four boost choices' },
     cammy:      { score: 3.5, stars: '★★★½',  rank: 13, tier: 'High',         hook: 'Pass-through range inclusion (sideSwapRangeInclude), stacked range-immunity windows, and sustain cleanup prompt' },
     dhalsim:    { score: 3.5, stars: '★★★½',  rank: 14, tier: 'High',         hook: '+1~1 RNG shifted onto all Normals, free top-4 and top-3 deck digs (Yoga Meditation & Agni’s Discipline), 3-space Yoga Teleport, and free Criticals at Range 3+ in Exceed' },
-    jin:        { score: 3.0, stars: '★★★',   rank: 15, tier: 'Intermediate', hook: 'Set-time 1-Gauge prompt for After: Draw 2, Exceed on-hit forced discard, Overdrive draw loop, and five strike boosts' },
-    mbison:     { score: 3.0, stars: '★★★',   rank: 16, tier: 'Intermediate', hook: 'Bespoke multi-card hand-to-Gauge selection mode (1–3 cards) with replacement draws and immediate Exceed Action prompt' },
-    testament:  { score: 3.0, stars: '★★★',   rank: 17, tier: 'Intermediate', hook: 'Character-level normalsHitHook prompting for optional Push or Pull 1 on every connecting Normal (+Draw 1 in Exceed)' },
-    chunli:     { score: 3.0, stars: '★★★',   rank: 18, tier: 'Intermediate', hook: 'Retreat-after-Boost prompt ordered before follow-up Strikes, plus dynamic Exceed +0~1 RNG per Continuous Boost' },
-    millia:     { score: 3.0, stars: '★★★',   rank: 19, tier: 'Intermediate', hook: 'Post-strike generator opening a 3- or 4-option tactical menu whenever the opponent is stunned, plus two boost choices' },
-    taokaka:    { score: 3.0, stars: '★★★',   rank: 20, tier: 'Intermediate', hook: 'Before-Strike mandatory Advance 2 chained into optional 1-Force Retreat 2 prompt, Overdrive move, and six strike boosts' },
-    blanka:     { score: 3.0, stars: '★★★',   rank: 21, tier: 'Intermediate', hook: 'Surprise Hop (1F Advance 1–2 cross-up Strike), Exceed free pass-through Move Strikes + cross-up/Range-1 Life drain, and Wild Fang Force-for-Power' },
-    zangief:    { score: 2.5, stars: '★★½',   rank: 22, tier: 'Moderate',     hook: 'Range-1 conditional Critical stat grant (+1/+3 POW, +1 SPD), Exceed Pull 2, pass-through block, and throw placement' },
-    nagoriyuki: { score: 2.5, stars: '★★½',   rank: 23, tier: 'Moderate',     hook: 'Zero active prompts; automated hooks (forced Reshuffle Exceed, Special draw-4/discard-2, Exceed Special lockout & self-damage)' },
-    baiken:     { score: 2.5, stars: '★★½',   rank: 24, tier: 'Moderate',     hook: 'Paid 1-Force Pull 2 + Strike Character Action and a passive "3 or fewer cards in hand" threshold check across her kit' },
-    chipp:      { score: 2.5, stars: '★★½',   rank: 25, tier: 'Moderate',     hook: 'Unconditional post-strike Advance or Retreat 1 prompt after every exchange and an on-Cancel draw prompt in Exceed' },
-    vega:       { score: 2.5, stars: '★★½',   rank: 26, tier: 'Moderate',     hook: 'Edge-of-arena passive check (spaces 1 & 9 grant +2/+3 POW, +1 SPD on Specials/Ultras) plus four boost choices' },
-    leo:        { score: 2.5, stars: '★★½',   rank: 27, tier: 'Moderate',     hook: 'Post-strike prompt for free Exceed on stun, Wild Swing stat bonus in Exceed, and automatic Revert on non-Strike turns' },
-    sol:        { score: 2.5, stars: '★★½',   rank: 28, tier: 'Moderate',     hook: 'Tracks canceledThisTurn to grant +1/+2 POW on Strikes after any Cancel, paired with Cancelable Boost chaining' },
-    noel:       { score: 2.5, stars: '★★½',   rank: 29, tier: 'Moderate',     hook: 'Set-time 1-Gauge prompt for +1 SPD when initiating, Exceed +1 SPD & Advantage, Overdrive step, and six strike boosts' },
-    dan:        { score: 2.5, stars: '★★½',   rank: 30, tier: 'Moderate',     hook: 'Wild Swing Critical modifier (+1 POW, +1 SPD) paired with random hand-discard and top-deck gamble hooks' },
-    ramlethal:  { score: 2.5, stars: '★★½',   rank: 31, tier: 'Moderate',     hook: 'Set-time 2-Force prompt to stretch any attack by +0~1 RNG (+1 POW in Exceed) and an optional Force spend on Dauro' },
-    sagat:      { score: 2.5, stars: '★★½',   rank: 32, tier: 'Moderate',     hook: 'Optional face-up Strike initiation (revealing set card publicly for +1 SPD, plus +1 POW in Exceed) and SF Criticals' },
-    akuma:      { score: 2.5, stars: '★★½',   rank: 33, tier: 'Moderate',     hook: 'Symmetric Critical modifier granting +2/+3 POW to both players simultaneously when Critical is paid' },
-    guile:      { score: 2.5, stars: '★★½',   rank: 34, tier: 'Moderate',     hook: 'Modifies Change Cards so the first Gauge spent generates +2 extra Force, plus an Exceed follow-up Strike prompt' },
-    ragna:      { score: 2.5, stars: '★★½',   rank: 35, tier: 'Moderate',     hook: 'Universal on-hit lifesteal hook (+1/+2 Life), Exceed draw/close/Strike sequence, Overdrive Push prompt, and Astral Heat' },
-    tager:      { score: 2.0, stars: '★★',    rank: 36, tier: 'Moderate',     hook: 'Static selfMoveCap: 2 clamp on Advance/Retreat effects, set-time 1-Gauge Pull 2 prompt, and Overdrive Pull 2' },
-    ino:        { score: 2.0, stars: '★★',    rank: 37, tier: 'Moderate',     hook: 'Paid 1-Force Character Action (Advance 2 and initiate a Strike, adding +1 POW in Exceed) and Cancelable GG boosts' },
-    ky:         { score: 2.0, stars: '★★',    rank: 38, tier: 'Moderate',     hook: 'Once-per-turn on-Cancel trigger (Advance or Retreat 1, plus Draw 1 in Exceed) and Range 2 speed bonus on Stun Dipper' },
-    may:        { score: 2.0, stars: '★★',    rank: 39, tier: 'Moderate',     hook: 'Single set-time 1-Force prompt when initiating a Strike for flat +1/+2 POW and an Exceed Draw 2 + Strike trigger' },
-    ken:        { score: 2.0, stars: '★★',    rank: 40, tier: 'Moderate',     hook: 'One-button Character Action (Close 1, draw 1, adding optional Strike in Exceed) and initiator-conditional stat bonuses' },
-    ryu:        { score: 1.5, stars: '★½',    rank: 41, tier: 'Low',          hook: 'Baseline shoto template: Action: Move 1 (+Draw 1 in Exceed), standard SF Criticals, and one Hadoken recycle prompt' },
-    potemkin:   { score: 1.5, stars: '★½',    rank: 42, tier: 'Low',          hook: 'Zero character prompts or custom actions; a single automatic +1/+2 POW & ARM bonus when initiating at Range 1' },
-    giovanna:   { score: 1.5, stars: '★½',    rank: 43, tier: 'Low',          hook: 'Direct rushdown Action: initiate a Strike with automatic Hit: Draw 1 (+1 POW & Draw 2 in Exceed)' },
+    juri:       { score: 3.5, stars: '★★★½',  rank: 15, tier: 'High',         hook: 'Dedicated face-up Fuha zone (max 3), set-time Fuha spend for +1 SPD + Fuha clauses, Exceed auto-Fuha install, multi-Fuha Ultra spend, and commit-before-reveal Pure Sadism' },
+    jin:        { score: 3.0, stars: '★★★',   rank: 16, tier: 'Intermediate', hook: 'Set-time 1-Gauge prompt for After: Draw 2, Exceed on-hit forced discard, Overdrive draw loop, and five strike boosts' },
+    mbison:     { score: 3.0, stars: '★★★',   rank: 17, tier: 'Intermediate', hook: 'Bespoke multi-card hand-to-Gauge selection mode (1–3 cards) with replacement draws and immediate Exceed Action prompt' },
+    testament:  { score: 3.0, stars: '★★★',   rank: 18, tier: 'Intermediate', hook: 'Character-level normalsHitHook prompting for optional Push or Pull 1 on every connecting Normal (+Draw 1 in Exceed)' },
+    chunli:     { score: 3.0, stars: '★★★',   rank: 19, tier: 'Intermediate', hook: 'Retreat-after-Boost prompt ordered before follow-up Strikes, plus dynamic Exceed +0~1 RNG per Continuous Boost' },
+    millia:     { score: 3.0, stars: '★★★',   rank: 20, tier: 'Intermediate', hook: 'Post-strike generator opening a 3- or 4-option tactical menu whenever the opponent is stunned, plus two boost choices' },
+    taokaka:    { score: 3.0, stars: '★★★',   rank: 21, tier: 'Intermediate', hook: 'Before-Strike mandatory Advance 2 chained into optional 1-Force Retreat 2 prompt, Overdrive move, and six strike boosts' },
+    blanka:     { score: 3.0, stars: '★★★',   rank: 22, tier: 'Intermediate', hook: 'Surprise Hop (1F Advance 1–2 cross-up Strike), Exceed free pass-through Move Strikes + cross-up/Range-1 Life drain, and Wild Fang Force-for-Power' },
+    balrog:     { score: 3.0, stars: '★★★',   rank: 23, tier: 'Intermediate', hook: 'Private face-down Charge Punch zone (max 1) forcing next Strike usage with +2/+3 POW and +1/+2 GRD, EX pairing with Charged cards, and kit punch windup bonuses' },
+    ehonda:     { score: 3.0, stars: '★★★',   rank: 24, tier: 'Intermediate', hook: 'Once-per-Strike Edge of the Dohyo wall-push Life loss (non-stun), Exceed optional Push 1 on every hit, Oicho Throw Pull 0–1 then Push 2, and Salt Throw full-arena Continuous Boost wipe' },
+    zangief:    { score: 2.5, stars: '★★½',   rank: 25, tier: 'Moderate',     hook: 'Range-1 conditional Critical stat grant (+1/+3 POW, +1 SPD), Exceed Pull 2, pass-through block, and throw placement' },
+    nagoriyuki: { score: 2.5, stars: '★★½',   rank: 26, tier: 'Moderate',     hook: 'Zero active prompts; automated hooks (forced Reshuffle Exceed, Special draw-4/discard-2, Exceed Special lockout & self-damage)' },
+    baiken:     { score: 2.5, stars: '★★½',   rank: 27, tier: 'Moderate',     hook: 'Paid 1-Force Pull 2 + Strike Character Action and a passive "3 or fewer cards in hand" threshold check across her kit' },
+    chipp:      { score: 2.5, stars: '★★½',   rank: 28, tier: 'Moderate',     hook: 'Unconditional post-strike Advance or Retreat 1 prompt after every exchange and an on-Cancel draw prompt in Exceed' },
+    vega:       { score: 2.5, stars: '★★½',   rank: 29, tier: 'Moderate',     hook: 'Edge-of-arena passive check (spaces 1 & 9 grant +2/+3 POW, +1 SPD on Specials/Ultras) plus four boost choices' },
+    leo:        { score: 2.5, stars: '★★½',   rank: 30, tier: 'Moderate',     hook: 'Post-strike prompt for free Exceed on stun, Wild Swing stat bonus in Exceed, and automatic Revert on non-Strike turns' },
+    sol:        { score: 2.5, stars: '★★½',   rank: 31, tier: 'Moderate',     hook: 'Tracks canceledThisTurn to grant +1/+2 POW on Strikes after any Cancel, paired with Cancelable Boost chaining' },
+    noel:       { score: 2.5, stars: '★★½',   rank: 32, tier: 'Moderate',     hook: 'Set-time 1-Gauge prompt for +1 SPD when initiating, Exceed +1 SPD & Advantage, Overdrive step, and six strike boosts' },
+    dan:        { score: 2.5, stars: '★★½',   rank: 33, tier: 'Moderate',     hook: 'Wild Swing Critical modifier (+1 POW, +1 SPD) paired with random hand-discard and top-deck gamble hooks' },
+    ramlethal:  { score: 2.5, stars: '★★½',   rank: 34, tier: 'Moderate',     hook: 'Set-time 2-Force prompt to stretch any attack by +0~1 RNG (+1 POW in Exceed) and an optional Force spend on Dauro' },
+    sagat:      { score: 2.5, stars: '★★½',   rank: 35, tier: 'Moderate',     hook: 'Optional face-up Strike initiation (revealing set card publicly for +1 SPD, plus +1 POW in Exceed) and SF Criticals' },
+    akuma:      { score: 2.5, stars: '★★½',   rank: 36, tier: 'Moderate',     hook: 'Symmetric Critical modifier granting +2/+3 POW to both players simultaneously when Critical is paid' },
+    guile:      { score: 2.5, stars: '★★½',   rank: 37, tier: 'Moderate',     hook: 'Modifies Change Cards so the first Gauge spent generates +2 extra Force, plus an Exceed follow-up Strike prompt' },
+    ragna:      { score: 2.5, stars: '★★½',   rank: 38, tier: 'Moderate',     hook: 'Universal on-hit lifesteal hook (+1/+2 Life), Exceed draw/close/Strike sequence, Overdrive Push prompt, and Astral Heat' },
+    tager:      { score: 2.0, stars: '★★',    rank: 39, tier: 'Moderate',     hook: 'Static selfMoveCap: 2 clamp on Advance/Retreat effects, set-time 1-Gauge Pull 2 prompt, and Overdrive Pull 2' },
+    ino:        { score: 2.0, stars: '★★',    rank: 40, tier: 'Moderate',     hook: 'Paid 1-Force Character Action (Advance 2 and initiate a Strike, adding +1 POW in Exceed) and Cancelable GG boosts' },
+    ky:         { score: 2.0, stars: '★★',    rank: 41, tier: 'Moderate',     hook: 'Once-per-turn on-Cancel trigger (Advance or Retreat 1, plus Draw 1 in Exceed) and Range 2 speed bonus on Stun Dipper' },
+    may:        { score: 2.0, stars: '★★',    rank: 42, tier: 'Moderate',     hook: 'Single set-time 1-Force prompt when initiating a Strike for flat +1/+2 POW and an Exceed Draw 2 + Strike trigger' },
+    ken:        { score: 2.0, stars: '★★',    rank: 43, tier: 'Moderate',     hook: 'One-button Character Action (Close 1, draw 1, adding optional Strike in Exceed) and initiator-conditional stat bonuses' },
+    ryu:        { score: 1.5, stars: '★½',    rank: 44, tier: 'Low',          hook: 'Baseline shoto template: Action: Move 1 (+Draw 1 in Exceed), standard SF Criticals, and one Hadoken recycle prompt' },
+    potemkin:   { score: 1.5, stars: '★½',    rank: 45, tier: 'Low',          hook: 'Zero character prompts or custom actions; a single automatic +1/+2 POW & ARM bonus when initiating at Range 1' },
+    giovanna:   { score: 1.5, stars: '★½',    rank: 46, tier: 'Low',          hook: 'Direct rushdown Action: initiate a Strike with automatic Hit: Draw 1 (+1 POW & Draw 2 in Exceed)' },
   };
 
-  // Canonical Play Difficulty (Náročnost hraní / Pilot Difficulty) ratings for all 43 fighters (Section 2 of fighter_rating.md)
+  // Canonical Play Difficulty (Náročnost hraní / Pilot Difficulty) ratings for all 46 fighters (Section 2 of fighter_rating.md)
   // Measures tactical execution demand, spacing/resource error margins, self-bricking risk, and multi-turn setup pressure.
   const FIGHTER_DIFFICULTY = {
     zato1:      { score: 5.0, stars: '★★★★★', rank: 1,  tier: 'Master',       hook: 'Must choreograph a two-step plant-with-Normals / spend-with-Specials cycle while protecting Zato on two spatial fronts' },
@@ -87,28 +90,31 @@ var FighterPreview = (() => {
     sol:        { score: 3.5, stars: '★★★½',  rank: 19, tier: 'High',         hook: 'Must balance burning Gauge on Cancel chains for +1/+2 POW burst against starving his 3-Gauge Exceed and Ultra finishers' },
     noel:       { score: 3.5, stars: '★★★½',  rank: 20, tier: 'High',         hook: 'Paying 1 Gauge at set time for +1 SPD is an economy trap unless +1 SPD flips the exact initiative breakpoint' },
     blanka:     { score: 3.5, stars: '★★★½',  rank: 21, tier: 'High',         hook: 'High-tempo cross-up geometry: overshooting Rolling Attack or mistiming Surprise Hop leaves him stranded, while Exceed turns every pass-through into lethal pressure' },
-    testament:  { score: 3.0, stars: '★★★',   rank: 22, tier: 'Intermediate', hook: 'Rewards methodical midrange spacing, using every Normal hit’s Push or Pull 1 to nudge foes outside their sweet spot' },
-    chunli:     { score: 3.0, stars: '★★★',   rank: 23, tier: 'Intermediate', hook: 'Modest single-hit damage requires weaving post-boost 1-space retreats and Continuous Boost stacks to win by spacing' },
-    dan:        { score: 3.0, stars: '★★★',   rank: 24, tier: 'Intermediate', hook: 'High-variance self-discards and blind Critical Wild Swings require knowing when to gamble versus setting stable hand attacks' },
-    sagat:      { score: 3.0, stars: '★★★',   rank: 25, tier: 'Intermediate', hook: 'Face-up Strikes buy +1 SPD initiative at the cost of revealing your exact card, requiring careful counter-punish reads' },
-    akuma:      { score: 3.0, stars: '★★★',   rank: 26, tier: 'Intermediate', hook: 'Paying Critical grants +2/+3 POW to both players; triggering it without a Speed or Stun edge hands over lethal counter-damage' },
-    ino:        { score: 3.0, stars: '★★★',   rank: 27, tier: 'Intermediate', hook: 'Her 1-Force Advance 2 + Strike Action closes in easily, but fragile defense means diving into high-Armor hands is punished' },
-    platinum:   { score: 2.5, stars: '★★½',   rank: 28, tier: 'Moderate',     hook: 'Despite intricate cleanup rules, revealing and accepting free deck-top Continuous Boosts after every clash is nearly pure upside' },
-    bang:       { score: 2.5, stars: '★★½',   rank: 29, tier: 'Moderate',     hook: 'Top-2 deck-sifting Action and Overdrive multi-copy recursion automatically filter draws and assemble high-power EX attacks' },
-    zangief:    { score: 2.5, stars: '★★½',   rank: 30, tier: 'Moderate',     hook: 'Focused brawler objective (reach Range 1 and cash in +1/+3 POW Criticals) backed by heavy Armor/Guard that forgives chip' },
-    ramlethal:  { score: 2.5, stars: '★★½',   rank: 31, tier: 'Moderate',     hook: 'Paying 2 Force at set time to stretch any attack by +1 RNG reliably converts midrange hands into clean hits' },
-    faust:      { score: 2.0, stars: '★★',    rank: 32, tier: 'Low',          hook: 'One-button free Action force-boosts off the top of his deck and immediately initiates a Strike for effortless tempo' },
-    goldlewis:  { score: 2.0, stars: '★★',    rank: 33, tier: 'Low',          hook: 'Starting with 9 cards in hand (and a 9-card limit) provides huge Force reserves and easy access to heavy Behemoth Typhoons' },
-    jin:        { score: 2.0, stars: '★★',    rank: 34, tier: 'Low',          hook: 'Set-time 1-Gauge for After: Draw 2 plus Overdrive card draw keeps his hand perpetually full across balanced midrange bands' },
-    mbison:     { score: 2.0, stars: '★★',    rank: 35, tier: 'Low',          hook: 'Cycling spare normals from hand directly into Gauge while drawing replacements smoothly accelerates Ultras and Exceed' },
-    ky:         { score: 2.0, stars: '★★',    rank: 36, tier: 'Low',          hook: 'Well-rounded midrange kit whose free once-per-turn Cancel step (Advance/Retreat 1) makes spacing intuitive in any matchup' },
-    may:        { score: 2.0, stars: '★★',    rank: 37, tier: 'Low',          hook: 'Direct initiator burst: spend 1 Force when initiating a Strike for flat +1/+2 POW to overpower trades with heavy swings' },
-    guile:      { score: 1.5, stars: '★½',    rank: 38, tier: 'Low',          hook: 'Change Cards passive turns 1 Gauge into 3 drawn cards, keeping his hand overflowing while zoning safely with Sonic Booms' },
-    ragna:      { score: 1.5, stars: '★½',    rank: 39, tier: 'Low',          hook: 'Lifesteal on every connecting hit (+1/+2 Life) and Overdrive sustain create a forgiving health cushion in neutral brawls' },
-    ken:        { score: 1.5, stars: '★½',    rank: 40, tier: 'Low',          hook: 'Action: Close 1, draw 1 solves both approach spacing and card draw in a single click, making rushdown effortless to pilot' },
-    ryu:        { score: 1.5, stars: '★½',    rank: 41, tier: 'Low',          hook: 'Textbook shoto fundamentals with clean range coverage, reliable Criticals, and zero self-punishing mechanics or blind spots' },
-    potemkin:   { score: 1.5, stars: '★½',    rank: 42, tier: 'Low',          hook: 'Promptless +1/+2 POW & ARM at Range 1 paired with massive base toughness lets him trade and win close brawls effortlessly' },
-    giovanna:   { score: 1.5, stars: '★½',    rank: 43, tier: 'Low',          hook: 'Self-refueling rushdown: Action: Strike draws cards on every hit, maintaining full hand economy and tempo automatically' },
+    juri:       { score: 3.5, stars: '★★★½',  rank: 22, tier: 'High',         hook: 'Demands strict Fuha resource tempo: banking stocks early without sacrificing board position, then timing Feng Shui Engine to unlock permanent Fuha clauses and explosive Kaisen Dankairaku finishers' },
+    balrog:     { score: 3.0, stars: '★★★',   rank: 23, tier: 'Intermediate', hook: 'Telegraphing a face-down Charged card locks in your next Strike; choosing the right punch to commit without getting spaced out or bricking an unpaid Ultra defines his high-low pressure' },
+    testament:  { score: 3.0, stars: '★★★',   rank: 24, tier: 'Intermediate', hook: 'Rewards methodical midrange spacing, using every Normal hit’s Push or Pull 1 to nudge foes outside their sweet spot' },
+    chunli:     { score: 3.0, stars: '★★★',   rank: 25, tier: 'Intermediate', hook: 'Modest single-hit damage requires weaving post-boost 1-space retreats and Continuous Boost stacks to win by spacing' },
+    dan:        { score: 3.0, stars: '★★★',   rank: 26, tier: 'Intermediate', hook: 'High-variance self-discards and blind Critical Wild Swings require knowing when to gamble versus setting stable hand attacks' },
+    sagat:      { score: 3.0, stars: '★★★',   rank: 27, tier: 'Intermediate', hook: 'Face-up Strikes buy +1 SPD initiative at the cost of revealing your exact card, requiring careful counter-punish reads' },
+    akuma:      { score: 3.0, stars: '★★★',   rank: 28, tier: 'Intermediate', hook: 'Paying Critical grants +2/+3 POW to both players; triggering it without a Speed or Stun edge hands over lethal counter-damage' },
+    ino:        { score: 3.0, stars: '★★★',   rank: 29, tier: 'Intermediate', hook: 'Her 1-Force Advance 2 + Strike Action closes in easily, but fragile defense means diving into high-Armor hands is punished' },
+    platinum:   { score: 2.5, stars: '★★½',   rank: 30, tier: 'Moderate',     hook: 'Despite intricate cleanup rules, revealing and accepting free deck-top Continuous Boosts after every clash is nearly pure upside' },
+    bang:       { score: 2.5, stars: '★★½',   rank: 31, tier: 'Moderate',     hook: 'Top-2 deck-sifting Action and Overdrive multi-copy recursion automatically filter draws and assemble high-power EX attacks' },
+    zangief:    { score: 2.5, stars: '★★½',   rank: 32, tier: 'Moderate',     hook: 'Focused brawler objective (reach Range 1 and cash in +1/+3 POW Criticals) backed by heavy Armor/Guard that forgives chip' },
+    ehonda:     { score: 2.5, stars: '★★½',   rank: 33, tier: 'Moderate',     hook: 'Forgiving Armored Specials and built-in Close 1–3 gap closers make walking foes into Spaces 1 and 9 natural while saving Salt Throw for Boost-heavy matchups' },
+    ramlethal:  { score: 2.5, stars: '★★½',   rank: 34, tier: 'Moderate',     hook: 'Paying 2 Force at set time to stretch any attack by +1 RNG reliably converts midrange hands into clean hits' },
+    faust:      { score: 2.0, stars: '★★',    rank: 35, tier: 'Low',          hook: 'One-button free Action force-boosts off the top of his deck and immediately initiates a Strike for effortless tempo' },
+    goldlewis:  { score: 2.0, stars: '★★',    rank: 36, tier: 'Low',          hook: 'Starting with 9 cards in hand (and a 9-card limit) provides huge Force reserves and easy access to heavy Behemoth Typhoons' },
+    jin:        { score: 2.0, stars: '★★',    rank: 37, tier: 'Low',          hook: 'Set-time 1-Gauge for After: Draw 2 plus Overdrive card draw keeps his hand perpetually full across balanced midrange bands' },
+    mbison:     { score: 2.0, stars: '★★',    rank: 38, tier: 'Low',          hook: 'Cycling spare normals from hand directly into Gauge while drawing replacements smoothly accelerates Ultras and Exceed' },
+    ky:         { score: 2.0, stars: '★★',    rank: 39, tier: 'Low',          hook: 'Well-rounded midrange kit whose free once-per-turn Cancel step (Advance/Retreat 1) makes spacing intuitive in any matchup' },
+    may:        { score: 2.0, stars: '★★',    rank: 40, tier: 'Low',          hook: 'Direct initiator burst: spend 1 Force when initiating a Strike for flat +1/+2 POW to overpower trades with heavy swings' },
+    guile:      { score: 1.5, stars: '★½',    rank: 41, tier: 'Low',          hook: 'Change Cards passive turns 1 Gauge into 3 drawn cards, keeping his hand overflowing while zoning safely with Sonic Booms' },
+    ragna:      { score: 1.5, stars: '★½',    rank: 42, tier: 'Low',          hook: 'Lifesteal on every connecting hit (+1/+2 Life) and Overdrive sustain create a forgiving health cushion in neutral brawls' },
+    ken:        { score: 1.5, stars: '★½',    rank: 43, tier: 'Low',          hook: 'Action: Close 1, draw 1 solves both approach spacing and card draw in a single click, making rushdown effortless to pilot' },
+    ryu:        { score: 1.5, stars: '★½',    rank: 44, tier: 'Low',          hook: 'Textbook shoto fundamentals with clean range coverage, reliable Criticals, and zero self-punishing mechanics or blind spots' },
+    potemkin:   { score: 1.5, stars: '★½',    rank: 45, tier: 'Low',          hook: 'Promptless +1/+2 POW & ARM at Range 1 paired with massive base toughness lets him trade and win close brawls effortlessly' },
+    giovanna:   { score: 1.5, stars: '★½',    rank: 46, tier: 'Low',          hook: 'Self-refueling rushdown: Action: Strike draws cards on every hit, maintaining full hand economy and tempo automatically' },
   };
 
   function resolveComplexity(charKey, char) {
@@ -391,9 +397,48 @@ var FighterPreview = (() => {
       ? fighterPhotoSrc(charKey, { forceFull: true })
       : (typeof FIGHTER_PHOTOS !== 'undefined' ? FIGHTER_PHOTOS[charKey] : null);
     if (src) {
-      return `<img class="fp-full-portrait" data-portrait-kind="full" data-fighter-key="${esc(charKey)}" src="${src}" alt="${esc(charName)} full unzoomed portrait" referrerpolicy="no-referrer"/>`;
+      return `<img class="fp-full-portrait" data-portrait-kind="full" data-fighter-key="${esc(charKey)}" src="${src}" alt="${esc(charName)} full unzoomed portrait" referrerpolicy="no-referrer" decoding="async" fetchpriority="high"/>`;
     }
     return `<div class="fp-portrait-fallback">${typeof fighterSilhouette === 'function' ? fighterSilhouette(charKey) : ''}</div>`;
+  }
+
+  const _preloadedPreviewKeys = new Set();
+  const _preloadedPreviewImgs = [];
+  function preload(charKey) {
+    if (!charKey || _preloadedPreviewKeys.has(charKey)) return;
+    if (typeof Image !== 'function') return;
+    _preloadedPreviewKeys.add(charKey);
+    const warm = (src) => {
+      if (!src) return;
+      const img = new Image();
+      img.referrerPolicy = 'no-referrer';
+      img.decoding = 'async';
+      img.src = src;
+      _preloadedPreviewImgs.push(img);
+      if (_preloadedPreviewImgs.length > 24) _preloadedPreviewImgs.shift();
+    };
+    const popout = resolvePopoutData(charKey);
+    if (popout) {
+      warm(popout.baseSrc);
+      warm(popout.overhangSrc);
+      return;
+    }
+    const src = typeof fighterPhotoSrc === 'function'
+      ? fighterPhotoSrc(charKey, { forceFull: true })
+      : (typeof FIGHTER_PHOTOS !== 'undefined' ? FIGHTER_PHOTOS[charKey] : null);
+    warm(src);
+  }
+
+  let _deferredStandeeTimer = null;
+  function scheduleStandeeWarmup(charKey) {
+    if (typeof StandeeAssets === 'undefined' || !StandeeAssets.ensureLoaded) return;
+    if (_deferredStandeeTimer) clearTimeout(_deferredStandeeTimer);
+    _deferredStandeeTimer = setTimeout(() => {
+      _deferredStandeeTimer = null;
+      if (typeof StandeeAssets !== 'undefined' && StandeeAssets.ensureLoaded) {
+        StandeeAssets.ensureLoaded(charKey);
+      }
+    }, 350);
   }
 
   function resolvePopoutData(charKey) {
@@ -459,9 +504,9 @@ var FighterPreview = (() => {
             <span class="fp-corner-bracket tr" aria-hidden="true"></span>
             <span class="fp-corner-bracket bl" aria-hidden="true"></span>
             <span class="fp-corner-bracket br" aria-hidden="true"></span>
-            <img class="fp-full-portrait fp-popout-art fp-popout-base" data-portrait-kind="full" data-portrait-layer="base" data-fighter-key="${esc(c.key)}" src="${popout.baseSrc}" alt="" aria-hidden="true" referrerpolicy="no-referrer"/>
+            <img class="fp-full-portrait fp-popout-art fp-popout-base" data-portrait-kind="full" data-portrait-layer="base" data-fighter-key="${esc(c.key)}" src="${popout.baseSrc}" alt="" aria-hidden="true" referrerpolicy="no-referrer" decoding="async" fetchpriority="high"/>
           </div>
-          <img class="fp-popout-art fp-popout-overhang" data-portrait-kind="full" data-portrait-layer="overhang" data-fighter-key="${esc(c.key)}" src="${popout.overhangSrc}" alt="${esc(c.name)} out-of-bounds portrait" referrerpolicy="no-referrer"/>
+          <img class="fp-popout-art fp-popout-overhang" data-portrait-kind="full" data-portrait-layer="overhang" data-fighter-key="${esc(c.key)}" src="${popout.overhangSrc}" alt="${esc(c.name)} out-of-bounds portrait" referrerpolicy="no-referrer" decoding="async" fetchpriority="high"/>
           ${hudHTML}
         </div>
       `;
@@ -564,7 +609,7 @@ var FighterPreview = (() => {
             <div class="fp-rating-pane level-${cplx.level}" data-stat="complexity" data-rating-axis="complexity">
               <div class="fp-complexity-banner-head">
                 <span class="fp-complexity-title">Mechanical Complexity</span>
-                ${cplx.rank ? `<span class="fp-complexity-rank">Rank #${cplx.rank} / 41</span>` : ''}
+                ${cplx.rank ? `<span class="fp-complexity-rank">Rank #${cplx.rank} / ${Object.keys(FIGHTER_COMPLEXITY).length}</span>` : ''}
               </div>
               <div class="fp-rating-hero">
                 <div class="fp-rating-score-group">
@@ -582,7 +627,7 @@ var FighterPreview = (() => {
             <div class="fp-rating-pane level-${diff.level}" data-stat="difficulty" data-rating-axis="difficulty">
               <div class="fp-complexity-banner-head">
                 <span class="fp-complexity-title">Play Difficulty</span>
-                ${diff.rank ? `<span class="fp-complexity-rank">Rank #${diff.rank} / 41</span>` : ''}
+                ${diff.rank ? `<span class="fp-complexity-rank">Rank #${diff.rank} / ${Object.keys(FIGHTER_DIFFICULTY).length}</span>` : ''}
               </div>
               <div class="fp-rating-hero">
                 <div class="fp-rating-score-group">
@@ -905,6 +950,14 @@ var FighterPreview = (() => {
 
     overlay.style.display = 'flex';
     if (overlay.setAttribute) overlay.setAttribute('aria-hidden', 'false');
+    if (typeof setTimeout === 'function' && rosterOrder.length > 1) {
+      const openKey = c.key;
+      setTimeout(() => {
+        if (!state.isOpen || state.charKey !== openKey) return;
+        preload(nextKey);
+        preload(prevKey);
+      }, 120);
+    }
   }
 
   function open(charKey, role = 'human') {
@@ -916,10 +969,8 @@ var FighterPreview = (() => {
     state.deckFilter = 'all';
     state.inspectedCardKey = null;
     state.inspectedDeckFilter = null;
-    if (typeof StandeeAssets !== 'undefined' && StandeeAssets.ensureLoaded) {
-      StandeeAssets.ensureLoaded(charKey);
-    }
     renderPreview();
+    scheduleStandeeWarmup(charKey);
     return true;
   }
 
@@ -934,10 +985,8 @@ var FighterPreview = (() => {
     state.charKey = nextKey;
     state.inspectedCardKey = null;
     state.inspectedDeckFilter = null;
-    if (typeof StandeeAssets !== 'undefined' && StandeeAssets.ensureLoaded) {
-      StandeeAssets.ensureLoaded(nextKey);
-    }
     renderPreview();
+    scheduleStandeeWarmup(nextKey);
     if (typeof document !== 'undefined') {
       const body = document.getElementById('fpBodyScroll');
       if (body) body.scrollTop = 0;
@@ -1021,6 +1070,7 @@ var FighterPreview = (() => {
 
   return {
     open,
+    preload,
     close,
     confirm,
     stepFighter,

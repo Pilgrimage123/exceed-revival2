@@ -75,6 +75,8 @@ export interface EnginePublicSnapshot {
   readonly boostKeys: readonly string[];
   readonly sealedKeys?: readonly string[];
   readonly overdriveKeys?: readonly string[];
+  readonly fuhaKeys?: readonly string[];
+  readonly hasChargedCard?: boolean;
   readonly revealedStrike?: readonly string[];
   readonly reshuffleUsed?: boolean;
   readonly exceeded?: boolean;
@@ -91,6 +93,7 @@ export interface EnginePublicSnapshot {
     readonly boostsCount: number;
     readonly overdriveCount?: number;
     readonly sealedCount?: number;
+    readonly fuhaCount?: number;
   } | null;
   readonly knownDeckTop?: readonly string[];
   readonly knownDeckBottom?: readonly string[];
@@ -222,19 +225,23 @@ export function createBeliefStateFromPublicSnapshot(
   addKeys(state.gauge, snapshot.gaugeKeys);
   addKeys(state.boostsInPlay, snapshot.boostKeys);
   addKeys(state.sealed, snapshot.sealedKeys);
+  addKeys(state.sealed, snapshot.fuhaKeys);
   addKeys(state.overdrive, snapshot.overdriveKeys);
   addKeys(state.revealedStrike, snapshot.revealedStrike);
 
   const astralInHandOrPlay = !!snapshot.astralInPlayOrHand || snapshot.astralState === 'in_hand' || snapshot.astralState === 'public';
 
   // Account for out-of-play cards (Astral Heat / 0-copy summoned cards) unless already visible or in play
+  const chargedHiddenCount = snapshot.hasChargedCard ? 1 : 0;
   const totalZoneCards =
     snapshot.handCount +
+    chargedHiddenCount +
     snapshot.deckCount +
     snapshot.discardKeys.length +
     snapshot.gaugeKeys.length +
     snapshot.boostKeys.length +
     (snapshot.sealedKeys ? snapshot.sealedKeys.length : 0) +
+    (snapshot.fuhaKeys ? snapshot.fuhaKeys.length : 0) +
     (snapshot.overdriveKeys ? snapshot.overdriveKeys.length : 0) +
     (snapshot.revealedStrike ? snapshot.revealedStrike.length : 0);
 
@@ -258,7 +265,7 @@ export function createBeliefStateFromPublicSnapshot(
     }
   }
 
-  state.handSize = snapshot.handCount;
+  state.handSize = snapshot.handCount + chargedHiddenCount;
   state.deckSize = snapshot.deckCount;
   state.reshuffleUsed = !!snapshot.reshuffleUsed;
   state.reshuffleCycle = snapshot.reshuffleUsed ? 1 : 0;
@@ -271,20 +278,44 @@ export function createBeliefStateFromPublicSnapshot(
     state.knownDeckBottom = snapshot.knownDeckBottom.map((k) => pool.indexOf(k));
   }
 
-  // Honor valid exact hand reveals (same public-count freshness rule as game/ai.js)
+  // Honor valid exact hand reveals (same public-count freshness rule as game/ai.js,
+  // plus strict copy-conservation & Fuha/revealedStrike checks to reject stale count collisions).
   const rev = snapshot.revealedHand;
   const odLen = (snapshot.overdriveKeys || []).length;
   const sealedLen = (snapshot.sealedKeys || []).length;
-  if (
+  const fuhaLen = (snapshot.fuhaKeys || []).length;
+  const hasRevStrike = (snapshot.revealedStrike || []).length > 0;
+  let revConsistent = !!(
     rev &&
+    !snapshot.hasChargedCard &&
+    !hasRevStrike &&
+    Array.isArray(rev.keys) &&
+    rev.keys.length === snapshot.handCount &&
     rev.handCount === snapshot.handCount &&
     rev.deckCount === snapshot.deckCount &&
     rev.discardCount === snapshot.discardKeys.length &&
     rev.gaugeCount === snapshot.gaugeKeys.length &&
     rev.boostsCount === snapshot.boostKeys.length &&
     (rev.overdriveCount == null || rev.overdriveCount === odLen) &&
-    (rev.sealedCount == null || rev.sealedCount === sealedLen)
-  ) {
+    (rev.sealedCount == null || rev.sealedCount === sealedLen) &&
+    (rev.fuhaCount == null || rev.fuhaCount === fuhaLen)
+  );
+  if (revConsistent && rev) {
+    const revCounts = new Uint8Array(pool.size);
+    for (const k of rev.keys) {
+      if (!pool.hasKey(k)) {
+        revConsistent = false;
+        break;
+      }
+      const idx = pool.indexOf(k);
+      revCounts[idx]++;
+      if (state.getPublicCount(idx) + state.outOfPlay[idx] + revCounts[idx] > pool.cards[idx].totalCopies) {
+        revConsistent = false;
+        break;
+      }
+    }
+  }
+  if (revConsistent && rev) {
     state.observeFullHandReveal(rev.keys);
   } else {
     if (Array.isArray(snapshot.excludedHandKeys) && snapshot.excludedHandKeys.length > 0) {

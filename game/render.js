@@ -420,12 +420,14 @@ function fighterPopoutData(characterKey) {
     zoomHeight: typeof entry.zoomHeight === 'string' && entry.zoomHeight ? entry.zoomHeight : '114%',
   };
 }
-function fighterSilhouette(characterKey, extraClass) {
-  const src = fighterPhotoSrc(characterKey);
+function fighterSilhouette(characterKey, extraClass, opts) {
+  const src = fighterPhotoSrc(characterKey, opts);
   if (src) {
-    const useHeadshot = isHeadshotPortraitMode() && !!FIGHTER_HEADSHOTS[characterKey];
+    const useHeadshot = !(opts && opts.forceFull) && isHeadshotPortraitMode() && !!FIGHTER_HEADSHOTS[characterKey];
     const kind = useHeadshot ? 'headshot' : 'full';
-    return `<img class="fighter-silhouette fighter-photo ${extraClass || ''}" data-portrait-kind="${kind}" data-fighter-key="${characterKey || ''}" src="${src}" alt="" aria-hidden="true"/>`;
+    const loadingAttr = opts && opts.loading ? ` loading="${opts.loading}"` : '';
+    const priorityAttr = opts && opts.fetchPriority ? ` fetchpriority="${opts.fetchPriority}"` : '';
+    return `<img class="fighter-silhouette fighter-photo ${extraClass || ''}" data-portrait-kind="${kind}" data-fighter-key="${characterKey || ''}" src="${src}" alt="" aria-hidden="true" decoding="async"${loadingAttr}${priorityAttr}/>`;
   }
   const char = CHARACTERS[characterKey];
   const poseKey = (char && char.silhouettePose && SILHOUETTE_POSES[char.silhouettePose]) ? char.silhouettePose : SILHOUETTE_DEFAULT_POSE;
@@ -933,6 +935,7 @@ function normalMatrixData(opp) {
     ...(opp.gauge || []),
     ...(opp.sealedCards || []),
     ...(opp.overdrive || []),
+    ...(opp.fuhaCards || []),
     ...((opp.boostsInPlay || []).map(b => b.card)),
   ];
   if (opp.strikeState && opp.strikeState.faceUp && opp.strikeState.card) {
@@ -1003,6 +1006,12 @@ function lifeBar(g, who) {
       <span class="deck-pill ${deckState.cls}" title="${esc(deckState.title)}">${deckState.icon}Deck ${player.deck.length}</span>
       <span title="${esc(TERM_HELP['Gauge'])}">Gauge ${player.gauge.length}</span>
       <span title="${esc(TERM_HELP['Discard'])}">Discard ${player.discard.length}</span>
+      ${player.chargedCard
+        ? `<span class="hud-charge-badge" title="${esc(who === 'human' ? `Charged face-down: ${player.chargedCard.name} (must be used on next Strike)` : '1 card charged face-down on Character Card (must be used on next Strike)')}">⚡ Charged${who === 'human' ? `: ${esc(player.chargedCard.name)}` : ': 1'}</span>`
+        : ''}
+      ${((CHARACTERS[player.characterKey] && CHARACTERS[player.characterKey].hasFuha) || (player.fuhaCards && player.fuhaCards.length > 0))
+        ? `<span class="hud-fuha-badge" title="${esc(player.fuhaCards && player.fuhaCards.length ? `Stored Fuha (face-up): ${player.fuhaCards.map(c => c.name).join(', ')}` : 'Fuha zone empty (max 3)')}">✦ Fuha ${(player.fuhaCards || []).length}/3</span>`
+        : ''}
       ${player.overdrive && player.overdrive.length
         ? `<span title="${esc(TERM_HELP['Overdrive'])}">OD ${player.overdrive.length}</span>`
         : ''}
@@ -1021,7 +1030,7 @@ function actionButtons(g) {
   const canExceed = g.engine.canExceed(p);
   const char = CHARACTERS[p.characterKey];
   const actions = [
-    { fn: 'G.startStrike()', icon: '\u2694', label: 'Strike', sub: 'Set a card face down', disabled: false, primary: true },
+    { fn: 'G.startStrike()', icon: '\u2694', label: 'Strike', sub: p.chargedCard ? `Charged: ${p.chargedCard.name}` : 'Set a card face down', disabled: false, primary: true },
     { fn: 'G.startBoost()', icon: '\u2B06', label: 'Boost', sub: 'Play card face up', disabled: p.hand.length === 0 },
     { fn: 'G.startMove()', icon: '\u21C4', label: 'Move', sub: 'Spend Force', disabled: false },
     { fn: 'G.actionPrepare()', icon: '\u{1F0CF}', label: 'Prepare', sub: 'Draw a card', disabled: false },
@@ -1039,11 +1048,21 @@ function actionButtons(g) {
         ? g.engine.sumForceValue(p, [...p.hand, ...p.gauge].map(c => c.uid))
         : 0;
       const canAfford = actionCost === 0 || availForce >= actionCost;
+      let blockedReason = null;
+      if (char.action.needsHandToChargeChoice) {
+        if (p.chargedCard) blockedReason = 'Card already charged';
+        else if (p.hand.length === 0) blockedReason = 'No cards in hand';
+      } else if (char.action.needsHandToFuhaChoice) {
+        if ((p.fuhaCards || []).length >= 3) blockedReason = 'Fuha full (3/3)';
+        else if (p.hand.length === 0) blockedReason = 'No cards in hand';
+      }
       const baseSub = p.exceeded ? 'Exceeded action' : 'Innate action';
-      const sub = !canAfford
-        ? `Needs ${actionCost} Force`
-        : (actionCost > 0 ? `${actionCost} Force \u00B7 ${baseSub}` : baseSub);
-      return [{ fn: 'G.actionSpecial()', icon: '\u2605', label: charActionLabel(p), sub, disabled: !canAfford }];
+      const sub = blockedReason
+        ? blockedReason
+        : (!canAfford
+          ? `Needs ${actionCost} Force`
+          : (actionCost > 0 ? `${actionCost} Force \u00B7 ${baseSub}` : baseSub));
+      return [{ fn: 'G.actionSpecial()', icon: '\u2605', label: charActionLabel(p), sub, disabled: !canAfford || !!blockedReason }];
     })() : []),
     ...p.boostsInPlay.filter(b => b.card.boost && b.card.boost.grantsBurstAction).map(b => ({
       fn: `G.actionBurst('${b.card.uid}')`, icon: '\u{1F4A5}',
@@ -1196,6 +1215,14 @@ function infoModalHTML(g) {
           return `<div class="pile-row"><span><b>${esc(b.card.name)}:</b> ${esc(boostEffectSummary(b.card, { full: true }))}</span>${expiry}</div>`;
         }).join('') : '<div class="pile-row empty">None active</div>'}
 
+        ${char.hasChargeZone ? `<h4>Charged Card</h4>
+        <div class="pile-row${player.chargedCard ? '' : ' empty'}">${player.chargedCard ? (who === 'human' ? esc(player.chargedCard.name) : '1 card (Face-Down)') : 'None'}</div>` : ''}
+
+        ${char.hasFuha ? `<h4>Fuha Zone (${(player.fuhaCards || []).length}/3)</h4>
+        ${(player.fuhaCards && player.fuhaCards.length)
+          ? player.fuhaCards.map(c => `<div class="pile-row">${esc(c.name)}</div>`).join('')
+          : '<div class="pile-row empty">Empty</div>'}` : ''}
+
         <h4>Gauge (${player.gauge.length})</h4>
         ${gaugeGroups.length ? gaugeGroups.map(([name, n]) => `<div class="pile-row">${esc(name)} <span class="pile-qty">\u00d7${n}</span></div>`).join('') : '<div class="pile-row empty">Empty</div>'}
 
@@ -1336,6 +1363,8 @@ function sideLabel(pid) { return pid === G.humanId ? 'You' : 'CPU'; }
 function sideMarkers(side) {
   const marks = [];
   if (side.isEX) marks.push('EX');
+  if (side.fromChargedCard) marks.push('Charged');
+  if (side.fuhaSpent > 0) marks.push(`Fuha\u00d7${side.fuhaSpent}`);
   if (side.fromWildSwing) marks.push('Wild Swing');
   if (side.criticalPaid) marks.push('Critical');
   if (side.faceUp) marks.push('Face Up');
@@ -1512,9 +1541,10 @@ function inspectorCardViewHTML(g, card, rawCard, isEX) {
   const effectiveIsEX = sameHovered ? !!hoverState.isEX : !!(isEX || card.isEX);
   const useOptionalBranch = sameHovered ? !!hoverState.useOptionalBranch : false;
   const criticalPaid = sameHovered ? !!hoverState.criticalPaid : false;
+  const fuhaSpent = sameHovered ? (hoverState.fuhaSpent || 0) : 0;
 
   const displayCard = effectiveIsEX && !card.isEX
-    ? { ...card, isEX: true, pow: (card.pow || 0) + 1, spd: (card.spd || 0) + 1, arm: (card.arm || 0) + 1, grd: (card.grd || 0) + 1 }
+    ? { ...card, isEX: true, pow: (card.pow || 0) + 1 + (card.exBonusPow || 0), spd: (card.spd || 0) + 1, arm: (card.arm || 0) + 1, grd: (card.grd || 0) + 1 }
     : card;
   let previewHTML = '';
   if (typeof SimulateStrikePreview !== 'undefined' && g && g.engine && typeof g.engine.getInformationSet === 'function') {
@@ -1524,6 +1554,7 @@ function inspectorCardViewHTML(g, card, rawCard, isEX) {
       isInitiator: g.mode !== 'defend_select',
       useOptionalBranch,
       criticalPaid,
+      fuhaSpent,
     });
     if (preview && preview.effectiveStats) {
       const s = preview.effectiveStats;
@@ -1570,6 +1601,9 @@ function inspectorCardViewHTML(g, card, rawCard, isEX) {
         toggles.push('<span class="insp-tag crit">CRIT (Free)</span>');
       } else if (preview.canPreviewCritical) {
         toggles.push(`<button type="button" class="clash-toggle crit-toggle${preview.criticalActive ? ' active' : ''}" onclick="EventBus.emit('OnToggleCriticalPreview', {})">[C] Critical</button>`);
+      }
+      if (preview.canPreviewFuha) {
+        toggles.push(`<button type="button" class="clash-toggle crit-toggle${preview.fuhaSpent > 0 ? ' active' : ''}" onclick="EventBus.emit('OnToggleFuhaPreview', {})">[F] Fuha${preview.fuhaSpent > 0 ? ` ×${preview.fuhaSpent}` : ''}</button>`);
       }
       if (preview.optionalBranches && preview.optionalBranches.length > 0) {
         toggles.push(`<button type="button" class="clash-toggle${useOptionalBranch ? ' active' : ''}" onclick="EventBus.emit('OnToggleOptionalBranch', {})">[Shift] ${esc(preview.optionalBranches[0].label)}</button>`);
@@ -1917,6 +1951,25 @@ function promptCardModPreviewHTML(g) {
         bodyNoteHTML = `<div class="prompt-mod-crit">${boldCardKeywords(esc(card.criticalText))}</div>`;
       }
     }
+  } else if (mode === 'fuha_spend_choice' && card) {
+    titleText = card.name + (card.isEX ? ' (EX)' : '');
+    const fuhaBonus = (char.fuhaSpendStatBonus && char.fuhaSpendStatBonus(p)) || { spd: 1 };
+    deltas.pow += fuhaBonus.pow || 0;
+    deltas.spd += fuhaBonus.spd || 0;
+    if (card.fuha && !p.exceeded) {
+      if (card.fuha.rangeMaxBonus) rangeMaxDelta += card.fuha.rangeMaxBonus;
+      if (card.fuha.statMods) {
+        deltas.pow += card.fuha.statMods.pow || 0;
+        deltas.spd += card.fuha.statMods.spd || 0;
+        deltas.arm += card.fuha.statMods.arm || 0;
+        deltas.grd += card.fuha.statMods.grd || 0;
+      }
+      if (card.fuha.ignoreArmor) tags.push('Ignores Armor');
+    }
+    if (card.allowsExtraFuhaSpend && ((g.sel && g.sel.maxSpend) || 1) > 1) {
+      tags.push('+1 POW per extra Fuha');
+    }
+    if (card.text) bodyNoteHTML = `<div class="prompt-mod-note">${boldCardKeywords(esc(card.text))}</div>`;
   } else if (mode === 'face_up_choice' && card) {
     titleText = card.name + (card.isEX ? ' (EX)' : '');
     const bonus = (char.faceUpStatBonus && char.faceUpStatBonus(p)) || {};
@@ -1966,10 +2019,14 @@ function promptCardModPreviewHTML(g) {
     const spentForce = g.engine.sumForceValue(g.human(), chosen);
     const effectiveSpend = Math.min(spentForce, req.max || 0);
     const perForce = req.powPerForce || 1;
+    const pushPer = req.pushPerForce || 0;
     if (card && effectiveSpend > 0) {
       deltas.pow += effectiveSpend * perForce;
+      if (pushPer > 0) tags.push(`+${effectiveSpend * pushPer} Push`);
     } else {
-      tags.push(`+${perForce} POW per Force (up to ${req.max || 0}F)`);
+      tags.push(pushPer > 0
+        ? `+${perForce} POW, +${pushPer} Push / F (up to ${req.max || 0}F)`
+        : `+${perForce} POW per Force (up to ${req.max || 0}F)`);
     }
     if (spentForce > (req.max || 0)) {
       tags.push(`Overpay: ${spentForce}F → ${req.max || 0}F cap`);
@@ -2160,6 +2217,33 @@ function stagePromptBarHTML(g) {
         <button type="button" class="cancel-btn" onclick="G.resolveCriticalChoice(false)">Don't pay</button>
       </div>
     </div>`;
+  } else if (g.mode === 'fuha_spend_choice') {
+    const card = g.sel && g.sel.card;
+    const maxSpend = (g.sel && g.sel.maxSpend) || 1;
+    const stored = (g.sel && g.sel.stored) || 0;
+    const exceeded = !!(g.sel && g.sel.exceeded);
+    const spendBtns = [];
+    for (let k = 1; k <= maxSpend; k++) {
+      const extraPow = (card && card.allowsExtraFuhaSpend && k > 1) ? ` (+${k - 1} POW extra)` : '';
+      const baseLbl = exceeded ? '+1 POW/+1 SPD' : '+1 SPD & FUHA';
+      spendBtns.push(`<button type="button" class="big-btn" onclick="G.resolveFuhaSpendChoice(${k})">Spend ${k} Fuha (${baseLbl}${extraPow})</button>`);
+    }
+    content = `<div class="stage-prompt-inline">
+      <span class="stage-prompt-title">Spend Fuha on ${esc(card ? card.name : 'attack')}? (Stored: ${stored}/3)</span>
+      <div class="btn-row">
+        ${spendBtns.join('')}
+        <button type="button" class="cancel-btn" onclick="G.resolveFuhaSpendChoice(0)">Don't spend (0)</button>
+      </div>
+    </div>`;
+  } else if (g.mode === 'boost_self_move_up_to_choice') {
+    const opts = (g.sel && g.sel.options) || [];
+    content = `<div class="stage-prompt-inline">
+      <span class="stage-prompt-title">${esc((g.sel && g.sel.promptText) || 'Move up to 2 spaces')}</span>
+      <div class="btn-row">
+        ${opts.map(o => `<button type="button" class="big-btn" onclick="G.pickBoostSelfMoveUpTo('${o.dir}', ${o.steps})">${esc(o.label)}</button>`).join('')}
+        <button type="button" class="cancel-btn" onclick="G.setMode('awaiting_action', {}); render();">Cancel</button>
+      </div>
+    </div>`;
   } else if (g.mode === 'grasp_choice') {
     const req = g.sel.request;
     const min = req.min != null ? req.min : 1;
@@ -2230,14 +2314,18 @@ function stagePromptBarHTML(g) {
     const spentForce = g.engine.sumForceValue(g.human(), chosen);
     const effectiveSpend = Math.min(spentForce, req.max || 0);
     const powPer = req.powPerForce || 1;
+    const pushPer = req.pushPerForce || 0;
     const bonusPow = effectiveSpend * powPer;
+    const bonusPush = effectiveSpend * pushPer;
+    const effectDesc = pushPer > 0 ? `+${powPer} POW, +${pushPer} Push each` : `+${powPer} POW each`;
+    const selectedDesc = bonusPush > 0 ? `+${bonusPow} POW, +${bonusPush} Push` : `+${bonusPow} POW`;
     const overpayWarn = spentForce > (req.max || 0)
       ? `<span class="prompt-warn" style="color:#f59e0b;font-weight:600;">⚠ Force Overpayment: ${spentForce}F spent for ${req.max}F cap (${spentForce - req.max}F excess lost)</span>`
       : '';
     content = `<div class="stage-prompt-inline">
-      <span class="stage-prompt-title">${esc(req.cardName)}: click Hand/Gauge cards to spend up to ${req.max}F (+${powPer} POW each) — Selected: ${spentForce}F (+${bonusPow} POW)</span>
+      <span class="stage-prompt-title">${esc(req.cardName)}: click Hand/Gauge cards to spend up to ${req.max}F (${effectDesc}) — Selected: ${spentForce}F (${selectedDesc})</span>
       ${overpayWarn}
-      <button type="button" class="big-btn" onclick="G.confirmForcePow();">${bonusPow > 0 ? `Confirm (+${bonusPow} POW)` : 'Skip (0F)'}</button>
+      <button type="button" class="big-btn" onclick="G.confirmForcePow();">${bonusPow > 0 ? `Confirm (${selectedDesc})` : 'Skip (0F)'}</button>
     </div>`;
   } else if (g.mode === 'cancel_choice') {
     const gauge = g.human().gauge.length;
@@ -2462,6 +2550,17 @@ function actionPromptBarHTML(g) {
     </div>`;
   }
   if (g.mode === 'strike_select') {
+    if (p.chargedCard) {
+      const match = p.hand.find(c => c.key === p.chargedCard.key);
+      const canExCharged = !!(match && (typeof g.engine.canPayStrikeCard !== 'function'
+        || g.engine.canPayStrikeCard(p, p.chargedCard, { isEX: true, secondCard: match })));
+      return `<div class="action-prompt-row">
+        <span class="prompt-label">Charged Card ready — you must Strike with <b>${esc(p.chargedCard.name)}</b></span>
+        <button type="button" class="big-btn" onclick="G.pickChargedStrike()">Strike with ${esc(p.chargedCard.name)}</button>
+        ${canExCharged ? `<button type="button" class="big-btn" onclick="G.pickExChargedStrike('${match.uid}')">EX Charged (+1 All)</button>` : ''}
+        <button type="button" class="cancel-btn" onclick="G.mode='awaiting_action'; render();">Cancel</button>
+      </div>`;
+    }
     return `<div class="action-prompt-row">
       <span class="prompt-label">Strike — pick a card to set face down</span>
       <button type="button" class="big-btn wildswing-btn" onclick="G.pickWildSwing()">Wild Swing (top of deck)</button>
@@ -2478,6 +2577,16 @@ function actionPromptBarHTML(g) {
     const wildSwingNote = cpuWildSwung ? ' (Wild Swing)' : '';
     const faceUpNote = (g.pendingAiAttack && g.pendingAiAttack.faceUp)
       ? ` — face up: <b>${esc(g.pendingAiAttack.card.name)}</b>` : '';
+    if (p.chargedCard) {
+      const match = p.hand.find(c => c.key === p.chargedCard.key);
+      const canExCharged = !!(match && (typeof g.engine.canPayStrikeCard !== 'function'
+        || g.engine.canPayStrikeCard(p, p.chargedCard, { isEX: true, secondCard: match })));
+      return `<div class="action-prompt-row">
+        <span class="prompt-label">CPU struck${wildSwingNote}${faceUpNote}! Must defend with Charged Card: <b>${esc(p.chargedCard.name)}</b>.</span>
+        <button type="button" class="big-btn" onclick="G.humanDefend({type:'charged'})">Defend with ${esc(p.chargedCard.name)}</button>
+        ${canExCharged ? `<button type="button" class="big-btn" onclick="G.humanDefend({type:'ex_charged', uid2:'${match.uid}'})">EX Charged (+1 All)</button>` : ''}
+      </div>`;
+    }
     if (forcedWildSwing) {
       return `<div class="action-prompt-row">
         <span class="prompt-label">CPU struck${wildSwingNote}${faceUpNote}! CPU's Focus forces a <b>Wild Swing</b>.</span>
@@ -2621,6 +2730,33 @@ function actionPromptBarHTML(g) {
       <button type="button" class="big-btn" onclick="G.confirmDeckArrange()">Confirm</button>
     </div>`;
   }
+  if (g.mode === 'action_charge_select') {
+    return `<div class="action-prompt-row">
+      <span class="prompt-label">Charge Punch — pick 1 card from hand to set face-down on your Character Card (then draw 1)</span>
+      <button type="button" class="cancel-btn" onclick="G.mode='awaiting_action'; render();">Cancel</button>
+    </div>`;
+  }
+  if (g.mode === 'action_fuha_select') {
+    return `<div class="action-prompt-row">
+      <span class="prompt-label">Store Fuha — pick 1 card from hand to place face-up in your Fuha zone (${(p.fuhaCards || []).length}/3)</span>
+      <button type="button" class="cancel-btn" onclick="G.mode='awaiting_action'; render();">Cancel</button>
+    </div>`;
+  }
+  if (g.mode === 'exceed_discard_fuha_select') {
+    const chosen = (g.sel && g.sel.chosen) || [];
+    const max = (g.sel && g.sel.max) || 2;
+    return `<div class="action-prompt-row">
+      <span class="prompt-label">Feng Shui Engine — choose up to ${max} card(s) from your discard pile to store as Fuha</span>
+      <span class="prompt-counter">${chosen.length}/${max}</span>
+      <button type="button" class="big-btn" onclick="G.confirmExceedDiscardFuha()">Confirm (${chosen.length})</button>
+      <button type="button" class="cancel-btn" onclick="G.skipExceedDiscardFuha()">Skip</button>
+    </div>`;
+  }
+  if (g.mode === 'opp_hand_discard_choice') {
+    return `<div class="action-prompt-row">
+      <span class="prompt-label">Pure Sadism — opponent's hand is revealed; choose 1 card to discard</span>
+    </div>`;
+  }
 
   return `<div class="action-prompt-row"><span class="prompt-label">Resolve prompt above to continue</span></div>`;
 }
@@ -2757,6 +2893,27 @@ function unifiedHandDockHTML(g) {
   }
 
   if (g.mode === 'strike_select') {
+    if (p.chargedCard) {
+      const match = p.hand.find(c => c.key === p.chargedCard.key);
+      const canExCharged = !!(match && (typeof engine.canPayStrikeCard !== 'function'
+        || engine.canPayStrikeCard(p, p.chargedCard, { isEX: true, secondCard: match })));
+      const chargedTile = cardTile(p.chargedCard, {
+        onclick: 'G.pickChargedStrike()',
+        highlight: 'strike',
+        band: p.chargedCard.range,
+        hoverPreview: true,
+        selected: true,
+      });
+      const exTile = canExCharged
+        ? cardTile({ ...p.chargedCard, isEX: true, pow: (p.chargedCard.pow || 0) + 1 + (p.chargedCard.exBonusPow || 0), spd: (p.chargedCard.spd || 0) + 1, arm: (p.chargedCard.arm || 0) + 1, grd: (p.chargedCard.grd || 0) + 1 }, {
+            onclick: `G.pickExChargedStrike('${match.uid}')`,
+            highlight: 'strike',
+            band: p.chargedCard.range,
+            hoverPreview: true,
+          })
+        : '';
+      return `<div id="unified-hand-dock" class="hand-dock-band"><div class="hand-row">${chargedTile}${exTile}</div></div>`;
+    }
     const dupMap = new Map();
     for (const c of p.hand) {
       if (!dupMap.has(c.key)) dupMap.set(c.key, []);
@@ -2789,6 +2946,27 @@ function unifiedHandDockHTML(g) {
   }
 
   if (g.mode === 'defend_select') {
+    if (p.chargedCard) {
+      const match = p.hand.find(c => c.key === p.chargedCard.key);
+      const canExCharged = !!(match && (typeof engine.canPayStrikeCard !== 'function'
+        || engine.canPayStrikeCard(p, p.chargedCard, { isEX: true, secondCard: match })));
+      const chargedTile = cardTile(p.chargedCard, {
+        onclick: "G.humanDefend({type:'charged'})",
+        highlight: 'strike',
+        band: p.chargedCard.range,
+        hoverPreview: true,
+        selected: true,
+      });
+      const exTile = canExCharged
+        ? cardTile({ ...p.chargedCard, isEX: true, pow: (p.chargedCard.pow || 0) + 1 + (p.chargedCard.exBonusPow || 0), spd: (p.chargedCard.spd || 0) + 1, arm: (p.chargedCard.arm || 0) + 1, grd: (p.chargedCard.grd || 0) + 1 }, {
+            onclick: `G.humanDefend({type:'ex_charged', uid2:'${match.uid}'})`,
+            highlight: 'strike',
+            band: p.chargedCard.range,
+            hoverPreview: true,
+          })
+        : '';
+      return `<div id="unified-hand-dock" class="hand-dock-band"><div class="hand-row">${chargedTile}${exTile}</div></div>`;
+    }
     const forcedWildSwing = !!(g.sel && g.sel.forcedWildSwingOnly);
     if (forcedWildSwing) {
       return `<div id="unified-hand-dock" class="hand-dock-band">${handHTML(g, {
@@ -2894,6 +3072,37 @@ function unifiedHandDockHTML(g) {
     return `<div id="unified-hand-dock" class="hand-dock-band">${handHTML(g, {
       tileOpts: (c) => (matchUids.has(c.uid) ? { onclick: `G.resolveRangeDiscardChoice('${c.uid}')` } : { disabled: true }),
     })}</div>`;
+  }
+
+  if (g.mode === 'action_charge_select') {
+    return `<div id="unified-hand-dock" class="hand-dock-band">${handHTML(g, {
+      tileOpts: (c) => ({ onclick: `G.pickChargeCard('${c.uid}')`, highlight: 'strike', hoverPreview: true }),
+    })}</div>`;
+  }
+
+  if (g.mode === 'action_fuha_select') {
+    return `<div id="unified-hand-dock" class="hand-dock-band">${handHTML(g, {
+      tileOpts: (c) => ({ onclick: `G.pickFuhaCard('${c.uid}')`, highlight: 'boost', hoverPreview: true }),
+    })}</div>`;
+  }
+
+  if (g.mode === 'exceed_discard_fuha_select') {
+    const chosen = (g.sel && g.sel.chosen) || [];
+    const discardCards = p.discard || [];
+    const tiles = discardCards.map(c => cardTile(c, {
+      selected: chosen.includes(c.uid),
+      onclick: `G.toggleExceedDiscardFuha('${c.uid}')`,
+    })).join('');
+    return `<div id="unified-hand-dock" class="hand-dock-band"><div class="hand-row${discardCards.length > 7 ? ' hand-row-scroll' : ''}">${tiles}</div></div>`;
+  }
+
+  if (g.mode === 'opp_hand_discard_choice') {
+    const oppCards = opp.hand || [];
+    const tiles = oppCards.map(c => cardTile(c, {
+      onclick: `G.pickOppHandDiscard('${c.uid}')`,
+      highlight: 'boost',
+    })).join('');
+    return `<div id="unified-hand-dock" class="hand-dock-band"><div class="hand-row${oppCards.length > 7 ? ' hand-row-scroll' : ''}">${tiles}</div></div>`;
   }
 
   const isQuickCommit = isMainAction && typeof UXSettings !== 'undefined' && !!UXSettings.get('quickCommit');

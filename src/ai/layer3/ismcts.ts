@@ -154,6 +154,10 @@ function computeInfoSetKey(
     opp.reshuffleUsed ? 1 : 0,
     act.advantage ? 1 : 0,
     act.extraActionsRemaining || 0,
+    act.chargedCard ? act.chargedCard.key : '',
+    opp.chargedCard ? 1 : 0,
+    Array.isArray(act.fuhaCards) ? act.fuhaCards.length : 0,
+    Array.isArray(opp.fuhaCards) ? opp.fuhaCards.length : 0,
     actBoosts,
     oppBoosts,
     handSig,
@@ -203,6 +207,10 @@ function buildStrikeMemoKey(
     opp.hand.length,
     opp.deck.length,
     opp.discard.length,
+    me.chargedCard ? me.chargedCard.key : '',
+    opp.chargedCard ? 1 : 0,
+    Array.isArray(me.fuhaCards) ? me.fuhaCards.length : 0,
+    Array.isArray(opp.fuhaCards) ? opp.fuhaCards.length : 0,
     myBoosts,
     oppBoosts,
     myHand,
@@ -230,7 +238,16 @@ function materializeConcreteStrikeSelection(
   pendingFreeCritical: boolean,
 ): Record<string, any> | null {
   let rawChoice: Record<string, any>;
-  if (action.kind === 'wild_swing' || !action.cardKey) {
+  if (player.chargedCard) {
+    const partner = action.kind === 'ex'
+      ? player.hand.find((c) => c.key === player.chargedCard!.key)
+      : null;
+    if (partner && (typeof engine.canPayStrikeCard !== 'function' || engine.canPayStrikeCard(player, player.chargedCard, { isEX: true, secondCard: partner }))) {
+      rawChoice = { type: 'ex_charged', uid2: partner.uid };
+    } else {
+      rawChoice = { type: 'charged' };
+    }
+  } else if (action.kind === 'wild_swing' || !action.cardKey) {
     rawChoice = { type: 'wildswing' };
   } else {
     const copies = player.hand.filter((c) => c.key === action.cardKey);
@@ -245,7 +262,7 @@ function materializeConcreteStrikeSelection(
 
   let sel = engine.resolveStrikeCardSelection(player, rawChoice);
   if (!sel && !engine.gameOver) {
-    sel = engine.resolveStrikeCardSelection(player, { type: 'wildswing' });
+    sel = engine.resolveStrikeCardSelection(player, player.chargedCard ? { type: 'charged' } : { type: 'wildswing' });
   }
   if (!sel) return null;
 
@@ -279,6 +296,15 @@ function materializeConcreteStrikeSelection(
     }
   } else {
     sel.criticalPaid = false;
+  }
+
+  if (!sel.fromWildSwing && action.fuhaSpent && action.fuhaSpent > 0 && typeof engine.spendFuha === 'function') {
+    const stored = Array.isArray(player.fuhaCards) ? player.fuhaCards.length : 0;
+    const maxSpend = sel.card && sel.card.allowsExtraFuhaSpend ? stored : Math.min(1, stored);
+    const actual = Math.min(action.fuhaSpent, maxSpend);
+    if (actual > 0) {
+      sel.fuhaSpent = engine.spendFuha(player, actual);
+    }
   }
 
   return sel;
@@ -353,11 +379,27 @@ function pickFastRolloutStrikeSelection(
   charactersMap: Record<string, any> | undefined,
   rng: () => number,
 ): Record<string, any> | null {
+  const dist = Math.abs(player.pos - opp.pos);
+  const charDef = charactersMap ? charactersMap[player.characterKey] : undefined;
+
+  if (player.chargedCard) {
+    const ch = player.chargedCard;
+    const partner = player.hand.find((c) => c.key === ch.key);
+    const inRange = canCardReachAtDist(ch, dist, player, opp, charDef);
+    const canEx = !!(partner && inRange && !ch.alwaysMiss &&
+      (typeof simEngine.canPayStrikeCard !== 'function' || simEngine.canPayStrikeCard(player, ch, { isEX: true, secondCard: partner })));
+    const choice = canEx && player.hand.length >= 2
+      ? { type: 'ex_charged', uid2: partner!.uid }
+      : { type: 'charged' };
+    const sel = simEngine.resolveStrikeCardSelection(player, choice);
+    if (!sel) return null;
+    sel.criticalPaid = !!(pendingFreeCritical || simEngine.hasFreeCriticalBoost(player, sel.card));
+    return sel;
+  }
+
   if (!isInitiator && simEngine.mustWildSwing(opp, player)) {
     return simEngine.resolveStrikeCardSelection(player, { type: 'wildswing' });
   }
-  const dist = Math.abs(player.pos - opp.pos);
-  const charDef = charactersMap ? charactersMap[player.characterKey] : undefined;
   const gaugeCount = simEngine.gaugeCount(player);
   const byKey = new Map<string, Layer2CardInstance[]>();
   for (const c of player.hand) {
@@ -393,6 +435,25 @@ function pickFastRolloutStrikeSelection(
   }
   if (!sel) return null;
   sel.criticalPaid = !!(pendingFreeCritical || simEngine.hasFreeCriticalBoost(player, sel.card));
+
+  if (
+    !sel.fromWildSwing &&
+    charDef &&
+    charDef.hasFuha &&
+    Array.isArray(player.fuhaCards) &&
+    player.fuhaCards.length > 0 &&
+    sel.card &&
+    !sel.card.alwaysMiss &&
+    typeof simEngine.spendFuha === 'function'
+  ) {
+    const cardFuha = (sel.card as Record<string, any>).fuha as Record<string, any> | undefined;
+    const inRangeWithFuha = canCardReachAtDist(sel.card, dist, player, opp, charDef);
+    if (sel.card.allowsExtraFuhaSpend && inRangeWithFuha) {
+      sel.fuhaSpent = simEngine.spendFuha(player, player.fuhaCards.length);
+    } else if (!player.exceeded && inRangeWithFuha && (cardFuha || isInitiator)) {
+      sel.fuhaSpent = simEngine.spendFuha(player, 1);
+    }
+  }
   return sel;
 }
 
@@ -582,6 +643,24 @@ function bindPayloadToDeterminization(
       }
     }
     out.forceUids = resolvedUids;
+  }
+
+  if (payload.boostChoice && Array.isArray((payload.boostChoice as Record<string, any>).bonusForceKeys)) {
+    const bc = { ...(payload.boostChoice as Record<string, any>) };
+    const usedUids = new Set<string>();
+    if (out.uid) usedUids.add(out.uid);
+    if (Array.isArray(out.forceUids)) {
+      for (const u of out.forceUids) usedUids.add(u);
+    }
+    const resolvedBonus: string[] = [];
+    for (const key of bc.bonusForceKeys as string[]) {
+      const inHand = player.hand.find((c) => c.key === key && !usedUids.has(c.uid));
+      if (inHand) { usedUids.add(inHand.uid); resolvedBonus.push(inHand.uid); continue; }
+      const inGauge = player.gauge.find((c) => c.key === key && !usedUids.has(c.uid));
+      if (inGauge) { usedUids.add(inGauge.uid); resolvedBonus.push(inGauge.uid); }
+    }
+    bc.bonusForceUids = resolvedBonus;
+    out.boostChoice = bc;
   }
 
   return out as NeutralActionPayload;
@@ -924,11 +1003,17 @@ export function planNeutralTurn(
     }
     const det = compiledBelief.sampleDeterminization(rng);
     const iterSeed = ((seed + (k + 1) * 2654435761) >>> 0) || 1;
+    const oppChargedKey =
+      infoSet.opponent.hasChargedCard && det.handKeys.length > infoSet.opponent.handCount
+        ? det.handKeys[0]
+        : undefined;
+    const oppHandKeys = oppChargedKey ? det.handKeys.slice(1) : det.handKeys;
     const simEngine = globals.Engine.fromInformationSet(
       infoSet,
       {
         opponent: {
-          handKeys: det.handKeys,
+          handKeys: oppHandKeys,
+          ...(oppChargedKey ? { chargedCardKey: oppChargedKey } : {}),
           // Layer 1 top-to-bottom -> Engine bottom-to-top (pop draws top)
           deckKeys: [...det.deckTopToBottomKeys].reverse(),
         },

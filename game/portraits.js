@@ -46,6 +46,9 @@ const FIGHTER_PHOTOS = {
   nagoriyuki: '/assets/portraits/photos/nagoriyuki.jpg',
   blanka: '/assets/portraits/photos/blanka.jpg',
   dhalsim: '/assets/portraits/photos/dhalsim.jpg',
+  balrog: '/assets/portraits/photos/balrog.jpg',
+  juri: '/assets/portraits/photos/juri.jpg',
+  ehonda: '/assets/portraits/photos/ehonda.jpg',
 };
 
 const FIGHTER_HEADSHOTS = {
@@ -92,6 +95,9 @@ const FIGHTER_HEADSHOTS = {
   sol: '/assets/portraits/headshots/sol.jpg',
   blanka: '/assets/portraits/headshots/blanka.jpg',
   dhalsim: '/assets/portraits/headshots/dhalsim.jpg',
+  balrog: '/assets/portraits/headshots/balrog.jpg',
+  juri: '/assets/portraits/headshots/juri.jpg',
+  ehonda: '/assets/portraits/headshots/ehonda.jpg',
 };
 
 // FIGHTER_POPOUTS: two-layer transparent alpha-WebP cutout sets (base + overhang)
@@ -140,4 +146,7 @@ const FIGHTER_POPOUTS = {
   zato1: { base: '/assets/portraits/popouts/zato1_base.webp', overhang: '/assets/portraits/popouts/zato1_overhang.webp', panX: "-1%", zoomHeight: "114%" },
   blanka: { base: '/assets/portraits/popouts/blanka_base.webp', overhang: '/assets/portraits/popouts/blanka_overhang.webp', panX: '-1%', zoomHeight: '114%' },
   dhalsim: { base: '/assets/portraits/popouts/dhalsim_base.webp', overhang: '/assets/portraits/popouts/dhalsim_overhang.webp', panX: '-1%', zoomHeight: '114%' },
+  balrog: { base: '/assets/portraits/popouts/balrog_base.webp', overhang: '/assets/portraits/popouts/balrog_overhang.webp', panX: '-1%', zoomHeight: '114%' },
+  juri: { base: '/assets/portraits/popouts/juri_base.webp', overhang: '/assets/portraits/popouts/juri_overhang.webp', panX: '-1%', zoomHeight: '114%' },
+  ehonda: { base: '/assets/portraits/popouts/ehonda_base.webp', overhang: '/assets/portraits/popouts/ehonda_overhang.webp', panX: '-1%', zoomHeight: '114%' },
 };

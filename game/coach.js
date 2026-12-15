@@ -61,7 +61,18 @@ const ModernTrainer = (() => {
     }
     if (ex.kind === 'strike' && player && Array.isArray(player.hand)) {
       let selection = { type: 'wildswing' };
-      if (ex.strikeKind === 'ex' && ex.cardKey) {
+      if (ex.fromChargedCard && player.chargedCard) {
+        if (ex.strikeKind === 'ex') {
+          const match = player.hand.find((c) => c.key === player.chargedCard.key);
+          if (match) {
+            selection = { type: 'ex_charged', secondUid: match.uid, faceUp: !!ex.faceUp };
+          } else {
+            selection = { type: 'charged', faceUp: !!ex.faceUp };
+          }
+        } else {
+          selection = { type: 'charged', faceUp: !!ex.faceUp };
+        }
+      } else if (ex.strikeKind === 'ex' && ex.cardKey) {
         const copies = player.hand.filter((c) => c.key === ex.cardKey);
         if (copies.length >= 2) {
           selection = { type: 'ex', uid1: copies[0].uid, uid2: copies[1].uid, uids: [copies[0].uid, copies[1].uid], faceUp: !!ex.faceUp };
@@ -71,6 +82,9 @@ const ModernTrainer = (() => {
         if (card) {
           selection = { type: 'hand', uid: card.uid, faceUp: !!ex.faceUp };
         }
+      }
+      if (ex.fuhaSpent != null) {
+        selection.fuhaSpent = ex.fuhaSpent;
       }
       const isDef = advice.mode === 'defend_select';
       return { kind: isDef ? 'defend' : 'strike', selection };

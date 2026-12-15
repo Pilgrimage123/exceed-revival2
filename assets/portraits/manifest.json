@@ -3374,6 +3374,189 @@
       "fullHash": "c414c4f125603f91af7f83f8058462b44cc4248081ad83aa7a82af83bee87c1d",
       "headshotHash": "64b83438dd0fa59977ef3e3a3c13f04f2c56ce0b52f78f6211ef570a95315bc9",
       "notes": ""
+    },
+    "balrog": {
+      "sourcePath": "assets/portraits/raw/balrog.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.04,
+            "w": 1,
+            "h": 0.84,
+            "hue": "warm",
+            "maxOpaque": 128,
+            "power": 1.15
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 336,
+        "y": 84,
+        "w": 420,
+        "h": 525
+      },
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.87,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 6,
+            "rightPx": 8,
+            "topPx": 0
+          }
+        },
+        "baseHash": "2681befe5e0c3b33ba3c030180e3c2069b3c28eb375071afd70e4e9095b8cd7d",
+        "overhangHash": "269d5069fdb3d5e379e7d5ac47782324b8050364fa9619904ef11bcbaa1b6bf1"
+      },
+      "fullHash": "7cd3fe7d7c9cde343c026a9c2b7229987c383b60b99e255e9113def12576ddd2",
+      "headshotHash": "c2436a5995879ec4caab7fd3effb16d8217ca7294cd6ba30038e58cd348c8fbb",
+      "notes": ""
+    },
+    "juri": {
+      "sourcePath": "assets/portraits/raw/juri.jpg",
+      "status": "approved",
+      "locked": true,
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [],
+        "seedBgPoints": [
+          [
+            0.24,
+            0.31
+          ],
+          [
+            0.81,
+            0.28
+          ],
+          [
+            0.82,
+            0.56
+          ]
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0.08,
+            "w": 1,
+            "h": 0.78,
+            "hue": "any",
+            "maxOpaque": 128,
+            "power": 1.15
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 318,
+        "y": 64,
+        "w": 420,
+        "h": 525
+      },
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.87,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 10,
+            "rightPx": 10,
+            "topPx": 0
+          }
+        },
+        "baseHash": "717c4845a195143da0fe0e2b39b0e21d1d5789ddf5388795d0553c4a838b444f",
+        "overhangHash": "0591aee47502c62b137adf89de8b7fd44afaf910b7bf53e99965b28e5e60297b"
+      },
+      "fullHash": "2f32f2b14c72d8b3b3b16e600e871876b3e3e1e5ef4ec5b31c797b76aadaaf45",
+      "headshotHash": "f09f1820feb9791b43e43c9d5b21e966ddefac0b0d12303f0f083bce2b8fe1fa",
+      "notes": ""
+    },
+    "ehonda": {
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": [
+          {
+            "x": 380,
+            "y": 20,
+            "w": 300,
+            "h": 280
+          }
+        ],
+        "unmultGlowRegions": [
+          {
+            "x": 0,
+            "y": 0,
+            "w": 0.36,
+            "h": 0.78,
+            "hue": "any",
+            "maxOpaque": 110,
+            "power": 1.15
+          },
+          {
+            "x": 0.66,
+            "y": 0,
+            "w": 0.34,
+            "h": 0.78,
+            "hue": "any",
+            "maxOpaque": 110,
+            "power": 1.15
+          },
+          {
+            "x": 0.25,
+            "y": 0,
+            "w": 0.5,
+            "h": 0.28,
+            "hue": "any",
+            "maxOpaque": 110,
+            "power": 1.15
+          }
+        ]
+      },
+      "fullCrop": null,
+      "crop": {
+        "x": 344,
+        "y": 50,
+        "w": 392,
+        "h": 490
+      },
+      "popout": {
+        "enabled": true,
+        "panX": "-1%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.87,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 8,
+            "topPx": 0
+          }
+        },
+        "baseHash": "cdd8ae7d11e7070dc880ff3b0f415ef96cf23833297ae58a7f5bcda3eebe7f08",
+        "overhangHash": "968e1b5f44a89f0c61eb161d94b47898269730a00d241a477bda951543ed90f7"
+      },
+      "fullHash": "6cb4212f92ce859bd8ba85eafaad310d69bfbf6fe1afcb4b0d024bde6fe90fdc",
+      "headshotHash": "ef3528a370995ff980a930c68136ed430e83ada0416f5c8129593643d1b78493",
+      "notes": "",
+      "sourcePath": "assets/portraits/raw/ehonda.jpg",
+      "status": "approved",
+      "locked": true
     }
   }
 }

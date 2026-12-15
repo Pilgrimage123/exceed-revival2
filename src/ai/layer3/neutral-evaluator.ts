@@ -212,7 +212,15 @@ export function evaluateSinglePlayerNeutralEquity(
     }
   }
 
-  const phiTempo = initTerm + boostTerm + gaugeTerm + exceedTerm;
+  let resourceZoneTerm = 0;
+  if (player.chargedCard) {
+    resourceZoneTerm += player.exceeded ? 1.55 : 1.15;
+  }
+  if (player.fuhaCards && player.fuhaCards.length > 0) {
+    resourceZoneTerm += 0.72 * Math.min(3, player.fuhaCards.length);
+  }
+
+  const phiTempo = initTerm + boostTerm + gaugeTerm + exceedTerm + resourceZoneTerm;
 
   return phiLife + phiCards + phiEx + phiPos + phiTempo;
 }
@@ -351,6 +359,24 @@ export function scoreNeutralActionQuick(
     for (const gc of player.gauge) {
       if (gc && !isExcluded(gc.uid)) availForce += cardForceVal(gc);
     }
+    if (player.chargedCard) {
+      const ch = player.chargedCard;
+      if (!ch.alwaysMiss && ch.range) {
+        const reaches = canCardReachAtDistWithSetOption(ch, d, simPlayer, opp, charDef, availForce, gauge, true);
+        if (reaches) {
+          count = 1;
+          const chBonusPow = (player.exceeded ? 3 : 2) + (Number((ch.hooks as Record<string, any> | undefined)?.fromChargedCardStatMods?.pow) || 0);
+          maxPow = (ch.pow || 0) + chBonusPow;
+          const partner = player.hand.find((hc) => hc && !isExcluded(hc.uid) && hc.key === ch.key);
+          const exGauge = (ch.gaugeCost || 0) + (Number((ch as Record<string, any>).exExtraGaugeCost) || 0);
+          if (partner && (ch.type !== 'ultra' || exGauge <= gauge)) {
+            hasEx = true;
+            maxPow += 1;
+          }
+        }
+      }
+      return { count, maxPow, hasEx };
+    }
     for (const c of player.hand) {
       if (!c || isExcluded(c.uid) || c.alwaysMiss || (c.gaugeCost || 0) > gauge || !c.range) continue;
       const remForce = availForce - cardForceVal(c);
@@ -474,7 +500,11 @@ export function scoreNeutralActionQuick(
     }
     const simBoostParam = isContinuous && card ? card : false;
 
-    const mayFollowupStrike = !!((charDef && charDef.mayStrikeAfterContinuousBoost && isContinuous) || (boostObj && boostObj.mayTriggerStrike));
+    const mayFollowupStrike = !!(
+      (charDef && charDef.mayStrikeAfterContinuousBoost && isContinuous) ||
+      (boostObj && boostObj.mayTriggerStrike) ||
+      (boostObj && boostObj.conditionalMayTriggerStrike && postDist === 1)
+    );
     if (mayFollowupStrike) {
       const postReach = liveReach(postDist, excluded, simBoostParam);
       if (macro.payload.followUpStrike) {
@@ -699,6 +729,22 @@ export function scoreNeutralActionQuick(
         } else {
           score -= 2.0;
         }
+      } else if (planning.chargesCard) {
+        if (player.chargedCard || player.hand.length === 0) {
+          return -3.0;
+        }
+        score += 0.95 + (curReach.count === 0 ? 0.55 : 0) + (player.exceeded ? 0.35 : 0);
+        if (curReach.maxPow >= opp.life) score -= 0.9;
+      } else if (planning.storesFuha) {
+        const fuhaCount = Array.isArray(player.fuhaCards) ? player.fuhaCards.length : 0;
+        if (fuhaCount >= 3 || player.hand.length === 0) {
+          return -3.0;
+        }
+        const hasFuhaPayoff = player.hand.some((hc) => hc && (hc as Record<string, any>).fuha);
+        score += (fuhaCount === 0 ? 0.85 : fuhaCount === 1 ? 0.45 : 0.15)
+          + (hasFuhaPayoff ? 0.35 : 0)
+          + (curReach.count === 0 ? 0.45 : 0)
+          - (player.hand.length <= 2 ? 0.75 : 0);
       }
       if (mustStrikeToKeepExceed && !planning.alwaysStrikes) score -= 1.8;
     } else if (macro.payload.direction === 'advance' || macro.payload.direction === 'retreat') {

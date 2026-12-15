@@ -779,11 +779,6 @@ const StandeeAssets = (() => {
   function ensureLoaded(characterKey) {
     const spec = getStandeeSpec(characterKey);
     if (!spec) return null;
-    if (spec.frames) {
-      for (const fKey of Object.keys(spec.frames)) {
-        if (fKey !== 'idle') ensureFrameLoaded(characterKey, fKey);
-      }
-    }
     if (readyUrls[characterKey]) return readyUrls[characterKey];
     if (failed[characterKey]) return null;
     if (spec.matteMode === 'none') {

@@ -22,6 +22,8 @@ export interface StrikeAction {
   readonly spendCrit: boolean;
   readonly faceUp: boolean;
   readonly spendSetTimeOption: boolean;
+  readonly fromChargedCard?: boolean;
+  readonly fuhaSpent?: number;
 }
 
 export type StrikeSolveMode = 'harsanyi' | 'waterfill';
@@ -134,6 +136,7 @@ export interface StrikeYieldRequest {
   readonly cardKey?: string;
   readonly amount?: number;
   readonly min?: number;
+  readonly minSpend?: number;
   readonly max?: number;
   readonly maxForce?: number;
   readonly forceDirection?: 'advance' | 'retreat' | null;
@@ -172,6 +175,9 @@ export interface StrikeYieldRequest {
   readonly allowDecline?: boolean;
   readonly promptText?: string;
   readonly powPerPullSpace?: number;
+  readonly pushPerForce?: number;
+  readonly thenPush?: number;
+  readonly edgePushDamage?: number;
 }
 
 export interface StrikeTranspositionCacheLike {
@@ -219,6 +225,8 @@ export interface Layer2EnginePlayer {
   advantage: boolean;
   extraActionsRemaining?: number;
   eddiePos: number | null;
+  chargedCard?: Layer2CardInstance | null;
+  fuhaCards?: Layer2CardInstance[];
   knownDeckTop: string[];
   knownDeckBottom: string[];
   turnState: {
@@ -244,12 +252,15 @@ export interface Layer2CardInstance {
   arm: number;
   grd: number;
   gaugeCost?: number;
+  exExtraGaugeCost?: number;
   alwaysMiss?: boolean;
   isAstral?: boolean;
   isEX?: boolean;
   before?: Record<string, any> | null;
   critical?: Record<string, unknown> | null;
   hooks?: Record<string, unknown> | null;
+  fuha?: Record<string, any> | null;
+  allowsExtraFuhaSpend?: boolean;
   boost?: {
     name?: string;
     statMods?: { pow?: number; spd?: number; arm?: number; grd?: number };
@@ -294,13 +305,15 @@ export interface Layer2EngineInstance {
   exceedCostFor(player: Layer2EnginePlayer): number;
   getMaxHandSize(characterKey: string): number;
   isValidStrikeCard(player: Layer2EnginePlayer, card: Layer2CardInstance): boolean;
+  canPayStrikeCard?(player: Layer2EnginePlayer, card: Layer2CardInstance, opts?: { isEX?: boolean; secondCard?: Layer2CardInstance | null }): boolean;
   mustWildSwing(initiator: Layer2EnginePlayer, defender: Layer2EnginePlayer): boolean;
   canPayCritical(player: Layer2EnginePlayer): boolean;
   hasFreeCriticalBoost(player: Layer2EnginePlayer, card?: Layer2CardInstance | null): boolean;
   setTimeOptionFor(player: Layer2EnginePlayer, card: Layer2CardInstance, isInitiator: boolean): { text?: string; cost?: { gauge?: number; force?: number } } | null;
   applySetTimeOption(player: Layer2EnginePlayer, opponent: Layer2EnginePlayer, card: Layer2CardInstance, chosenForceUids?: string[] | null): boolean;
   setFaceUpThisStrike(player: Layer2EnginePlayer, val: boolean): void;
-  resolveStrikeCardSelection(player: Layer2EnginePlayer, choice: Record<string, unknown>): { card: Layer2CardInstance; fromWildSwing: boolean; exSecondCard?: Layer2CardInstance; faceUp?: boolean; criticalPaid?: boolean } | null;
+  spendFuha?(player: Layer2EnginePlayer, count?: number): number;
+  resolveStrikeCardSelection(player: Layer2EnginePlayer, choice: Record<string, unknown>): { card: Layer2CardInstance; fromWildSwing: boolean; exSecondCard?: Layer2CardInstance; faceUp?: boolean; criticalPaid?: boolean; fromChargedCard?: boolean; fuhaSpent?: number } | null;
   runStrikeAuto(
     params: {
       initiator: 'p1' | 'p2';

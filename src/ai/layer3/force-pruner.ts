@@ -79,6 +79,18 @@ export function estimateQuickBoostValue(
   if (b.triggersStrike) v += 0.45;
   if (b.heal && player.life < player.maxLife) v += 0.4 * Math.min(b.heal, player.maxLife - player.life);
   if (isOppBoostDiscard && opp.boostsInPlay.length > 0) v += 1.0;
+  if (b.discardsAllContinuousBoosts) {
+    let oppSum = 0;
+    for (const be of opp.boostsInPlay) oppSum += Math.max(0.3, scoreContinuousBoostCard(be.card, dist));
+    let ownSum = 0;
+    for (const be of player.boostsInPlay) ownSum += scoreContinuousBoostCard(be.card, dist);
+    v += oppSum - ownSum * 0.9;
+  }
+  if (b.conditionalMayTriggerStrike && dist <= 3) v += 0.45;
+  if (b.optionalForceSpend && !b.triggersStrike && b.optionalForceSpend.min === 0) {
+    const needGauge = !player.exceeded && player.gauge.length < (engine.exceedCostFor ? engine.exceedCostFor(player) : 3);
+    if (player.life < player.maxLife || needGauge) v += 0.55;
+  }
   if (b.move || bSum.advance > 0 || bSum.close > 0 || bSum.retreat > 0 || bSum.push > 0 || bSum.pull > 0) {
     v += dist > 3 ? 0.38 : 0.2;
   }
@@ -95,6 +107,15 @@ export function estimateQuickBoostValue(
   }
   if (b.choice && b.choice.kind === 'teleport_space') {
     v += dist <= 2 ? 0.55 : 0.25;
+  }
+  if (b.toFuhaInstead && (player.fuhaCards ? player.fuhaCards.length : 0) < 3) {
+    v += 0.85;
+  }
+  if (b.onCleanupIfWasHit) {
+    v += 0.45;
+  }
+  if (b.choice && b.choice.kind === 'opp_hand_discard' && opp.hand.length > 0) {
+    v += 0.95;
   }
   if (card.isAstral) v += 1.6;
   // Preserve negative scores for opponent-buffing drawbacks (e.g., opponentPowMod: +3)
@@ -521,8 +542,76 @@ export function buildCanonicalBoostChoice(
       if (fit > bestFit) { bestFit = fit; bestSpace = sp; }
     }
     choice.teleportSpace = bestSpace;
+  } else if (choiceKind === 'self_move_up_to') {
+    const maxSt = (b.choice && b.choice.max) || 2;
+    const engAny = engine as Record<string, any>;
+    const cands: { dir: 'advance' | 'retreat' | null; steps: number; endPos: number }[] = [
+      { dir: null, steps: 0, endPos: player.pos },
+    ];
+    for (let st = 1; st <= maxSt; st++) {
+      const endAdv = typeof engAny.simulateAdvance === 'function'
+        ? engAny.simulateAdvance(player.pos, opp.pos, st, player).pos
+        : player.pos;
+      cands.push({ dir: 'advance', steps: st, endPos: endAdv });
+      const retDir = player.pos <= opp.pos ? -1 : 1;
+      const endRet = Math.max(0, Math.min(8, player.pos + retDir * st));
+      cands.push({ dir: 'retreat', steps: st, endPos: endRet });
+    }
+    let best = cands[0];
+    let bestFit = -1e9;
+    for (const c of cands) {
+      const d = Math.abs(c.endPos - opp.pos);
+      const fit = handRangeFitAtDist(player, opp, d, charDef, card.uid) - (c.endPos === 0 || c.endPos === 8 ? 0.1 : 0);
+      if (fit > bestFit) {
+        bestFit = fit;
+        best = c;
+      }
+    }
+    choice.moveDirection = best.dir;
+    choice.advanceSteps = best.steps;
+  } else if (choiceKind === 'opp_hand_discard') {
+    // Opponent hand is hidden at neutral planning time; engine chooses optimal discard on resolution.
   } else if (choiceKind === 'deck_look' || choiceKind === 'deck_arrange') {
     // Deck-look (Sickle Storm) resolves interactively; deck_arrange uses engine heuristic when omitted.
+  }
+
+  const optSpend = b.optionalForceSpend as Record<string, any> | undefined;
+  if (optSpend && typeof optSpend.max === 'number' && optSpend.max > 0 && !optSpend.triggersStrike) {
+    const healPerForce = Number(optSpend.healPerForce) || 0;
+    const discardToGaugePerForce = Number(optSpend.discardToGaugePerForce) || 0;
+    if (healPerForce > 0 || discardToGaugePerForce > 0) {
+      const exceedCost = typeof engine.exceedCostFor === 'function' ? engine.exceedCostFor(player) : 3;
+      const needExceed = !player.exceeded && player.gauge.length < exceedCost;
+      const missingLife = Math.max(0, player.maxLife - player.life);
+      const availDiscard = Array.isArray(player.discard) ? player.discard.length : 0;
+      const gaugeCap = discardToGaugePerForce > 0 ? Math.min(optSpend.max, availDiscard) : 0;
+      const healWant = healPerForce > 0 ? Math.min(optSpend.max, missingLife) : 0;
+      let want = 0;
+      if (player.life <= 18 || (needExceed && gaugeCap > 0) || missingLife >= 2) {
+        want = Math.min(optSpend.max, Math.max(healWant, needExceed ? gaugeCap : 0));
+      } else if (player.hand.length >= 4 && (healWant >= 1 || gaugeCap >= 1)) {
+        want = 1;
+      }
+      if (want > 0) {
+        const excludeSet = [card.uid, ...baseForceUids];
+        const plan = selectCanonicalForce(engine, player, opp, want, {
+          targetDist: dist,
+          excludeUids: excludeSet,
+          allowGauge: player.life <= 12 && missingLife >= want,
+          charDef,
+        });
+        if (plan && plan.forceUids.length > 0) {
+          choice.bonusForceUids = [...plan.forceUids];
+          choice.bonusForceKeys = plan.forceCardKeys.map((e) => e.key);
+        } else {
+          choice.bonusForceUids = [];
+          choice.bonusForceKeys = [];
+        }
+      } else {
+        choice.bonusForceUids = [];
+        choice.bonusForceKeys = [];
+      }
+    }
   }
 
   return choice;
@@ -710,8 +799,13 @@ export function enumerateCanonicalNeutralMacros(
       if (!plan) continue;
       const baseBoostChoice = buildCanonicalBoostChoice(engine, player, opp, card, plan.forceUids, globals);
       const boostLabel = card.boost.name ? `${card.name} — ${card.boost.name}` : card.name;
+      const bSum = getBoostEffectSummary(card);
+      let postDistForFollowup = curDist;
+      if (bSum.close > 0) postDistForFollowup = Math.max(1, postDistForFollowup - bSum.close);
       const mayFollowupStrike = !!(
-        ((charDef && charDef.mayStrikeAfterContinuousBoost && card.boost.continuous) || card.boost.mayTriggerStrike) &&
+        ((charDef && charDef.mayStrikeAfterContinuousBoost && card.boost.continuous) ||
+          card.boost.mayTriggerStrike ||
+          (card.boost.conditionalMayTriggerStrike && postDistForFollowup === 1)) &&
         !card.boost.triggersStrike &&
         !card.boost.bonusAction
       );
@@ -760,9 +854,10 @@ export function enumerateCanonicalNeutralMacros(
       }
       const boostChoice = baseBoostChoice;
 
-      // Explicit Boost -> immediate Strike variant for `mayStrikeAfterContinuousBoost` fighters (e.g., C. Viper)
+      // Explicit Boost -> immediate Strike variant for `mayStrikeAfterContinuousBoost`, `mayTriggerStrike`, or Range-1 `conditionalMayTriggerStrike`
       if (mayFollowupStrike) {
-        const postFit = handRangeFitAtDist(player, opp, curDist, charDef, card.uid, true);
+        const followupDist = card.boost.conditionalMayTriggerStrike ? postDistForFollowup : curDist;
+        const postFit = handRangeFitAtDist(player, opp, followupDist, charDef, card.uid, true);
         if (postFit > 0) {
           pushMacro({
             actionId: `boost:${card.key}+strike`,
@@ -913,6 +1008,43 @@ export function enumerateCanonicalNeutralMacros(
         });
         if (hPlan) handToGaugeKeys = hPlan.forceCardKeys.map((e) => e.key);
       }
+      let chargeCardKey: string | null | undefined;
+      let fuhaCardKey: string | null | undefined;
+      if (act.needsHandToChargeChoice) {
+        if (player.chargedCard || player.hand.length === 0) continue;
+        let bestCard = player.hand[0];
+        let bestSc = -1e9;
+        for (const hc of player.hand) {
+          if (!hc) continue;
+          const unaffordable = hc.type === 'ultra' && (hc.gaugeCost || 0) > gaugeCount;
+          const reaches = cardCanReach(hc, curDist, player, opp, charDef, 0, gaugeCount);
+          const hooks = hc.hooks as Record<string, any> | null | undefined;
+          const cMods = hooks && hooks.fromChargedCardStatMods as Record<string, number> | undefined;
+          const chargeBonus = cMods
+            ? (cMods.pow || 0) * 1.1 + (cMods.spd || 0) * 1.3 + (cMods.arm || 0) * 0.7 + (cMods.grd || 0) * 0.5
+            : 0;
+          const exPartner = player.hand.find((o) => o && o.uid !== hc.uid && o.key === hc.key);
+          const exReady = !!(exPartner && !hc.alwaysMiss && (hc.type !== 'ultra' || (hc.gaugeCost || 0) + (Number((hc as Record<string, any>).exExtraGaugeCost) || 0) <= gaugeCount));
+          const sc =
+            (unaffordable ? -20 : 0) +
+            (hc.alwaysMiss ? -6 : (hc.pow || 0) * 1.1 + (hc.spd || 0) * 0.45) +
+            chargeBonus +
+            (exReady ? 1.8 : 0) +
+            (reaches ? 3.5 : 0) +
+            (hc.type === 'special' ? 1.0 : 0);
+          if (sc > bestSc) { bestSc = sc; bestCard = hc; }
+        }
+        chargeCardKey = bestCard ? bestCard.key : null;
+      }
+      if (act.needsHandToFuhaChoice) {
+        if ((player.fuhaCards ? player.fuhaCards.length : 0) >= 3 || player.hand.length === 0) continue;
+        const fPlan = selectCanonicalForce(engine, player, opp, 1, {
+          targetDist: curDist,
+          allowGauge: false,
+          charDef,
+        });
+        fuhaCardKey = (fPlan && fPlan.forceCardKeys[0] && fPlan.forceCardKeys[0].key) || player.hand[0].key;
+      }
       const baseLabel = (charDef && charDef.action && charDef.action.label) || 'Character Action';
       const qualLabel = act.direction ? ` (${act.direction})` : (act.steps != null ? ` (${act.steps})` : '');
       pushMacro({
@@ -925,6 +1057,8 @@ export function enumerateCanonicalNeutralMacros(
           forceCardKeys: plan.forceCardKeys,
           forceUids: plan.forceUids,
           handToGaugeKeys,
+          ...(chargeCardKey ? { chargeCardKey } : {}),
+          ...(fuhaCardKey ? { fuhaCardKey } : {}),
         },
         forceCost: cost,
       });

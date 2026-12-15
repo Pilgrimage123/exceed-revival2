@@ -613,6 +613,33 @@ function emptySeatTelemetry() {
       freeCriticals: 0,
       yogaBlastMoveBonuses: 0,
     },
+    balrog: {
+      chargePunchUses: 0,
+      chargedStrikes: 0,
+      chargedExStrikes: 0,
+      chargedHits: 0,
+      chargedWhiffs: 0,
+    },
+    ehonda: {
+      edgePushTriggers: 0,
+      edgePushLifeLoss: 0,
+      ozekiPushTriggers: 0,
+      hundredHandSlapForceSpends: [0, 0, 0],
+      saltThrowBoosts: 0,
+      saltThrowDiscardedBoosts: 0,
+      bathhouseBoosts: 0,
+    },
+    juri: {
+      storeFuhaActions: 0,
+      fuhajinBoostFuha: 0,
+      fuhajinAfterFuha: 0,
+      exceedDiscardToFuha: 0,
+      fuhaSpentStrikes: 0,
+      fuhaSpentTotal: 0,
+      kaisenMultiFuhaStrikes: 0,
+      kaisenExtraFuhaSpent: 0,
+      kasatsushuTriggers: 0,
+    },
   };
 }
 
@@ -639,6 +666,9 @@ function extractBalanceMatchTelemetry(res, ctx) {
 
   const exceededState = { p1: false, p2: false };
   const pendingCritBySeat = { p1: null, p2: null };
+  const pendingChargedBySeat = { p1: false, p2: false };
+  let recentSaltThrowSeat = null;
+  let recentSaltThrowTurn = -1;
   const resolveSeat = (pid, text) =>
     pid || (text.startsWith(p1Name) ? 'p1' : text.startsWith(p2Name) ? 'p2' : null);
 
@@ -654,21 +684,37 @@ function extractBalanceMatchTelemetry(res, ctx) {
       }
     }
 
-    // Parse Round header for [Critical] activations per seat
+    // Parse Round header for [Critical], [Charged], and [Fuha×N] activations per seat
     if (text.startsWith('——— Round') && text.includes(' plays ')) {
       pendingCritBySeat.p1 = null;
       pendingCritBySeat.p2 = null;
+      pendingChargedBySeat.p1 = false;
+      pendingChargedBySeat.p2 = false;
       const parts = text.split(', ');
       for (const part of parts) {
         const seat = part.includes(`${p1Name} plays `) ? 'p1' : part.includes(`${p2Name} plays `) ? 'p2' : null;
-        if (seat && part.includes('[Critical]')) {
-          const m = part.match(/plays\s+([^([]+)/);
-          const cName = m ? m[1].trim() : '';
-          const cDef = cardByName.get(cName);
-          const key = cDef ? cDef.key : cName;
-          if (key) {
-            pendingCritBySeat[seat] = key;
-            ensureCardStat(seats[seat].cards, key).critPaid++;
+        if (!seat) continue;
+        const m = part.match(/plays\s+([^([]+)/);
+        const cName = m ? m[1].trim() : '';
+        const cDef = cardByName.get(cName);
+        const key = cDef ? cDef.key : cName;
+        if (part.includes('[Critical]') && key) {
+          pendingCritBySeat[seat] = key;
+          ensureCardStat(seats[seat].cards, key).critPaid++;
+        }
+        if (part.includes('[Charged]')) {
+          pendingChargedBySeat[seat] = true;
+          seats[seat].balrog.chargedStrikes++;
+          if (part.includes('(EX)')) seats[seat].balrog.chargedExStrikes++;
+        }
+        const fuhaMatch = part.match(/\[Fuha×(\d+)\]/);
+        if (fuhaMatch) {
+          const n = parseInt(fuhaMatch[1], 10);
+          seats[seat].juri.fuhaSpentStrikes++;
+          seats[seat].juri.fuhaSpentTotal += n;
+          if (key === 'juri_kaisen_dankairaku' && n > 1) {
+            seats[seat].juri.kaisenMultiFuhaStrikes++;
+            seats[seat].juri.kaisenExtraFuhaSpent += (n - 1);
           }
         }
       }
@@ -684,13 +730,16 @@ function extractBalanceMatchTelemetry(res, ctx) {
         cs.strike++;
         if (p.inRange) {
           cs.hit++;
+          if (pendingChargedBySeat[attId]) seats[attId].balrog.chargedHits++;
         } else {
           cs.whiff++;
+          if (pendingChargedBySeat[attId]) seats[attId].balrog.chargedWhiffs++;
           if (cardDef && cardDef.type === 'normal' && p.rng === 1) {
             seats[attId].dhalsim.range1NormalWhiffs++;
           }
           if (key === 'blanka_rolling_attack') seats[attId].blanka.rollingWhiffs++;
         }
+        pendingChargedBySeat[attId] = false;
         if (key === 'dhalsim_yoga_teleport') {
           seats[attId].dhalsim.yogaTeleportStrikes++;
           if (p.inRange) seats[attId].dhalsim.yogaTeleportHits++;
@@ -714,6 +763,10 @@ function extractBalanceMatchTelemetry(res, ctx) {
       if (text.includes('Lightning Beast') && text.includes('Strike')) {
         seats[pid].blanka.passThroughMoveStrikes++;
       }
+      if (text.includes('Ozeki of the Bathhouse pushes')) {
+        const sourceId = pid === 'p1' ? 'p2' : 'p1';
+        seats[sourceId].ehonda.ozekiPushTriggers++;
+      }
     }
 
     if (ev.kind === 'hit' && ev.payload && typeof ev.payload.amount === 'number') {
@@ -726,6 +779,10 @@ function extractBalanceMatchTelemetry(res, ctx) {
         if (text.includes('Lightning Beast')) seats[sourceId].blanka.lifeLossLightningBeast += amt;
         else if (text.includes('Electric Thunder')) seats[sourceId].blanka.lifeLossElectricThunder += amt;
         else if (text.includes('Overcharge')) seats[sourceId].blanka.lifeLossOvercharge += amt;
+        else if (text.includes('Edge of the Dohyo')) {
+          seats[sourceId].ehonda.edgePushTriggers++;
+          seats[sourceId].ehonda.edgePushLifeLoss += amt;
+        }
       }
     }
 
@@ -733,19 +790,64 @@ function extractBalanceMatchTelemetry(res, ctx) {
       seats[pid].blanka.staticChargeTriggers++;
     }
 
-    if (ev.kind === 'boost' || text.includes('boosts with')) {
+    // Balrog Charge Punch & Juri Fuha tracking
+    if (text.includes('(Charge Punch)')) {
+      const seat = resolveSeat(pid, text);
+      if (seat) seats[seat].balrog.chargePunchUses++;
+    }
+    if (text.includes('onto their Character Card as Fuha')) {
+      const seat = resolveSeat(pid, text);
+      if (seat) seats[seat].juri.storeFuhaActions++;
+    } else if (text.includes('is placed onto') && text.includes('as Fuha')) {
+      const seat = resolveSeat(pid, text);
+      if (seat) seats[seat].juri.fuhajinBoostFuha++;
+    } else if (text.includes('from discard as Fuha (Fuhajin)')) {
+      const seat = resolveSeat(pid, text);
+      if (seat) seats[seat].juri.fuhajinAfterFuha++;
+    } else if (text.includes('from discard as Fuha')) {
       const seat = resolveSeat(pid, text);
       if (seat) {
-        if (text.includes('Yoga Fire')) seats[seat].dhalsim.yogaMeditationUses++;
-        if (text.includes('Yoga Blast')) seats[seat].dhalsim.agnisDisciplineUses++;
-        if (text.includes('Yoga Teleport')) seats[seat].dhalsim.yogaIllusionBoosts++;
-        for (const [name, def] of cardByName.entries()) {
-          if (def.boost && text.includes(name)) {
-            ensureCardStat(seats[seat].cards, def.key).boost++;
-            break;
+        const m = text.match(/places (.+?) from discard as Fuha/);
+        const count = m ? m[1].split(', ').length : 1;
+        seats[seat].juri.exceedDiscardToFuha += count;
+      }
+    }
+    if (text.includes('Kasatsushu') && text.includes('Advantage')) {
+      const seat = resolveSeat(pid, text);
+      if (seat) seats[seat].juri.kasatsushuTriggers++;
+    }
+
+    // Exact Boost play parsing (avoids double-counting continuous/discard logs)
+    if (text.includes(' boosts with ')) {
+      const seat = resolveSeat(pid, text);
+      if (seat) {
+        const bm = text.match(/ boosts with (.+?)\.\s*$/);
+        const bName = bm ? bm[1].trim() : '';
+        const bDef = cardByName.get(bName);
+        if (bDef && bDef.boost) {
+          ensureCardStat(seats[seat].cards, bDef.key).boost++;
+        } else {
+          for (const [name, def] of cardByName.entries()) {
+            if (def.boost && text.includes(name)) {
+              ensureCardStat(seats[seat].cards, def.key).boost++;
+              break;
+            }
           }
         }
+        if (bName === 'Yoga Fire') seats[seat].dhalsim.yogaMeditationUses++;
+        if (bName === 'Yoga Blast') seats[seat].dhalsim.agnisDisciplineUses++;
+        if (bName === 'Yoga Teleport') seats[seat].dhalsim.yogaIllusionBoosts++;
+        if (bName === 'Neko Damashi') {
+          seats[seat].ehonda.saltThrowBoosts++;
+          recentSaltThrowSeat = seat;
+          recentSaltThrowTurn = ev.turn || 0;
+        }
+        if (bName === 'The Final Bout') {
+          seats[seat].ehonda.bathhouseBoosts++;
+        }
       }
+    } else if (text.includes('boost is discarded.') && recentSaltThrowSeat && (ev.turn || 0) === recentSaltThrowTurn) {
+      seats[recentSaltThrowSeat].ehonda.saltThrowDiscardedBoosts++;
     }
 
     if (text.includes('adds the top card of their deck to Gauge') && (text.includes('(Yoga Fire)') || text.includes('(Yoga Meditation)'))) {
@@ -768,6 +870,15 @@ function extractBalanceMatchTelemetry(res, ctx) {
       if (seat && m) {
         const f = Math.min(2, Math.max(0, parseInt(m[1], 10)));
         seats[seat].blanka.wildFangForceSpends[f]++;
+      }
+    }
+
+    if (text.includes('Hundred Hand Slap') && text.includes('spends')) {
+      const seat = resolveSeat(pid, text);
+      const m = text.match(/spends\s+(\d+)\s+Force/);
+      if (seat && m) {
+        const f = Math.min(2, Math.max(0, parseInt(m[1], 10)));
+        seats[seat].ehonda.hundredHandSlapForceSpends[f]++;
       }
     }
 
@@ -1022,6 +1133,19 @@ export async function runBalanceBenchmarkParallel(opts = {}) {
     for (const k of Object.keys(dst.dhalsim)) {
       dst.dhalsim[k] += src.dhalsim?.[k] || 0;
     }
+    for (const k of Object.keys(dst.balrog)) {
+      dst.balrog[k] += src.balrog?.[k] || 0;
+    }
+    for (const k of Object.keys(dst.ehonda)) {
+      if (k === 'hundredHandSlapForceSpends') {
+        for (let idx = 0; idx < 3; idx++) dst.ehonda.hundredHandSlapForceSpends[idx] += (src.ehonda?.hundredHandSlapForceSpends?.[idx] || 0);
+      } else {
+        dst.ehonda[k] += src.ehonda?.[k] || 0;
+      }
+    }
+    for (const k of Object.keys(dst.juri)) {
+      dst.juri[k] += src.juri?.[k] || 0;
+    }
   };
 
   const summaries = {};
@@ -1161,10 +1285,19 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === path.re
       );
     }
     if (rep.h2hGames.length > 0) {
-      const fA = fighters[0];
-      const fAWins = rep.h2hGames.filter((g) => g.winner === g.targetSeat).length;
-      const fBWins = rep.h2hGames.filter((g) => g.winner && g.winner !== g.targetSeat && g.winner !== 'draw').length;
-      console.log(`\n=== HEAD-TO-HEAD (${fA} vs ${fighters[1]}): ${fAWins}-${fBWins}-${rep.h2hGames.length - fAWins - fBWins} ===`);
+      const byPair = new Map();
+      for (const g of rep.h2hGames) {
+        const key = `${g.targetFighter}|${g.opponent}`;
+        if (!byPair.has(key)) byPair.set(key, { fA: g.targetFighter, fB: g.opponent, games: [] });
+        byPair.get(key).games.push(g);
+      }
+      for (const { fA, fB, games } of byPair.values()) {
+        const fAWins = games.filter((g) => g.winner === g.targetSeat).length;
+        const fBWins = games.filter((g) => g.winner && g.winner !== g.targetSeat && g.winner !== 'draw').length;
+        const draws = games.length - fAWins - fBWins;
+        const lifeDiff = games.reduce((acc, g) => acc + (g.targetSeat === 'p1' ? (g.p1Life - g.p2Life) : (g.p2Life - g.p1Life)), 0) / (games.length || 1);
+        console.log(`\n=== HEAD-TO-HEAD (${fA} vs ${fB}): ${fAWins}-${fBWins}-${draws} (${((fAWins / (games.length || 1)) * 100).toFixed(1)}% ${fA}, avgLifeDiff=${lifeDiff.toFixed(2)}) ===`);
+      }
     }
     if (outPath) {
       fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });

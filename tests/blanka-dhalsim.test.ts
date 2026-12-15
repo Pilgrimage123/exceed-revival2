@@ -90,7 +90,7 @@ test('Blanka and Dhalsim kits are registered in CHARACTERS with 30-card decks, p
     };
   })()`);
 
-  assert.equal(res.total, 43);
+  assert.equal(res.total, 46);
   assert.equal(res.hasBlanka, true);
   assert.equal(res.hasDhalsim, true);
   assert.equal(res.bDeckLen, 30);
@@ -99,7 +99,7 @@ test('Blanka and Dhalsim kits are registered in CHARACTERS with 30-card decks, p
   assert.equal(res.dPhoto, true);
   assert.equal(res.bPopout, true);
   assert.equal(res.dPopout, true);
-  assert.equal(res.bRankC, 21);
+  assert.equal(res.bRankC, 22);
   assert.equal(res.bRankD, 21);
   assert.equal(res.dRankC, 14);
   assert.equal(res.dRankD, 12);
@@ -564,8 +564,9 @@ test('Regression: Boost choices (Backstep Roll, Jungle Stalker, Yoga Float, Yoga
       defenderArm: 0,
       defenderGrd: 4,
       defenderLife: 30,
-    }, CHARACTERS);
-    assert.equal(l2Out, 0, 'Layer 2 yield policy returns 0 for out-of-range Wild Fang');
+    }, CHARACTERS) as { uids: string[]; amount: number };
+    assert.equal(l2Out.amount, 0, 'Layer 2 yield policy returns 0 amount for out-of-range Wild Fang');
+    assert.deepEqual(l2Out.uids, [], 'Layer 2 yield policy returns empty uids for out-of-range Wild Fang');
   }
 
   // 5. Formatting & criticalText checks across roster + Blanka charActionLabel
@@ -630,7 +631,7 @@ test('Custom fighter differentiation, Fighter Select ordering (Set/Difficulty/Co
       customKeys,
       bIsCustom: bStats.isCustom,
       modalHasCustomBadge: modalHTML.includes('fp-portrait-custom-badge') && modalHTML.includes('CUSTOM'),
-      setHtmlAllHasSF14: setHtmlAll.includes('Street Fighter (14)'),
+      setHtmlAllHasSF17: setHtmlAll.includes('Street Fighter (17)'),
       setHtmlAllHasGG20: setHtmlAll.includes('Guilty Gear Strive (20)'),
       setHtmlAllHasBB9: setHtmlAll.includes('BlazBlue (9)'),
       setHtmlAllHasCustomCard: setHtmlAll.includes('fighter-card-custom-badge'),
@@ -645,10 +646,10 @@ test('Custom fighter differentiation, Fighter Select ordering (Set/Difficulty/Co
     };
   })()`);
 
-  assert.deepEqual(JSON.parse(JSON.stringify(res.customKeys)), ['blanka', 'dhalsim']);
+  assert.deepEqual(JSON.parse(JSON.stringify(res.customKeys)), ['balrog', 'blanka', 'dhalsim', 'ehonda', 'juri']);
   assert.equal(res.bIsCustom, true);
   assert.equal(res.modalHasCustomBadge, true);
-  assert.equal(res.setHtmlAllHasSF14, true);
+  assert.equal(res.setHtmlAllHasSF17, true);
   assert.equal(res.setHtmlAllHasGG20, true);
   assert.equal(res.setHtmlAllHasBB9, true);
   assert.equal(res.setHtmlAllHasCustomCard, true);
@@ -657,7 +658,7 @@ test('Custom fighter differentiation, Fighter Select ordering (Set/Difficulty/Co
   assert.equal(res.setHtmlHiddenHasBlanka, false);
   assert.equal(res.aiHtmlHiddenHasDhalsim, false);
   assert.equal(res.randomPickedCustom, false);
-  assert.equal(res.diffAscScores.length, 43);
+  assert.equal(res.diffAscScores.length, 46);
   for (let i = 1; i < res.diffAscScores.length; i++) {
     assert.ok(res.diffAscScores[i] >= res.diffAscScores[i - 1], 'Difficulty asc must be monotonic');
     assert.ok(res.diffDescScores[i] <= res.diffDescScores[i - 1], 'Difficulty desc must be monotonic');

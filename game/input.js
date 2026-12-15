@@ -167,6 +167,13 @@ const InputManager = (() => {
         return;
       }
     }
+    if ((key === 'f' || key === 'F') && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.repeat) {
+      if (typeof StrikePreviewController !== 'undefined' && StrikePreviewController.getActiveHover()) {
+        if (typeof ev.preventDefault === 'function') ev.preventDefault();
+        EventBus.emit('OnToggleFuhaPreview', {});
+        return;
+      }
+    }
 
     if (isHumanTurn && G.mode === 'awaiting_action') {
       if (key === 's' || key === 'S') { G.startStrike(); return; }

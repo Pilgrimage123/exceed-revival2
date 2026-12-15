@@ -323,6 +323,10 @@ export function createModernAiPolicy(
         return {
           type: 'action',
           direction: act.direction,
+          ...(act.steps != null ? { steps: act.steps } : {}),
+          ...(act.handToGaugeKeys ? { handToGaugeKeys: act.handToGaugeKeys } : {}),
+          ...(act.chargeCardKey ? { chargeCardKey: act.chargeCardKey } : {}),
+          ...(act.fuhaCardKey ? { fuhaCardKey: act.fuhaCardKey } : {}),
         };
       }
 
@@ -607,7 +611,7 @@ export function createModernAiPolicy(
     ) {
       syncTurnCache(engine);
       const hand = ctx.handOverride || player.hand;
-      if (!hand || hand.length === 0) {
+      if (!player.chargedCard && (!hand || hand.length === 0)) {
         pendingStrikeCommit = null;
         return { type: 'wildswing' };
       }
@@ -632,6 +636,26 @@ export function createModernAiPolicy(
 
       const chosen = eq.chosenAction;
       pendingStrikeCommit = { playerId: player.id, action: chosen };
+      const fuhaField = chosen && chosen.fuhaSpent != null ? { fuhaSpent: chosen.fuhaSpent } : {};
+
+      if (player.chargedCard) {
+        if (chosen && chosen.kind === 'ex') {
+          const partner = (player.hand || []).find((c) => c.key === player.chargedCard!.key);
+          if (partner && (typeof engine.canPayStrikeCard !== 'function' || engine.canPayStrikeCard(player, player.chargedCard, { isEX: true, secondCard: partner }))) {
+            return {
+              type: 'ex_charged',
+              uid2: partner.uid,
+              faceUp: chosen.faceUp,
+              ...fuhaField,
+            };
+          }
+        }
+        return {
+          type: 'charged',
+          faceUp: chosen ? chosen.faceUp : false,
+          ...fuhaField,
+        };
+      }
 
       if (!chosen || chosen.kind === 'wild_swing' || !chosen.cardKey) {
         return { type: 'wildswing' };
@@ -644,6 +668,7 @@ export function createModernAiPolicy(
           uid1: copies[0].uid,
           uid2: copies[1].uid,
           faceUp: chosen.faceUp,
+          ...fuhaField,
         };
       }
       if (copies.length >= 1) {
@@ -651,6 +676,7 @@ export function createModernAiPolicy(
           type: 'hand',
           uid: copies[0].uid,
           faceUp: chosen.faceUp,
+          ...fuhaField,
         };
       }
       return { type: 'wildswing' };
@@ -708,11 +734,23 @@ export function createModernAiPolicy(
         return { pay: true, free: true };
       }
       const commit = pendingStrikeCommit && pendingStrikeCommit.playerId === player.id ? pendingStrikeCommit.action : null;
-      pendingStrikeCommit = null;
       if (commit && commit.spendCrit && engine.canPayCritical(player)) {
         return { pay: true, free: false };
       }
       return { pay: false, free: false };
+    },
+
+    chooseFuhaSpend(
+      _engine: Layer2EngineInstance,
+      player: Layer2EnginePlayer,
+      _opp: Layer2EnginePlayer,
+      card: Layer2CardInstance,
+    ): number {
+      const commit = pendingStrikeCommit && pendingStrikeCommit.playerId === player.id ? pendingStrikeCommit.action : null;
+      pendingStrikeCommit = null;
+      if (commit && commit.fuhaSpent != null) return commit.fuhaSpent;
+      if (!card || card.alwaysMiss || !Array.isArray(player.fuhaCards) || player.fuhaCards.length === 0) return 0;
+      return card.allowsExtraFuhaSpend ? player.fuhaCards.length : (!player.exceeded ? 1 : 0);
     },
 
     resolveStrikeRequest(engine: Layer2EngineInstance, req: StrikeYieldRequest) {

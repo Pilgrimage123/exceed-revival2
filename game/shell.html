@@ -69,6 +69,8 @@
   .you-accent .life-bar-fill{background:linear-gradient(90deg,#0f766e,var(--you));}
   .cpu-accent .life-bar-fill{background:linear-gradient(90deg,#7c2d12,var(--cpu));}
   .resource-row{display:flex;align-items:center;gap:6px 10px;font-size:12px;color:var(--text-dim);flex-wrap:wrap;font-weight:600;}
+  .hud-charge-badge{color:#fbbf24;background:rgba(245,158,11,.14);border:1px solid rgba(251,191,36,.35);border-radius:4px;padding:1px 5px;}
+  .hud-fuha-badge{color:#e879f9;background:rgba(192,38,211,.15);border:1px solid rgba(232,121,249,.35);border-radius:4px;padding:1px 5px;}
   .innate-line{margin-top:6px;font-size:11.5px;color:#d6d0ff;background:#241a42;border-radius:6px;padding:5px 7px;}
   .boosts-active{margin-top:5px;display:flex;flex-direction:column;gap:3px;}
   .boost-active-item{font-size:11.5px;color:#e3d6ff;background:#241a42;border-radius:6px;padding:4px 7px;line-height:1.35;}
@@ -4320,7 +4322,7 @@
 <div id="app">
   <div class="char-select" id="charSelect">
     <div class="title-hero">
-      <img class="title-logo-img" src="/assets/aistudio/image_8e2d2a86.png" alt="Exceed Fighting System — The Videogame" referrerpolicy="no-referrer"/>
+      <img class="title-logo-img" src="/assets/aistudio/image_8e2d2a86.png" alt="Exceed Fighting System — The Videogame" referrerpolicy="no-referrer" decoding="async"/>
     </div>
     <!-- Card-economy explainer: this loop (hit->Gauge, miss->discard, Force paid by
          discarding) is the single mechanic the rest of the UI assumes the player
@@ -4763,13 +4765,19 @@ function fighterCardSubtitle(c){
   }
   return '';
 }
-function fighterCardHTML(c, onclick, isRecommended){
+function preloadFighterPreview(charKey){
+  if (typeof FighterPreview !== 'undefined' && typeof FighterPreview.preload === 'function') {
+    FighterPreview.preload(charKey);
+  }
+}
+function fighterCardHTML(c, onclick, isRecommended, opts){
   const hasPhoto = !!(FIGHTER_PHOTOS[c.key] || (typeof FIGHTER_HEADSHOTS !== 'undefined' && FIGHTER_HEADSHOTS[c.key]));
   const sub = fighterCardSubtitle(c);
   const customCls = c.isCustom ? ' is-custom' : '';
+  const imgOpts = opts ? { loading: opts.lazy ? 'lazy' : undefined, fetchPriority: opts.priority || undefined } : undefined;
   return `
-    <div class="fighter-card${customCls}" role="button" tabindex="0" aria-label="${esc(c.name)}" onclick="${onclick}">
-      <div class="fighter-card-bg${hasPhoto ? '' : ' pictogram-bg'}">${fighterSilhouette(c.key)}</div>
+    <div class="fighter-card${customCls}" role="button" tabindex="0" aria-label="${esc(c.name)}" onclick="${onclick}" onmouseenter="preloadFighterPreview('${c.key}')" onfocus="preloadFighterPreview('${c.key}')" onpointerdown="preloadFighterPreview('${c.key}')">
+      <div class="fighter-card-bg${hasPhoto ? '' : ' pictogram-bg'}">${fighterSilhouette(c.key, '', imgOpts)}</div>
       <div class="fighter-card-scrim"></div>
       ${isRecommended ? `<div class="fighter-card-rec-badge">Recommended</div>` : ''}
       ${c.isCustom ? `<div class="fighter-card-custom-badge" title="Custom Fighter">CUSTOM</div>` : ''}
@@ -4779,6 +4787,11 @@ function fighterCardHTML(c, onclick, isRecommended){
         <p class="fighter-card-blurb">${esc(c.blurb || '')}</p>
       </div>
     </div>`;
+}
+function cardLoadOpts(idx){
+  if (idx < 6) return { priority: 'high' };
+  if (idx >= 12) return { lazy: true };
+  return undefined;
 }
 function nonRecommendedRoster(chars){
   const recSet = new Set(RECOMMENDED_BEGINNER_KEYS);
@@ -4794,11 +4807,12 @@ function renderOrderedRosterHTML(chars, clickFnName, recSet){
       const bucket = groups.get(m.seasonKey) || groups.get('sf');
       bucket.push(c);
     }
+    let idxCounter = 0;
     return SET_ORDER.map(s => {
       const list = groups.get(s.key) || [];
       if (list.length === 0) return '';
       list.sort((a, b) => a.name.localeCompare(b.name));
-      const cardsHTML = list.map(c => fighterCardHTML(c, `${clickFnName}('${c.key}')`, recSet.has(c.key))).join('');
+      const cardsHTML = list.map(c => fighterCardHTML(c, `${clickFnName}('${c.key}')`, recSet.has(c.key), cardLoadOpts(idxCounter++))).join('');
       return `<div class="section-label roster-set-header">${esc(s.label)} (${list.length})</div><div class="char-cards">${cardsHTML}</div>`;
     }).join('');
   }
@@ -4812,7 +4826,7 @@ function renderOrderedRosterHTML(chars, clickFnName, recSet){
     if (ra !== rb) return rosterSortDir === 'asc' ? (rb - ra) : (ra - rb);
     return a.name.localeCompare(b.name);
   });
-  return `<div class="char-cards">${sorted.map(c => fighterCardHTML(c, `${clickFnName}('${c.key}')`, recSet.has(c.key))).join('')}</div>`;
+  return `<div class="char-cards">${sorted.map((c, idx) => fighterCardHTML(c, `${clickFnName}('${c.key}')`, recSet.has(c.key), cardLoadOpts(idx))).join('')}</div>`;
 }
 function renderCharSelect(){
   const chars = visibleRosterChars();
@@ -4826,8 +4840,8 @@ function renderCharSelect(){
   const recommended = RECOMMENDED_BEGINNER_KEYS.map(k => byKey[k]).filter(Boolean);
   const rest = nonRecommendedRoster(chars);
 
-  const recommendedHTML = recommended.map(c => fighterCardHTML(c, `selectCharacter('${c.key}')`, true)).join('');
-  const restHTML = rest.map(c => fighterCardHTML(c, `selectCharacter('${c.key}')`)).join('');
+  const recommendedHTML = recommended.map(c => fighterCardHTML(c, `selectCharacter('${c.key}')`, true, { priority: 'high' })).join('');
+  const restHTML = rest.map((c, idx) => fighterCardHTML(c, `selectCharacter('${c.key}')`, false, idx >= 6 ? { lazy: true } : undefined)).join('');
 
   // Recommended fighters are always visible; the rest stay hidden behind an
   // explicit click so a first-time player's first decision is "pick one of
@@ -4856,7 +4870,7 @@ function renderAiCharSelect(){
   // six beginner-friendly fighters first so a new player picking an opponent
   // recognizes them from the previous screen.
   const ordered = RECOMMENDED_BEGINNER_KEYS.map(k => byKey[k]).filter(Boolean).concat(nonRecommendedRoster(chars));
-  container.innerHTML = `<div class="char-cards">${ordered.map(c => fighterCardHTML(c, `selectAiCharacter('${c.key}')`, recSet.has(c.key))).join('')}</div>`;
+  container.innerHTML = `<div class="char-cards">${ordered.map((c, idx) => fighterCardHTML(c, `selectAiCharacter('${c.key}')`, recSet.has(c.key), cardLoadOpts(idx))).join('')}</div>`;
 }
 function selectCharacter(charKey){
   if (!CHARACTERS[charKey]) return;
@@ -4927,8 +4941,20 @@ function quickStart(){
 if (typeof document !== 'undefined' && document.body && document.body.dataset && !document.body.dataset.state) {
   document.body.dataset.state = 'title';
 }
-if (typeof StandeeAssets !== 'undefined' && StandeeAssets.preloadForMatch) {
-  StandeeAssets.preloadForMatch(['ryu', 'ken', 'cviper']);
+// Defer standee idle warmup until after initial page + portraits finish loading
+// so standee JPEGs and canvas matting never starve portrait bandwidth at boot.
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && typeof StandeeAssets !== 'undefined' && StandeeAssets.ensureLoaded) {
+  window.addEventListener('load', () => {
+    const warmStandees = () => {
+      StandeeAssets.ensureLoaded('ryu');
+      StandeeAssets.ensureLoaded('ken');
+    };
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(warmStandees, { timeout: 1500 });
+    } else {
+      setTimeout(warmStandees, 600);
+    }
+  }, { once: true });
 }
 renderCharSelect();
 syncPortraitToggleUI();

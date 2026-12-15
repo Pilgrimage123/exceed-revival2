@@ -39,6 +39,10 @@ function deterministicPositionSeed(infoSet: InformationSetSnapshot, mode: string
     (infoSet.actor.handKeys || []).slice().sort().join(','),
     infoSet.actor.gaugeKeys.length,
     infoSet.opponent.gaugeKeys.length,
+    infoSet.actor.chargedCardKey || '',
+    infoSet.opponent.hasChargedCard ? 1 : 0,
+    (infoSet.actor.fuhaKeys || []).length,
+    (infoSet.opponent.fuhaKeys || []).length,
     infoSet.actor.boostKeys.slice().sort().join(','),
     infoSet.opponent.boostKeys.slice().sort().join(','),
   ].join('|');
@@ -61,9 +65,11 @@ function formatStrikeActionLabel(
         ? `EX ${cardNames.get(action.cardKey) || action.cardKey}`
         : cardNames.get(action.cardKey) || action.cardKey;
   const tags: string[] = [];
+  if (action.fromChargedCard) tags.push('Charged');
   if (action.spendCrit) tags.push('Critical');
   if (action.faceUp) tags.push('Face-Up');
   if (action.spendSetTimeOption) tags.push('Set-Time Option');
+  if (action.fuhaSpent && action.fuhaSpent > 0) tags.push(`Fuha ×${action.fuhaSpent}`);
   return tags.length > 0 ? `${base} (${tags.join(', ')})` : base;
 }
 
@@ -284,6 +290,8 @@ export function advisePosition(
               kind: 'strike',
               strikeKind: best.action.kind,
               cardKey: best.action.cardKey,
+              fromChargedCard: !!best.action.fromChargedCard,
+              ...(best.action.fuhaSpent != null ? { fuhaSpent: best.action.fuhaSpent } : {}),
               spendCrit: best.action.spendCrit,
               faceUp: best.action.faceUp,
               spendSetTimeOption: best.action.spendSetTimeOption,

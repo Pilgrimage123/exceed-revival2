@@ -687,4 +687,68 @@ test('P2: BayesianUpdater splits boost_played tells (cancel_committed, passive_b
   assert.ok((declinedRep.logDeltas.tyrant_rave ?? 0) > 0, 'Declining Cancel near Exceed threshold should up-weight unaffordable Ultra/hold cards');
 });
 
+test('createBeliefStateFromPublicSnapshot rejects stale revealedHand count collisions without throwing conservation errors', () => {
+  // Both copies of hadoken_ryu are already public (discard + gauge), while a stale revealedHand
+  // snapshot with matching zone counts still lists hadoken_ryu in hand.
+  const snap: EnginePublicSnapshot = {
+    characterKey: 'ryu',
+    handCount: 2,
+    deckCount: 26,
+    discardKeys: ['hadoken_ryu'],
+    gaugeKeys: ['hadoken_ryu'],
+    boostKeys: [],
+    sealedKeys: [],
+    overdriveKeys: [],
+    fuhaKeys: [],
+    revealedHand: {
+      keys: ['hadoken_ryu', 'grasp'],
+      handCount: 2,
+      deckCount: 26,
+      discardCount: 1,
+      gaugeCount: 1,
+      boostsCount: 0,
+      overdriveCount: 0,
+      sealedCount: 0,
+      fuhaCount: 0,
+    },
+  };
+  const state = createBeliefStateFromPublicSnapshot(RYU_STANDARD_POOL, snap);
+  assert.equal(state.knownHand[RYU_STANDARD_POOL.indexOf('hadoken_ryu')], 0, 'Stale revealedHand must be ignored when it violates copy conservation');
+  assert.doesNotThrow(() => state.assertInvariants());
+});
+
+
+
+test('createBeliefStateFromPublicSnapshot rejects stale revealedHand count collisions without throwing conservation errors', () => {
+  // Both copies of hadoken_ryu are already public (discard + gauge), while a stale revealedHand
+  // snapshot with matching zone counts still lists hadoken_ryu in hand.
+  const snap: EnginePublicSnapshot = {
+    characterKey: 'ryu',
+    handCount: 2,
+    deckCount: 26,
+    discardKeys: ['hadoken_ryu'],
+    gaugeKeys: ['hadoken_ryu'],
+    boostKeys: [],
+    sealedKeys: [],
+    overdriveKeys: [],
+    fuhaKeys: [],
+    revealedHand: {
+      keys: ['hadoken_ryu', 'grasp'],
+      handCount: 2,
+      deckCount: 26,
+      discardCount: 1,
+      gaugeCount: 1,
+      boostsCount: 0,
+      overdriveCount: 0,
+      sealedCount: 0,
+      fuhaCount: 0,
+    },
+  };
+  const state = createBeliefStateFromPublicSnapshot(RYU_STANDARD_POOL, snap);
+  assert.equal(state.knownHand[RYU_STANDARD_POOL.indexOf('hadoken_ryu')], 0, 'Stale revealedHand must be ignored when it violates copy conservation');
+  assert.doesNotThrow(() => state.assertInvariants());
+});
+
+
+
 

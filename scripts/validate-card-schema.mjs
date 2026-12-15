@@ -1,8 +1,9 @@
-﻿/**
+/**
  * Validates the 3-bucket card schema (ADR-0009) and character metadata in game/cards.js.
  */
 
 export const ALLOWED_CARD_TOP_KEYS = new Set([
+  'allowsExtraFuhaSpend',
   'alwaysMiss',
   'arm',
   'boost',
@@ -15,6 +16,7 @@ export const ALLOWED_CARD_TOP_KEYS = new Set([
   'exExtraGaugeCost',
   'forceCost',
   'freeIfEmptyHand',
+  'fuha',
   'gaugeCost',
   'grd',
   'guardEqualsHandSize',
@@ -51,6 +53,7 @@ export const ALLOWED_CARD_HOOK_KEYS = new Set([
   'bonusIfSideSwapped',
   'doublePositivePowBonuses',
   'dynamicRangeMaxBonus',
+  'fromChargedCardStatMods',
   'goesToGaugeEvenOnMiss',
   'hit',
   'hitImmuneToFasterAttacks',
@@ -80,6 +83,7 @@ export const ALLOWED_CARD_HOOK_KEYS = new Set([
   'spdBonusPerRangeAtSetTime',
   'statModsVsOpponentAttack',
   'stunImmune',
+  'thenPush',
 ]);
 
 export const ALLOWED_CARD_CRITICAL_KEYS = new Set([
@@ -105,8 +109,10 @@ export const ALLOWED_BOOST_KEYS = new Set([
   'cancelable',
   'choice',
   'conditionalAttackBuff',
+  'conditionalMayTriggerStrike',
   'continuous',
   'defenderStatMods',
+  'discardsAllContinuousBoosts',
   'discardsAnyContinuousBoost',
   'discardsOppBoost',
   'doublePositivePowBonuses',
@@ -132,6 +138,7 @@ export const ALLOWED_BOOST_KEYS = new Set([
   'movementImmune',
   'nowClose',
   'nowDraw',
+  'onCleanupIfWasHit',
   'onEndOfStrike',
   'onEndOfStrikeMaxRange',
   'onHit',
@@ -152,6 +159,7 @@ export const ALLOWED_BOOST_KEYS = new Set([
   'sustainIfNotStunned',
   'sustainIfNotStunnedCost',
   'sustainOnHitGaugeCost',
+  'toFuhaInstead',
   'toGaugeAfterStrike',
   'toGaugeIfHitThisStrike',
   'toGaugeIfWasHitThisStrike',
@@ -172,8 +180,10 @@ export const ALLOWED_BOOST_CHOICE_KINDS = new Set([
   'deck_look',
   'deck_arrange',
   'self_advance',
+  'self_move_up_to',
   'teleport_space',
   'optional_hand_to_gauge',
+  'opp_hand_discard',
 ]);
 
 const DEFERRED_CRITICAL_ALLOWLIST = new Set(['chunli:lightning_legs']);

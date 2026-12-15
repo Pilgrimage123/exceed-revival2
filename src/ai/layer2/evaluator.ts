@@ -172,6 +172,13 @@ export function evaluateSinglePlayerPotential(
     weights.wGauge * gauge +
     weights.wPair * livePairs;
 
+  if (player.chargedCard) {
+    vRes += player.exceeded ? 1.65 : 1.35;
+  }
+  if (charDef && charDef.hasFuha && Array.isArray(player.fuhaCards) && player.fuhaCards.length > 0) {
+    const fc = player.fuhaCards.length;
+    vRes += player.exceeded ? 0.38 * fc : (fc === 1 ? 0.72 : fc === 2 ? 1.32 : 1.80);
+  }
   if (!player.exceeded && exceedCost > 0 && gauge >= exceedCost) {
     vRes += weights.exceedReadyBonus;
   }
@@ -180,11 +187,17 @@ export function evaluateSinglePlayerPotential(
   }
 
   // 3. Positional & corner control (0..8 internal coordinates, center = 4, corners = 0 or 8)
+  const oppCharDef = charactersMap ? charactersMap[opponent.characterKey] : undefined;
   const atCorner = player.pos === 0 || player.pos === 8;
+  const nearCorner = player.pos === 1 || player.pos === 7;
   const prefersEdge = !!(charDef && charDef.specialsUltrasStatModsIfAtEdge);
   const centerTerm = weights.wCenter * (1 - Math.abs(player.pos - 4) / 4);
   const cornerTerm = atCorner ? (prefersEdge ? weights.wCorner : -weights.wCorner) : 0;
-  const vPos = centerTerm + cornerTerm + weights.wRangeFit * rangeFit;
+  const oppEdgePush = oppCharDef && typeof oppCharDef.edgePushLifeLoss === 'number' ? oppCharDef.edgePushLifeLoss : 0;
+  const edgePinPenalty = oppEdgePush > 0
+    ? (atCorner ? -0.55 * oppEdgePush : nearCorner ? -0.22 * oppEdgePush : 0)
+    : 0;
+  const vPos = centerTerm + cornerTerm + edgePinPenalty + weights.wRangeFit * rangeFit;
 
   // 4. Tempo, Initiative, Surviving Continuous Boosts, and Exceeded / Overdrive state
   let vTempo = nextActiveId === player.id ? weights.wAdvantage : 0;

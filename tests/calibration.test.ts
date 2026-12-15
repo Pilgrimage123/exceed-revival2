@@ -170,7 +170,7 @@ test('Milestone 4 Two-Head Non-Circular Evaluators: strict IEEE-754 antisymmetry
   const weights = getCalibratedWeights();
   const postBuf = new Float64Array(POST_STRIKE_FEATURE_DIM * 2);
   const leafBuf = new Float64Array(NEUTRAL_LEAF_FEATURE_DIM * 2);
-  for (let i = 0; i < 1500; i++) {
+  for (let i = 0; i < 3000; i++) {
     evaluatePostStrikeState(engine, 'p1', 'p1', ctx.CHARACTERS);
     evaluateNeutralState(engine, 'p1', ctx.CHARACTERS, { vStrikeStar: 0.2 });
     const b1 = extractPostStrikeSideFeatures(engine, p1, p2, 'p1', ctx.CHARACTERS, postBuf, 0);

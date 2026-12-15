@@ -44,6 +44,9 @@ export interface PublicPlayerSnapshot {
   readonly extraActionsRemaining?: number;
   readonly astralState?: 'none' | 'out_of_play' | 'pending' | 'in_hand' | 'public';
   readonly eddiePos?: number | null;
+  readonly hasChargedCard?: boolean;
+  readonly chargedCardKey?: string | null;
+  readonly fuhaKeys?: readonly string[];
   readonly knownDeckTop?: readonly string[];
   readonly knownDeckBottom?: readonly string[];
   readonly handKeys?: readonly string[];
@@ -60,6 +63,7 @@ export interface PublicPlayerSnapshot {
     readonly boostsCount: number;
     readonly overdriveCount?: number;
     readonly sealedCount?: number;
+    readonly fuhaCount?: number;
   } | null;
   readonly knownHandKeys?: readonly string[];
   readonly excludedHandKeys?: readonly string[];
@@ -79,7 +83,7 @@ export interface DeterminizationOverride {
   readonly handKeys?: readonly string[];
   readonly deckKeys?: readonly string[];
   readonly actor?: { readonly deckKeys?: readonly string[] };
-  readonly opponent?: { readonly handKeys?: readonly string[]; readonly deckKeys?: readonly string[] };
+  readonly opponent?: { readonly handKeys?: readonly string[]; readonly deckKeys?: readonly string[]; readonly chargedCardKey?: string | null };
   readonly seed?: number;
 }
 
@@ -107,6 +111,8 @@ export interface LegalNeutralAction {
   readonly gaugeCost?: number;
   readonly needsHandToGaugeChoice?: boolean;
   readonly maxHandToGauge?: number;
+  readonly needsHandToChargeChoice?: boolean;
+  readonly needsHandToFuhaChoice?: boolean;
   readonly needsDeckLook?: number;
   readonly boostUid?: string;
   readonly extraActions?: number;
@@ -132,6 +138,8 @@ export interface NeutralActionPayload {
   readonly handToGaugeUid?: string | null;
   readonly handToGaugeKey?: string | null;
   readonly handToGaugeKeys?: readonly string[];
+  readonly chargeCardKey?: string | null;
+  readonly fuhaCardKey?: string | null;
   readonly deckLookKey?: string;
   readonly deckLookChoice?: { readonly cardKey?: string; readonly chosenUid?: string; readonly mode?: 'strike' | 'boost' | 'draw' | null };
 }

@@ -117,7 +117,7 @@ export function selectCheapestForceUids(
   for (const c of player.gauge) {
     const fv = engine.forceValueOfCard(c);
     const baseCost = cardRetentionCost(c, player, opponent, dist, false, pairCounts, charDef);
-    const cost = protectGauge ? baseCost + 0.65 : baseCost;
+    const cost = protectGauge ? baseCost + 1.15 : baseCost;
     candidates.push({ uid: c.uid, fv, cost, costPerForce: cost / fv });
   }
 
@@ -311,6 +311,14 @@ export function resolveStrikeYield(
       const dirs: ('advance' | 'retreat')[] = req.forceDirection
         ? [req.forceDirection]
         : ['retreat', 'advance'];
+      const charDef = charactersMap ? (charactersMap[player.characterKey] as Record<string, any> | undefined) : undefined;
+      const edgeBurn = req.edgePushDamage != null
+        ? req.edgePushDamage
+        : ((charDef && typeof charDef.edgePushLifeLoss === 'number') ? charDef.edgePushLifeLoss : 0);
+      const oppPushImmune = opp.strikeState?.focusActive ||
+        opp.boostsInPlay.some((b) => !!(b.card && b.card.boost && b.card.boost.movementImmune));
+      const thenPush = req.thenPush || 0;
+      const oppHpSlope = 1.0 + 4.5 / (Math.max(1, opp.life) + 4.0);
 
       let bestDir: 'advance' | 'retreat' = dirs[0];
       let bestAmt = mMin;
@@ -318,7 +326,25 @@ export function resolveStrikeYield(
 
       for (const dir of dirs) {
         for (let amt = mMin; amt <= mMax; amt++) {
-          const newOppPos = simulatePushTarget(opp.pos, player.pos, dir, amt);
+          let newOppPos = opp.pos;
+          let triggersEdge = false;
+          if (dir === 'retreat') {
+            if (!oppPushImmune) {
+              const pushDir = player.pos <= opp.pos ? 1 : -1;
+              const rawPos = opp.pos + pushDir * amt;
+              triggersEdge = rawPos < 0 || rawPos > 8;
+              newOppPos = Math.max(0, Math.min(8, rawPos));
+            }
+          } else {
+            newOppPos = oppPushImmune ? opp.pos : simulatePushTarget(opp.pos, player.pos, dir, amt);
+          }
+          const pulledMoved = Math.abs(newOppPos - opp.pos);
+          if (thenPush > 0 && !oppPushImmune) {
+            const postDir = player.pos <= newOppPos ? 1 : -1;
+            const rawAfter = newOppPos + postDir * thenPush;
+            if (rawAfter < 0 || rawAfter > 8) triggersEdge = true;
+            newOppPos = Math.max(0, Math.min(8, rawAfter));
+          }
           const actualMoved = Math.abs(newOppPos - opp.pos);
           let sc: number | null = canClone
             ? scoreYieldOnForwardClone(engine, req.playerId, charactersMap, (_s, _sp, so) => {
@@ -328,8 +354,11 @@ export function resolveStrikeYield(
           if (sc === null) {
             sc = scoreBoardPosition(player.pos, newOppPos, player, opp, charactersMap);
           }
+          if (triggersEdge && edgeBurn > 0) {
+            sc += edgeBurn >= opp.life ? 10_000 : Math.min(edgeBurn, opp.life) * oppHpSlope;
+          }
           if (req.powPerPullSpace && dir === 'advance') {
-            sc += Number(req.powPerPullSpace) * actualMoved;
+            sc += Number(req.powPerPullSpace) * pulledMoved;
           } else if (req.cardKey === 'gyro_drive_smasher' && dir === 'advance') {
             sc += 1.45 * actualMoved;
           }
@@ -379,12 +408,17 @@ export function resolveStrikeYield(
     }
 
     case 'optional_force_spend_pow': {
-      // C. Viper Temple Massage / Thunder Knuckle, Blanka Wild Fang: spend 0..max Force for +powPerForce POW each
-      if (req.timing === 'before' && req.inRange === false) return 0;
+      // C. Viper Temple Massage / Thunder Knuckle, Blanka Wild Fang, E. Honda Hundred Hand Slap
+      if (req.timing === 'before' && req.inRange === false) return { uids: [], amount: 0 };
       const maxSpend = req.max || 0;
-      if (maxSpend <= 0) return 0;
+      if (maxSpend <= 0) return { uids: [], amount: 0 };
       const currentPow = req.currentPow || 0;
       const powPerForce = req.powPerForce || 1;
+      const pushPerForce = req.pushPerForce || 0;
+      const edgeBurn = (pushPerForce > 0 && req.edgePushDamage) ? req.edgePushDamage : 0;
+      const oppPushImmune = opp.strikeState?.focusActive ||
+        opp.boostsInPlay.some((b) => !!(b.card && b.card.boost && b.card.boost.movementImmune));
+      const pushDir = player.pos <= opp.pos ? 1 : -1;
       const defArm = req.defenderArm || 0;
       const defGrd = req.defenderGrd || 0;
       const defLife = Math.max(1, req.defenderLife || opp.life);
@@ -393,21 +427,30 @@ export function resolveStrikeYield(
       const oppHpSlope = 1.0 + 4.5 / (defLife + 4.0);
 
       let bestSpend = 0;
+      let bestUids: string[] = [];
       let bestNet = -Infinity;
 
       for (let f = 0; f <= maxSpend; f++) {
         const dealt = Math.max(0, currentPow + f * powPerForce - defArm);
-        const lethalBonus = dealt >= defLife ? 10_000 : 0;
+        let wallLoss = 0;
+        if (edgeBurn > 0 && !oppPushImmune) {
+          const rawPos = opp.pos + pushDir * (1 + f * pushPerForce);
+          if (rawPos < 0 || rawPos > 8) wallLoss = edgeBurn;
+        }
+        const totalOppLoss = dealt + wallLoss;
+        const lethalBonus = totalOppLoss >= defLife ? 10_000 : 0;
         const stunBonus = isFirst && !stunImmune && dealt > defGrd ? 2.6 : 0;
-        const dmgVal = Math.min(dealt, defLife) * oppHpSlope;
-        const { opportunityCost } = selectCheapestForceUids(engine, player, opp, f, charactersMap);
+        const dmgVal = Math.min(totalOppLoss, defLife) * oppHpSlope;
+        const { uids, opportunityCost } = selectCheapestForceUids(engine, player, opp, f, charactersMap);
+        if (f > 0 && uids.length === 0) continue;
         const net = lethalBonus + stunBonus + dmgVal - opportunityCost;
         if (net > bestNet + 1e-9) {
           bestNet = net;
           bestSpend = f;
+          bestUids = uids;
         }
       }
-      return bestSpend;
+      return { uids: bestUids, amount: bestSpend };
     }
 
     case 'optional_gauge_spend': {

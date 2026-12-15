@@ -304,8 +304,9 @@ test('Milestone 2 Shared Yield Policy: all 8 *resolveStrikeSteps yields are dete
       isFirstActivation: true,
     },
     CHARACTERS,
-  );
-  assert.equal(powSpend, 2, 'Should spend exact 2 Force to jump from 4 to 6 lethal damage');
+  ) as { uids: string[]; amount: number };
+  assert.equal(powSpend.amount, 2, 'Should spend exact 2 Force to jump from 4 to 6 lethal damage');
+  assert.ok(Array.isArray(powSpend.uids) && powSpend.uids.length >= 1, 'Should return concrete Force payment UIDs');
 
   // 5. optional_gauge_spend: takes Advantage when Gauge is surplus
   const eGauge = e.cloneForSearch({ seed: 3 });

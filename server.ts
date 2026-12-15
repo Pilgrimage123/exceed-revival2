@@ -75,11 +75,94 @@ function pickEncoding(req: http.IncomingMessage, ext: string): 'br' | 'gzip' | n
   return null;
 }
 
+const FAST_PORTRAITS_DIR = path.resolve(publicDir, 'assets', 'portraits', 'fast');
+const FAST_NEGOTIABLE_RE = /^\/assets\/portraits\/(photos|headshots|popouts)\/([a-z0-9_-]+)\.(jpg|webp)$/i;
+const FAST_AISTUDIO_LOGO = '/assets/aistudio/image_8e2d2a86.png';
+
+type CompressedHtmlCache = {
+  key: string;
+  etag: string;
+  raw: Buffer;
+  br: Buffer;
+  gzip: Buffer;
+};
+let htmlCache: CompressedHtmlCache | null = null;
+
+function resolveFastWebpCandidate(pathname: string, rawUrl: string, req: http.IncomingMessage): { filePath: string; negotiated: boolean } {
+  const accept = String(req.headers['accept'] || '');
+  const query = rawUrl.includes('?') ? rawUrl.split('?')[1] : '';
+  const bypassFast = /(?:^|&)(?:raw|canonical)=1(?:&|$)/.test(query);
+  if (accept.includes('image/webp') && !bypassFast) {
+    const m = FAST_NEGOTIABLE_RE.exec(pathname);
+    if (m) {
+      const fastPath = path.join(FAST_PORTRAITS_DIR, m[1].toLowerCase(), `${m[2]}.webp`);
+      if (fs.existsSync(fastPath)) {
+        return { filePath: fastPath, negotiated: true };
+      }
+    }
+    if (pathname === FAST_AISTUDIO_LOGO) {
+      const fastLogo = path.join(FAST_PORTRAITS_DIR, 'aistudio', 'image_8e2d2a86.webp');
+      if (fs.existsSync(fastLogo)) {
+        return { filePath: fastLogo, negotiated: true };
+      }
+    }
+  }
+  return { filePath: path.resolve(publicDir, '.' + pathname), negotiated: false };
+}
+
+function sendHtmlBundle(req: http.IncomingMessage, res: http.ServerResponse) {
+  fs.stat(htmlPath, (err, stats) => {
+    if (err || !stats.isFile()) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not Found');
+      return;
+    }
+    const cacheKey = `${stats.size}-${Math.trunc(stats.mtimeMs)}`;
+    if (!htmlCache || htmlCache.key !== cacheKey) {
+      const raw = fs.readFileSync(htmlPath);
+      htmlCache = {
+        key: cacheKey,
+        etag: `W/"${cacheKey}"`,
+        raw,
+        br: zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } }),
+        gzip: zlib.gzipSync(raw, { level: 6 }),
+      };
+    }
+
+    const encoding = pickEncoding(req, '.html');
+    const headers: http.OutgoingHttpHeaders = {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      ETag: htmlCache.etag,
+      Vary: 'Accept-Encoding',
+    };
+
+    if (req.headers['if-none-match'] === htmlCache.etag) {
+      res.writeHead(304, headers);
+      res.end();
+      return;
+    }
+
+    const payload = encoding === 'br' ? htmlCache.br : encoding === 'gzip' ? htmlCache.gzip : htmlCache.raw;
+    if (encoding) {
+      headers['Content-Encoding'] = encoding;
+    }
+    headers['Content-Length'] = payload.length;
+    res.writeHead(200, headers);
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    res.end(payload);
+  });
+}
+
 function sendFile(
   filePath: string,
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  cacheControl: string
+  cacheControl: string,
+  negotiatedWebp = false
 ) {
   fs.stat(filePath, (err, stats) => {
     if (err || !stats.isFile()) {
@@ -90,7 +173,7 @@ function sendFile(
 
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    const etag = `W/"${stats.size}-${Math.trunc(stats.mtimeMs)}"`;
+    const etag = `W/"${negotiatedWebp ? 'fast-' : ''}${stats.size}-${Math.trunc(stats.mtimeMs)}"`;
     const encoding = pickEncoding(req, ext);
 
     const headers: http.OutgoingHttpHeaders = {
@@ -98,8 +181,11 @@ function sendFile(
       'Cache-Control': cacheControl,
       ETag: etag,
     };
-    if (COMPRESSIBLE_EXTS.has(ext)) {
-      headers.Vary = 'Accept-Encoding';
+    const varyParts: string[] = [];
+    if (COMPRESSIBLE_EXTS.has(ext)) varyParts.push('Accept-Encoding');
+    if (negotiatedWebp) varyParts.push('Accept');
+    if (varyParts.length > 0) {
+      headers.Vary = varyParts.join(', ');
     }
 
     if (req.headers['if-none-match'] === etag) {
@@ -157,16 +243,16 @@ const server = http.createServer((req, res) => {
   }
 
   if (pathname === '/' || pathname === '/exceed_poc.html') {
-    sendFile(htmlPath, req, res, 'no-cache');
+    sendHtmlBundle(req, res);
     return;
   }
 
-  const candidatePath = path.resolve(publicDir, '.' + pathname);
-  if (candidatePath.startsWith(publicDir + path.sep)) {
+  const resolved = resolveFastWebpCandidate(pathname, rawUrl, req);
+  if (resolved.filePath.startsWith(publicDir + path.sep)) {
     const cacheControl = pathname.startsWith('/assets/')
       ? 'public, max-age=86400'
       : 'no-cache';
-    sendFile(candidatePath, req, res, cacheControl);
+    sendFile(resolved.filePath, req, res, cacheControl, resolved.negotiated);
     return;
   }
 

@@ -378,6 +378,8 @@ const ClashSummaryBanner = (() => {
     const critActive = !!preview.criticalActive;
     const critFree = !!preview.criticalFree;
     const canPreviewCrit = !!preview.canPreviewCritical;
+    const canPreviewFuha = !!preview.canPreviewFuha;
+    const fuhaSpent = Number(preview.fuhaSpent) || 0;
 
     const rangeText = formatRangeText(s);
     const initialDist = preview.initialDist != null
@@ -428,6 +430,9 @@ const ClashSummaryBanner = (() => {
     const critToggle = canPreviewCrit
       ? `<button type="button" class="clash-toggle crit-toggle ${critActive ? 'active' : ''}" onclick="EventBus.emit('OnToggleCriticalPreview', {})" title="Toggle Critical preview (C)">[C] Critical</button>`
       : '';
+    const fuhaToggle = canPreviewFuha
+      ? `<button type="button" class="clash-toggle crit-toggle ${fuhaSpent > 0 ? 'active' : ''}" onclick="EventBus.emit('OnToggleFuhaPreview', {})" title="Toggle Fuha spend preview (F)">[F] Fuha${fuhaSpent > 0 ? ` ×${fuhaSpent}` : ''}</button>`
+      : '';
     const optPill = hasOpt
       ? `<button type="button" class="clash-toggle ${optActive ? 'active' : ''}" onclick="EventBus.emit('OnToggleOptionalBranch', {})" title="Hold Shift or click to preview optional spend">[Shift] ${esc(preview.optionalBranches[0].label)}</button>`
       : '';
@@ -469,11 +474,11 @@ const ClashSummaryBanner = (() => {
       ? '<span class="clash-pill guard-break">Breaks GRD</span>'
       : '';
 
-    const hasDetailRow = !preview.hasStochasticVariance || moveBits.length > 0 || canPreviewEX || canPreviewCrit || hasOpt;
+    const hasDetailRow = !preview.hasStochasticVariance || moveBits.length > 0 || canPreviewEX || canPreviewCrit || canPreviewFuha || hasOpt;
     const detailRow = hasDetailRow
       ? `<div class="clash-detail-row">
           <div class="clash-detail-left">${!preview.hasStochasticVariance ? distPart : ''}${movePart}${effectsPart}</div>
-          ${(exToggle || critToggle || optPill) ? `<div class="clash-detail-right">${exToggle}${critToggle}${optPill}</div>` : ''}
+          ${(exToggle || critToggle || fuhaToggle || optPill) ? `<div class="clash-detail-right">${exToggle}${critToggle}${fuhaToggle}${optPill}</div>` : ''}
         </div>`
       : '';
 

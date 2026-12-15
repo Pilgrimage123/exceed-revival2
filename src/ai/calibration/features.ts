@@ -38,8 +38,9 @@ export function diminishingHandUtility(handCount: number, maxHandSize = 7): numb
 }
 
 export function scoreContinuousBoostCard(card: Layer2CardInstance, dist?: number): number {
-  const b = card && card.boost;
+  const b = card && (card.boost as Record<string, any> | undefined);
   if (!b) return 0;
+  if (dist === undefined && b._staticScore !== undefined) return b._staticScore;
   const mods = b.statMods || {};
   let v =
     0.45 * (mods.pow || 0) +
@@ -50,9 +51,10 @@ export function scoreContinuousBoostCard(card: Layer2CardInstance, dist?: number
   if (b.stunImmune) v += 0.8;
   if (b.ignoreArmor) v += 0.65;
   if (b.ignoreGuard) v += 0.55;
+  if (b.movementImmune) v += 0.25;
   if (b.rangeMaxBonus) v += 0.35 * b.rangeMaxBonus;
   if (b.forcesOpponentWildSwingOnInitiate) v += 1.1;
-  if (b.freeCritical) v += 0.7;
+  if (b.freeCritical || b.forcesFreeCritical) v += 0.7;
   if (b.grantsBurstAction) v += 0.9;
   if (Array.isArray(b.rangeImmuneRanges) && b.rangeImmuneRanges.length > 0) {
     if (dist !== undefined) {
@@ -62,11 +64,13 @@ export function scoreContinuousBoostCard(card: Layer2CardInstance, dist?: number
     }
   }
   if (typeof b.onHit === 'function') v += 0.35;
+  if (typeof b.onCleanupIfWasHit === 'function') v += 0.65;
   if (typeof b.onEndOfStrike === 'function') {
     const maxR = typeof b.onEndOfStrikeMaxRange === 'number' ? b.onEndOfStrikeMaxRange : 8;
     v += dist !== undefined ? (dist <= maxR ? 0.85 : 0.25) : 0.55;
   }
   if (b.toGaugeIfHitThisStrike || b.expireToGaugeAtStartOfNextTurn) v += 0.25;
+  if (dist === undefined) b._staticScore = v;
   return v;
 }
 
@@ -112,6 +116,16 @@ export function canCardReachAtDist(
   }
   if (charDef && charDef.attackRangeBonus) {
     maxR += charDef.attackRangeBonus(player, card) || 0;
+  }
+  const cardFuha = (card as Record<string, any>).fuha as Record<string, any> | undefined;
+  if (
+    cardFuha &&
+    cardFuha.rangeMaxBonus &&
+    charDef &&
+    charDef.hasFuha &&
+    (player.exceeded || (Array.isArray(player.fuhaCards) && player.fuhaCards.length > 0))
+  ) {
+    maxR += Number(cardFuha.rangeMaxBonus) || 0;
   }
   const hooks = card.hooks as Record<string, any> | null | undefined;
   if (hooks && typeof hooks.dynamicRangeMaxBonus === 'function') {
@@ -288,7 +302,8 @@ export function getBoostEffectSummary(card: Layer2CardInstance | null | undefine
     if (hit) return hit;
   }
 
-  let draw = (Number(b.draw) || 0) + (Number(b.nowDraw) || 0);
+  const skipsNowDrawInEngine = !!(b.toGaugeInstead || b.toFuhaInstead) && typeof b.resolve === 'function';
+  let draw = (Number(b.draw) || 0) + (skipsNowDrawInEngine ? 0 : (Number(b.nowDraw) || 0));
   if (b.choice && b.choice.kind === 'deck_arrange') {
     draw += Number(b.choice.pickToHand) || 0;
   }
@@ -317,6 +332,7 @@ export function getBoostEffectSummary(card: Layer2CardInstance | null | undefine
       boostsInPlay: [], strikeState: {}, turnState: {},
     };
     const dummyEngine: Record<string, any> = {
+      range(a: any, b: any) { return Math.abs((a?.pos ?? 0) - (b?.pos ?? 0)); },
       draw(_p: any, n: number) { draw += Number(n) || 0; },
       advanceSelf(_p: any, _o: any, n: number) { advance += Number(n) || 0; },
       closeSelf(_p: any, _o: any, n: number) { close += Number(n) || 0; },
@@ -325,6 +341,8 @@ export function getBoostEffectSummary(card: Layer2CardInstance | null | undefine
       pullTowardWithoutPassing(_o: any, _p: any, n: number) { pull += Number(n) || 0; },
       addToGauge(_p: any, _c: any) { gainGauge += 1; },
       gainGauge(_p: any, n: number) { gainGauge += Number(n) || 1; },
+      gainLife() {},
+      discardAllContinuousBoosts() {},
       recordHandReveal() {},
       grantAdvantage() {},
       setReading() {},
@@ -589,6 +607,10 @@ function hasTokenInPlay(
   if (charDef && charDef.gaugeIsBoostArmory && player.boostsInPlay.length > 0) {
     return Math.min(1.0, 0.55 + 0.25 * player.boostsInPlay.length);
   }
+  if (player.chargedCard) return 0.9;
+  if (charDef && charDef.hasFuha && Array.isArray(player.fuhaCards) && player.fuhaCards.length > 0) {
+    return Math.min(1.0, 0.34 * player.fuhaCards.length);
+  }
   if (player.overdrive && player.overdrive.length > 0) return 1;
   if (player.sealedCards && player.sealedCards.length > 0) return 0.5;
   for (let i = 0; i < player.boostsInPlay.length; i++) {
@@ -677,8 +699,17 @@ export function extractPostStrikeSideFeatures(
   // Exact single-side Phi_0 analytic backbone computed with zero extra loop iterations
   const vLife = life + 4.5 * logSurv;
   let vRes = handDim + 0.55 * gauge + 0.45 * livePairs + (exceedReady ? 0.85 : 0);
+  if (player.chargedCard) vRes += player.exceeded ? 1.65 : 1.35;
+  if (charDef && charDef.hasFuha && Array.isArray(player.fuhaCards) && player.fuhaCards.length > 0) {
+    const fc = player.fuhaCards.length;
+    vRes += player.exceeded ? 0.38 * fc : (fc === 1 ? 0.72 : fc === 2 ? 1.32 : 1.80);
+  }
   if (player.reshuffleUsed && player.deck.length <= 2) vRes -= 2.5 * (3 - player.deck.length);
-  const vPos = 0.6 * center + (atCorner ? (prefersEdge ? 0.9 : -0.9) : 0) + 0.8 * rangeFit;
+  const oppEdgePush = oppCharDef && typeof oppCharDef.edgePushLifeLoss === 'number' ? oppCharDef.edgePushLifeLoss : 0;
+  const edgePinPenalty = oppEdgePush > 0
+    ? (atCorner ? -0.55 * oppEdgePush : nearCorner ? -0.22 * oppEdgePush : 0)
+    : 0;
+  const vPos = 0.6 * center + (atCorner ? (prefersEdge ? 0.9 : -0.9) : 0) + edgePinPenalty + 0.8 * rangeFit;
   const vTempo = (isNextAct ? 1.4 : 0) + boostSum + 2.2 * exceededOd;
   return vLife + vRes + vPos + vTempo;
 }
@@ -774,8 +805,17 @@ export function extractNeutralLeafSideFeatures(
   // Analytic neutral equity backbone computed in the same zero-allocation pass
   const phiLife = life + 4.5 * logSurv - (life <= 7 && inOppThreat ? 3.2 : 0);
   const phiCards = handDim - 14.0 * deckFatigue;
-  const phiEx = 0.72 * livePairs;
-  const phiPos = 0.65 * center + rawCornerPts + 0.9 * rangeFit;
+  let phiEx = 0.72 * livePairs;
+  if (player.chargedCard) phiEx += player.exceeded ? 1.65 : 1.35;
+  if (charDef && charDef.hasFuha && Array.isArray(player.fuhaCards) && player.fuhaCards.length > 0) {
+    const fc = player.fuhaCards.length;
+    phiEx += player.exceeded ? 0.38 * fc : (fc === 1 ? 0.72 : fc === 2 ? 1.32 : 1.80);
+  }
+  const oppEdgePush = oppCharDef && typeof oppCharDef.edgePushLifeLoss === 'number' ? oppCharDef.edgePushLifeLoss : 0;
+  const edgePinPenalty = oppEdgePush > 0
+    ? (atEdge ? -0.55 * oppEdgePush : nearEdge ? -0.22 * oppEdgePush : 0)
+    : 0;
+  const phiPos = 0.65 * center + rawCornerPts + edgePinPenalty + 0.9 * rangeFit;
   const initTerm =
     (isActive ? 1.45 : inOppOpt ? -1.85 : 0) +
     (player.advantage ? 0.65 : 0) +

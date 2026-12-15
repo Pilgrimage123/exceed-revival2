@@ -48,7 +48,7 @@ function loadModularGame() {
   };
 }
 
-test('All 43 fighters build 30-card decks and have portraits & popouts', () => {
+test('All 46 fighters build 30-card decks and have portraits & popouts', () => {
   const { evalExpr } = loadModularGame();
   const res = evalExpr(`(() => {
     const keys = Object.keys(CHARACTERS);
@@ -64,13 +64,13 @@ test('All 43 fighters build 30-card decks and have portraits & popouts', () => {
     return { count: keys.length, badDecks, missingPhotos, missingPopouts };
   })()`);
 
-  assert.equal(res.count, 43);
+  assert.equal(res.count, 46);
   assert.deepEqual(JSON.parse(JSON.stringify(res.badDecks)), []);
   assert.deepEqual(JSON.parse(JSON.stringify(res.missingPhotos)), []);
   assert.deepEqual(JSON.parse(JSON.stringify(res.missingPopouts)), []);
 });
 
-test('Every boost.resolve(ctx) across all 43 fighters only reads ctx.* properties populated by Engine.playBoost', () => {
+test('Every boost.resolve(ctx) across all 46 fighters only reads ctx.* properties populated by Engine.playBoost', () => {
   const { evalExpr, sources } = loadModularGame();
   const playBoostSrc = sources['game/engine.js'];
   const ctxMatch = playBoostSrc.match(/const ctx = \{([\s\S]*?)\};/);

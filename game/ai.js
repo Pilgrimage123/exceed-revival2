@@ -2305,6 +2305,31 @@ function wildSwingExpectedValue({ myCharacterKey, myPos, mb, answers, oppMix, op
 
 // Monte Carlo strike SELECTION (extends chooseStrikeCard to also weigh EX pairs).
 function chooseStrikeSelection({ hand, myPos, oppPublic, iAmInitiator, rng, samples = 120, buildExCardFn, myBoostMods, randomness = 0, myGaugeCount = 0, myExceeded = false, myCharacterKey = null, myEddiePos = null, meFull = null, turnNumber = 0, oppKnownStrike = null, activeReadingKey = null, coachDeterministic = false, includeMath = false, forcedKey = null }) {
+  // Mandatory Charged Card (e.g., Balrog's Charge Punch): must use the face-down Charged Card on Strike,
+  // optionally pairing with a matching copy from hand for EX when affordable.
+  if (meFull && meFull.chargedCard) {
+    const ch = meFull.chargedCard;
+    const myCharDef = myCharacterKey && CHARACTERS[myCharacterKey];
+    const gaugeFree = !!(myCharDef && myCharDef.gaugeCostsFree && myCharDef.gaugeCostsFree({ exceeded: myExceeded }));
+    const baseGCost = effectiveUltraGaugeCost(ch, myCharacterKey, myExceeded, meFull.overdrive, hand.length);
+    const matchingHand = (hand || []).find(c => c && c.key === ch.key && c.uid !== ch.uid);
+    if (matchingHand && buildExCardFn && !ch.alwaysMiss) {
+      const exCard = buildExCardFn(ch, matchingHand);
+      const exGCost = exCard.type === 'ultra' && !gaugeFree
+        ? (baseGCost + (exCard.exExtraGaugeCost || 0))
+        : 0;
+      const exFCost = exCard.forceCost || 0;
+      const remPool = [...(meFull.hand || []), ...(meFull.gauge || [])].filter(x => x.uid !== matchingHand.uid);
+      if (exGCost <= myGaugeCount && (exFCost === 0 || canPayExactForce(remPool, exFCost))) {
+        const curDist = oppPublic ? Math.abs(myPos - oppPublic.pos) : 1;
+        const inRange = isEffectivelyInRange(exCard, curDist, myBoostMods, myCharacterKey, myExceeded);
+        if (inRange && (hand.length >= 2 || (oppPublic && oppPublic.life <= 10))) {
+          return { selection: { type: 'ex_charged', uid2: matchingHand.uid }, displayCard: exCard, scores: null };
+        }
+      }
+    }
+    return { selection: { type: 'charged' }, displayCard: ch, scores: null };
+  }
   if (!coachDeterministic && !forcedKey && typeof NativeCpuAI !== 'undefined' && NativeCpuAI.isModernActive() && meFull && oppPublic && !activeReadingKey) {
     const snap = NativeCpuAI.decisionSnapshot(meFull, oppPublic, false, {
       turnNumber,
@@ -2778,28 +2803,59 @@ function graspPositionScore(ctx, dist, nextMyPos = null, nextOppPos = null) {
   }
   return score;
 }
-function bestGraspAmount(ctx, direction, min, max) {
+function bestGraspAmount(ctx, direction, min, max, request = null) {
   if (!ctx || !ctx.hand || ctx.dist == null) return max;
   let best = null;
   const has1D = ctx.myPos != null && ctx.oppPos != null;
+  const edgeBurn = (request && request.edgePushDamage != null)
+    ? request.edgePushDamage
+    : ((ctx.characterKey && CHARACTERS[ctx.characterKey] && CHARACTERS[ctx.characterKey].edgePushLifeLoss) || 0);
+  const thenPush = (request && request.thenPush) ? request.thenPush : 0;
   for (let amount = min; amount <= max; amount++) {
-    let d, endOpp = null;
+    let d, endOpp = null, triggersEdge = false;
     if (has1D && typeof Engine !== 'undefined' && Engine.simulateMovementPath) {
       const mode = direction === 'retreat' ? 'retreat' : 'close';
-      endOpp = Engine.simulateMovementPath(ctx.oppPos, ctx.myPos, amount, mode, { blocksPassThrough: true }).endSpace;
+      if (direction === 'retreat') {
+        const dirSign = ctx.oppPos >= ctx.myPos ? 1 : -1;
+        const rawPos = ctx.oppPos + dirSign * amount;
+        if (rawPos < 0 || rawPos > BOARD_SIZE - 1) triggersEdge = true;
+        endOpp = Math.max(0, Math.min(BOARD_SIZE - 1, rawPos));
+      } else {
+        endOpp = Engine.simulateMovementPath(ctx.oppPos, ctx.myPos, amount, mode, { blocksPassThrough: !thenPush }).endSpace;
+      }
+      if (thenPush > 0) {
+        const postDir = endOpp >= ctx.myPos ? 1 : -1;
+        const rawAfter = endOpp + postDir * thenPush;
+        if (rawAfter < 0 || rawAfter > BOARD_SIZE - 1) triggersEdge = true;
+        endOpp = Math.max(0, Math.min(BOARD_SIZE - 1, rawAfter));
+      }
       d = Math.abs(ctx.myPos - endOpp);
     } else if (has1D) {
       const dirSign = ctx.oppPos >= ctx.myPos ? 1 : -1;
-      endOpp = direction === 'retreat'
-        ? Math.max(0, Math.min(BOARD_SIZE - 1, ctx.oppPos + dirSign * amount))
-        : Math.max(0, Math.min(BOARD_SIZE - 1, ctx.oppPos - dirSign * Math.min(amount, Math.max(0, ctx.dist - 1))));
+      if (direction === 'retreat') {
+        const rawPos = ctx.oppPos + dirSign * amount;
+        if (rawPos < 0 || rawPos > BOARD_SIZE - 1) triggersEdge = true;
+        endOpp = Math.max(0, Math.min(BOARD_SIZE - 1, rawPos));
+      } else {
+        endOpp = Math.max(0, Math.min(BOARD_SIZE - 1, ctx.oppPos - dirSign * Math.min(amount, Math.max(0, ctx.dist - 1))));
+      }
+      if (thenPush > 0) {
+        const postDir = endOpp >= ctx.myPos ? 1 : -1;
+        const rawAfter = endOpp + postDir * thenPush;
+        if (rawAfter < 0 || rawAfter > BOARD_SIZE - 1) triggersEdge = true;
+        endOpp = Math.max(0, Math.min(BOARD_SIZE - 1, rawAfter));
+      }
       d = Math.abs(ctx.myPos - endOpp);
     } else {
       d = direction === 'retreat'
         ? Math.min(BOARD_SIZE - 1, ctx.dist + amount)
         : Math.max(1, ctx.dist - amount);
+      if (thenPush > 0) d = Math.min(BOARD_SIZE - 1, d + thenPush);
     }
-    const score = graspPositionScore(ctx, d, has1D ? ctx.myPos : null, endOpp);
+    let score = graspPositionScore(ctx, d, has1D ? ctx.myPos : null, endOpp);
+    if (triggersEdge && edgeBurn > 0) {
+      score += edgeBurn * 0.95 + (ctx.oppLife != null && ctx.oppLife <= edgeBurn ? 10000 : 0);
+    }
     if (!best || score > best.score) best = { score, amount };
   }
   return best.amount;
@@ -2840,32 +2896,49 @@ function resolveAIStrikeRequest(request, rng, randomness = 0, ctx = null) {
     const max = request.max != null ? request.max : 2;
     const min = request.min != null ? request.min : 1;
     if (request.forceDirection) {
-      return { amount: bestGraspAmount(ctx, request.forceDirection, min, max), direction: request.forceDirection };
+      return { amount: bestGraspAmount(ctx, request.forceDirection, min, max, request), direction: request.forceDirection };
     }
     if (!ctx || !ctx.hand || ctx.dist == null) {
       return { amount: max, direction: 'retreat' };
     }
     let best = null;
     const has1D = ctx.myPos != null && ctx.oppPos != null;
+    const edgeBurn = (request.edgePushDamage != null)
+      ? request.edgePushDamage
+      : ((ctx.characterKey && CHARACTERS[ctx.characterKey] && CHARACTERS[ctx.characterKey].edgePushLifeLoss) || 0);
     for (const direction of ['advance', 'retreat']) {
       for (let amount = min; amount <= max; amount++) {
-        let d, endOpp = null;
+        let d, endOpp = null, triggersEdge = false;
         if (has1D && typeof Engine !== 'undefined' && Engine.simulateMovementPath) {
           const mode = direction === 'retreat' ? 'retreat' : 'close';
-          endOpp = Engine.simulateMovementPath(ctx.oppPos, ctx.myPos, amount, mode, { blocksPassThrough: true }).endSpace;
+          if (direction === 'retreat') {
+            const dirSign = ctx.oppPos >= ctx.myPos ? 1 : -1;
+            const rawPos = ctx.oppPos + dirSign * amount;
+            if (rawPos < 0 || rawPos > BOARD_SIZE - 1) triggersEdge = true;
+            endOpp = Math.max(0, Math.min(BOARD_SIZE - 1, rawPos));
+          } else {
+            endOpp = Engine.simulateMovementPath(ctx.oppPos, ctx.myPos, amount, mode, { blocksPassThrough: true }).endSpace;
+          }
           d = Math.abs(ctx.myPos - endOpp);
         } else if (has1D) {
           const dirSign = ctx.oppPos >= ctx.myPos ? 1 : -1;
-          endOpp = direction === 'retreat'
-            ? Math.max(0, Math.min(BOARD_SIZE - 1, ctx.oppPos + dirSign * amount))
-            : Math.max(0, Math.min(BOARD_SIZE - 1, ctx.oppPos - dirSign * Math.min(amount, Math.max(0, ctx.dist - 1))));
+          if (direction === 'retreat') {
+            const rawPos = ctx.oppPos + dirSign * amount;
+            if (rawPos < 0 || rawPos > BOARD_SIZE - 1) triggersEdge = true;
+            endOpp = Math.max(0, Math.min(BOARD_SIZE - 1, rawPos));
+          } else {
+            endOpp = Math.max(0, Math.min(BOARD_SIZE - 1, ctx.oppPos - dirSign * Math.min(amount, Math.max(0, ctx.dist - 1))));
+          }
           d = Math.abs(ctx.myPos - endOpp);
         } else {
           d = direction === 'retreat'
             ? Math.min(BOARD_SIZE - 1, ctx.dist + amount)
             : Math.max(1, ctx.dist - amount);
         }
-        const score = graspPositionScore(ctx, d, has1D ? ctx.myPos : null, endOpp);
+        let score = graspPositionScore(ctx, d, has1D ? ctx.myPos : null, endOpp);
+        if (triggersEdge && edgeBurn > 0) {
+          score += edgeBurn * 0.95 + (ctx.oppLife != null && ctx.oppLife <= edgeBurn ? 10000 : 0);
+        }
         if (!best || score > best.score) best = { score, amount, direction };
       }
     }
@@ -2962,21 +3035,34 @@ function resolveAIStrikeRequest(request, rng, randomness = 0, ctx = null) {
   }
   if (request.type === 'optional_force_spend_pow') {
     if (request.timing === 'before' && request.inRange === false) return 0;
-    // Threshold-aware spend (Temple Massage, Thunder Knuckle, Slashy Slashy!):
-    // pay to reach Lethal or Stun; avoid burning Force for pointless non-stunning chip damage.
+    // Threshold-aware spend (Temple Massage, Thunder Knuckle, Slashy Slashy!, Hundred Hand Slap):
+    // pay to reach Lethal, Stun, or Edge of the Dohyo wall burn; avoid burning Force for minor chip damage.
     if (ctx && (ctx.hand || ctx.gauge)) {
       const handForce = (ctx.hand || []).reduce((s, c) => s + planForceValueOf(c), 0);
       const gaugeForce = (ctx.gauge || []).reduce((s, c) => s + planForceValueOf(c), 0);
       const totalForce = handForce + gaugeForce;
       const powPerForce = request.powPerForce || 1;
+      const pushPerForce = request.pushPerForce || 0;
+      const edgeBurn = (pushPerForce > 0 && request.edgePushDamage) ? request.edgePushDamage : 0;
       const curPow = request.currentPow != null ? request.currentPow : (ctx.cardPow || 0);
       const defArm = request.defenderArm || 0;
       const defGrd = request.defenderGrd != null ? request.defenderGrd : 4;
       const defLife = request.defenderLife != null ? request.defenderLife : (ctx.oppLife != null ? ctx.oppLife : 30);
 
-      const needLethal = curPow > 0
-        ? Math.max(0, Math.ceil((defLife + defArm - curPow) / powPerForce))
-        : Infinity;
+      const has1D = ctx.myPos != null && ctx.oppPos != null && edgeBurn > 0;
+      const dirSign = has1D ? (ctx.oppPos >= ctx.myPos ? 1 : -1) : 1;
+      const edgeBurnFor = (f) => {
+        if (!has1D) return 0;
+        const raw = ctx.oppPos + dirSign * (1 + f * pushPerForce);
+        return (raw < 0 || raw > BOARD_SIZE - 1) ? edgeBurn : 0;
+      };
+      const baseEdgeBurn = edgeBurnFor(0);
+
+      let needLethal = Infinity;
+      for (let f = 0; f <= request.max; f++) {
+        const dmg = Math.max(0, curPow + f * powPerForce - defArm) + edgeBurnFor(f);
+        if (dmg >= defLife) { needLethal = f; break; }
+      }
       const oppLow = ctx.lethalEmergency || needLethal <= request.max || defLife <= 6;
       const reserve = oppLow ? 0 : 2;
       const maxAffordable = Math.max(0, Math.min(request.max, totalForce - reserve));
@@ -2992,6 +3078,12 @@ function resolveAIStrikeRequest(request, rng, randomness = 0, ctx = null) {
           if (needStun > 0 && needStun <= maxAffordable && needStun <= 3) {
             return needStun;
           }
+        }
+      }
+      // Hundred Hand Slap: spend minimum Force that unlocks Edge of the Dohyo wall burn (+2 Life loss)
+      if (has1D && baseEdgeBurn === 0) {
+        for (let f = 1; f <= maxAffordable; f++) {
+          if (edgeBurnFor(f) > 0) return f;
         }
       }
       // If neither lethal nor stun is changed, only spend up to 1 Force if hand is near full (>= 6 Force).
@@ -3514,7 +3606,8 @@ function parseBeforeMoverAmount(text, defaultSlack = 2) {
 function isEffectivelyInRange(card, dist, boostMods, characterKey = null, exceeded = false) {
   if (!card || !card.range) return false;
   let rangeMaxBonus = (card.hooks && card.hooks.rangeMaxBonusIfInitiating ? card.hooks.rangeMaxBonusIfInitiating : 0) +
-    ((boostMods && boostMods.rangeMaxBonus) || 0);
+    ((boostMods && boostMods.rangeMaxBonus) || 0) +
+    (exceeded && card.fuha && card.fuha.rangeMaxBonus ? card.fuha.rangeMaxBonus : 0);
   let rangeMinBonus = 0;
   if (characterKey) {
     const pass = characterStrikePassives(card, characterKey, exceeded, false, (boostMods && boostMods.boostCount) || 0);
@@ -3573,10 +3666,14 @@ function getBoostDrawCount(card) {
   if (card.boost.nowDraw) return card.boost.nowDraw;
   const bt = card.boostText || '';
   if (!bt) return 0;
-  // Strip Strike-time (Before/Hit/After/Cleanup) and conditional ("If ...", "spend up to") clauses
-  const immediate = bt.split(/\n/).filter(line => !/^\s*(?:\[\+\]\s*)?(?:Before|Hit|After|Cleanup)\b/i.test(line)).join(' ');
-  if (/\b(?:if|spend\s+up\s+to|shuffle\s+your\s+hand|draw\s+or\s+discard)\b/i.test(immediate)) return 0;
-  const m = immediate.match(/\bdraw\s+(\d+)\b/i);
+  // Strip Strike-time (Before/Hit/After/Cleanup) lines and conditional/uncertain sentences
+  const immediateLines = bt.split(/\n/).filter(line => !/^\s*(?:\[\+\]\s*)?(?:Before|Hit|After|Cleanup)\b/i.test(line));
+  const cleanSentences = immediateLines
+    .join(' ')
+    .split(/(?<=\.)\s*/)
+    .filter(s => s && !/\b(?:if|spend\s+up\s+to|shuffle\s+your\s+hand|draw\s+or\s+discard)\b/i.test(s))
+    .join(' ');
+  const m = cleanSentences.match(/\bdraw\s+(\d+)\b/i);
   return m ? parseInt(m[1], 10) : 0;
 }
 
@@ -3599,6 +3696,9 @@ function scoreBoostCard(card) {
   if (b.doublePositivePowBonuses) score += 2.2;
   if (b.spdBonusIfBonusPowAtLeast) score += 1.6;
   if (b.stunImmune) score += 1.8;
+  if (b.forcesFreeCritical) score += 1.4;
+  if (b.movementImmune) score += 0.45;
+  if (b.discardsAllContinuousBoosts) score += 0.35;
   if (b.rangeMaxBonus) score += b.rangeMaxBonus * 1.2;
   if (b.rangeImmuneRanges && b.rangeImmuneRanges.length) score += 1.4;
   if (b.grantsBeforeCloseWithBonus) score += 1.6;
@@ -3608,12 +3708,15 @@ function scoreBoostCard(card) {
   if (drawCnt > 0) score += drawCnt * 0.7;
   if (b.bonusAction || b.grantsAnotherTurn) score += 1.6;
   if (b.triggersStrike && choiceKind !== 'normal_name') score += 1.25;
+  else if (b.conditionalMayTriggerStrike) score += 0.65;
   else if (b.optionalForceSpend && b.optionalForceSpend.triggersStrike) score += 0.75;
   const bt = (card && card.boostText) || '';
   if (b.continuous && /Hit:[^\n.]*\bAdvantage\b/i.test(bt)) score += 1.15;
   const hitDrawM = b.continuous ? bt.match(/Hit:[^\n.]*\bDraw\s+(\d+)/i) : null;
   if (hitDrawM) score += 0.65 * Math.min(3, parseInt(hitDrawM[1], 10));
   if (b.toGaugeInstead) score += 1.3;
+  if (b.toFuhaInstead) score += 1.35;
+  if (b.onCleanupIfWasHit) score += 0.8;
   if (b.expireToGaugeAtStartOfNextTurn || b.expireToGaugeAfterTurns || b.gaugeBattery === 'start_of_turn') score += 1.1;
   if (b.toGaugeIfHitThisStrike || b.toGaugeIfWasHitThisStrike || b.toGaugeAfterStrike || b.gaugeBattery === 'on_hit') score += 0.9;
   if (b.forcesOpponentWildSwingOnInitiate) score += 1.4;
@@ -3622,6 +3725,8 @@ function scoreBoostCard(card) {
   if (choiceKind === 'normal_name') score += 2.2; // Focus's Reading / Anji's Matsuri: forces a defense, strong tempo swing
   if (choiceKind === 'card_name') score += 1.6; // Block's Parry / Somersault Skull Diver: denies/reveals a card
   if (choiceKind === 'range_name') score += 1.5; // Zangief's Intimidate: forces range discard or reveals hand
+  if (choiceKind === 'opp_hand_discard') score += 1.9; // Juri's Pure Sadism: inspect hand and force discard
+  if (choiceKind === 'self_move_up_to') score += 0.8; // Juri's Taunt: flexible reposition into Strike
   return score;
 }
 
@@ -3726,9 +3831,9 @@ function movementBoostReachableDist(cardOrKey, dist) {
 
 function isOppBoostDiscardBoost(card) {
   if (!card || !card.boost) return false;
-  if (card.boost.discardsOppBoost) return true;
+  if (card.boost.discardsOppBoost || card.boost.discardsAllContinuousBoosts) return true;
   if (card.boost.choice && card.boost.choice.kind === 'boost_target') return true;
-  return /discard (?:a continuous|another|target) boost/i.test(card.boostText || '');
+  return /discard (?:a continuous|another|target|all continuous) boost/i.test(card.boostText || '');
 }
 
 function scoreMovementBoostCard(card, hand, dist, boostMods) {
@@ -4006,9 +4111,22 @@ function scoreBoostCardContextual(card, { hand, dist, oppBoostsInPlay, oppPublic
   }
   const oppKeys = oppBoostsInPlay || (oppPublic && oppPublic.boostKeys) || [];
   const movement = scoreMovementBoostCard(card, hand, dist, boostMods);
-  const tech = isOppBoostDiscardBoost(card) ? scoreTechBoostCard(oppKeys, { hand, dist, boostMods, myCharacterKey, myExceeded, oppPublic }) : 0;
+  let tech = 0;
+  if (b.discardsAllContinuousBoosts) {
+    for (const k of oppKeys) {
+      const tc = _cardByKeyMap.get(k);
+      if (tc) tech += scoreOppBoostThreat(tc, { hand, dist, boostMods, myCharacterKey, myExceeded, oppPublic });
+    }
+    if (boostMods && boostMods.hasOwnContinuousBoost && !(boostMods.opponentPowMod > 0)) {
+      tech -= 1.55;
+    } else if (boostMods && boostMods.opponentPowMod > 0) {
+      tech += 0.8;
+    }
+  } else if (isOppBoostDiscardBoost(card)) {
+    tech = scoreTechBoostCard(oppKeys, { hand, dist, boostMods, myCharacterKey, myExceeded, oppPublic });
+  }
   let selfDiscardAdjust = 0;
-  if (isOppBoostDiscardBoost(card) && oppKeys.length === 0) {
+  if (isOppBoostDiscardBoost(card) && !b.discardsAllContinuousBoosts && oppKeys.length === 0) {
     if (b.discardsAnyContinuousBoost && boostMods && boostMods.hasOwnContinuousBoost) {
       // No opponent boosts in play: includeSelf Tech strips Burning Dance (+POW to opponent) or harms our own boost.
       selfDiscardAdjust = (boostMods.opponentPowMod > 0) ? 0.8 : -1.8;
@@ -4016,6 +4134,11 @@ function scoreBoostCardContextual(card, { hand, dist, oppBoostsInPlay, oppPublic
       // No boosts in play to discard: playing a pure Boost-Discard tech wastes a card and turn.
       return Math.min(-1.6, base - 1.6);
     }
+  }
+  if (b.conditionalMayTriggerStrike && dist <= 3) {
+    const r1Reach = Array.isArray(hand) && hand.some(c =>
+      c && c.uid !== card.uid && !c.alwaysMiss && isEffectivelyInRange(c, 1, boostMods, myCharacterKey, !!myExceeded));
+    if (r1Reach) base += 0.75;
   }
   if (movement !== null) return movement + base + tech + selfDiscardAdjust;
   if (tech > 0 || isOppBoostDiscardBoost(card)) return tech + base + selfDiscardAdjust;
@@ -6411,6 +6534,8 @@ function scoreCharacterAction(characterKey, ctx) {
     if (!sources.some(c => c && c.boost && c.boost.continuous)) return -Infinity;
   }
   if (plan.wantsFullHand && handCount === 0) return -Infinity;
+  if (plan.chargesCard && (mePublicFull.chargedCard || handCount === 0)) return -Infinity;
+  if (plan.storesFuha && ((mePublicFull.fuhaCards || []).length >= 3 || handCount === 0 || mePublicFull.exceeded)) return -Infinity;
   // An action that commits to a Strike with nothing that can connect, and no
   // repositioning of its own to fix that, is a guaranteed whiff.
   if (plan.alwaysStrikes) {
@@ -6423,6 +6548,16 @@ function scoreCharacterAction(characterKey, ctx) {
   }
 
   let value = plan.base != null ? plan.base : 0.2;
+  if (plan.chargesCard) {
+    value += 0.45;
+    if (mePublicFull.exceeded) value += 0.2;
+  }
+  if (plan.storesFuha) {
+    const stored = (mePublicFull.fuhaCards || []).length;
+    if (stored === 0 && handCount >= 3) value += 0.35;
+    else if (stored === 1 && handCount >= 4) value += 0.15;
+    else if (handCount <= 2) value -= 0.25;
+  }
   if (plan.wantsOutOfRange && inRangeCount === 0) value += 0.4;
   if (plan.wantsInRange) value += inRangeCount > 0 ? 0.15 : -0.4;
   if (plan.wantsThinHand && handCount <= 3) value += 0.2;
@@ -6457,6 +6592,36 @@ function scoreCharacterAction(characterKey, ctx) {
     value += diversityBonus + deckBoostQuality + selfDmgRisk;
   }
   return value;
+}
+
+// Decide how many stored Fuha cards to spend when setting an attack (Juri Han).
+function chooseFuhaSpendCount({ player, card, isInitiator = false, dist = 1, oppPublic = null, myBoostMods = null, rng = Math.random, randomness = 0 }) {
+  if (!player || !card || !(player.fuhaCards && player.fuhaCards.length)) return 0;
+  const stored = player.fuhaCards.length;
+  const maxSpend = card.allowsExtraFuhaSpend ? stored : 1;
+  if (randomness >= 0.9 && typeof rng === 'function' && rng() < 0.4) {
+    return Math.floor(rng() * (maxSpend + 1));
+  }
+  const baseInRange = !card.alwaysMiss && isEffectivelyInRange(card, dist, myBoostMods, player.characterKey, !!player.exceeded);
+  const fuhaRangeBonus = card.fuha && card.fuha.rangeMaxBonus ? card.fuha.rangeMaxBonus : 0;
+  const fuhaUnlocksRange = !baseInRange && !card.alwaysMiss && fuhaRangeBonus > 0 &&
+    cardReachesFrom(card, dist, myBoostMods, ((myBoostMods && myBoostMods.rangeMaxBonus) || 0) + fuhaRangeBonus, null, true, 0);
+  const canReach = baseInRange || fuhaUnlocksRange;
+
+  if (card.allowsExtraFuhaSpend) {
+    if (!canReach) return 0;
+    const oppLife = oppPublic && oppPublic.life != null ? oppPublic.life : 30;
+    if (oppLife <= 12 || stored >= 2 || player.exceeded) return stored;
+    return 1;
+  }
+  if (!canReach) return 0;
+  if (card.fuha && !player.exceeded) {
+    if (fuhaUnlocksRange) return 1;
+    if (card.fuha.statMods || card.fuha.ignoreArmor || card.fuha.after) return 1;
+  }
+  if (player.exceeded) return 1; // +1 POW, +1 SPD is strong on any connecting attack
+  if (stored >= 2 || isInitiator) return 1;
+  return 0;
 }
 
 // The pre-`planning` scoring chain, kept as a fallback for any character whose action
@@ -6981,8 +7146,11 @@ function chooseOptionalBoostForceSpend({ player, oppPublic, card, baseForceUids 
 
   let bestUids = [];
   let bestNet = 0;
-  const minRequired = opt.min || 1;
-  for (let spend = minRequired; spend <= maxAllowed; spend++) {
+  const minRequired = opt.min != null ? opt.min : 1;
+  const lifePerForce = Number(opt.healPerForce) || 0;
+  const gaugeFromDiscardPerForce = Number(opt.discardToGaugePerForce) || 0;
+  const startSpend = Math.max(1, minRequired);
+  for (let spend = startSpend; spend <= maxAllowed; spend++) {
     if (drawPerForce > 0 && currentHandAfterBase >= maxHandSize) break;
     if (returnSpecials && spend < maxAllowed) continue;
     if (returnSpecials && discardSpecials === 0) break;
@@ -6996,6 +7164,7 @@ function chooseOptionalBoostForceSpend({ player, oppPublic, card, baseForceUids 
     if (!picked || !Array.isArray(picked.uids) || picked.uids.length === 0) break;
 
     const handSpentCount = picked.uids.filter(u => (player.hand || []).some(c => c.uid === u)).length;
+    const gaugeSpentCount = picked.uids.length - handSpentCount;
     let marginalBenefit = 0;
 
     if (drawPerForce > 0) {
@@ -7014,6 +7183,16 @@ function chooseOptionalBoostForceSpend({ player, oppPublic, card, baseForceUids 
       const postHandSize = currentHandAfterBase - handSpentCount + recovered;
       if (postHandSize > maxHandSize) continue;
       marginalBenefit = recovered * 1.6;
+    } else if (lifePerForce > 0 || gaugeFromDiscardPerForce > 0) {
+      const availDiscard = (player.discard || []).length + picked.uids.length;
+      const retrievedGauge = Math.min(spend * gaugeFromDiscardPerForce, availDiscard);
+      const netGaugeGain = Math.max(0, retrievedGauge - gaugeSpentCount);
+      const healAmount = Math.min(spend * lifePerForce, Math.max(0, (player.maxLife || 30) - player.life));
+      const lifeWeight = player.life <= 12 ? 1.25 : player.life <= 24 ? 0.85 : 0.45;
+      const exceedCost = (CHARACTERS[player.characterKey] && CHARACTERS[player.characterKey].exceedCost) || 3;
+      const needExceed = !player.exceeded && (player.gauge || []).length < exceedCost;
+      const gaugeWeight = needExceed ? 0.95 : 0.6;
+      marginalBenefit = healAmount * lifeWeight + retrievedGauge * (netGaugeGain > 0 ? gaugeWeight : 0.15);
     } else if (opt.triggersStrike) {
       const spec = getBoostMoveSpec(card);
       const afterDist = (spec && spec.kind === 'close')
@@ -9285,14 +9464,18 @@ function adviseCurrentDecision({ mode, meFull, oppPublic, engine = null, sel = n
     if (req.type === 'grasp_move') {
       const graspDir = (ans && ans.direction) || 'retreat';
       const dirWord = graspDir === 'advance' ? 'Pull' : 'Push';
-      const amt = (ans && ans.amount) || 1;
-      const nextDist = dirWord === 'Push' ? Math.min(BOARD_SIZE - 1, dist + amt) : Math.max(1, dist - amt);
+      const amt = (ans && ans.amount != null) ? ans.amount : (req.max != null ? req.max : 1);
+      const nextDist = req.thenPush
+        ? Math.min(BOARD_SIZE - 1, Math.max(1, dist - amt) + req.thenPush)
+        : (dirWord === 'Push' ? Math.min(BOARD_SIZE - 1, dist + amt) : Math.max(1, dist - amt));
       const reach = (meFull.hand || []).filter(c => isEffectivelyInRange(c, nextDist, mb, meFull.characterKey, meFull.exceeded)).length;
       return pack({
         contextLabel: 'Mid-Strike: Push / Pull',
-        headline: `${dirWord} ${amt} (to Range ${nextDist})`,
+        headline: req.thenPush ? `${dirWord} ${amt}, then Push ${req.thenPush}` : `${dirWord} ${amt} (to Range ${nextDist})`,
         exactPlay: `Choose ${dirWord} ${amt} space${amt === 1 ? '' : 's'}`,
-        why: `Ending at Range ${nextDist} puts ${reach}/${(meFull.hand || []).length} of your hand in range while reducing opponent pressure.`,
+        why: req.thenPush
+          ? `Following with Push ${req.thenPush} puts the opponent at Range ${nextDist} and pressures Edge of the Dohyo.`
+          : `Ending at Range ${nextDist} puts ${reach}/${(meFull.hand || []).length} of your hand in range while reducing opponent pressure.`,
         exec: { kind: 'mid_grasp_move', amount: amt, direction: graspDir },
         reasons: [
           `Range ${nextDist} maximizes your next-turn reach (${reach} live card${reach === 1 ? '' : 's'}) minus opponent threat.`,
@@ -9303,13 +9486,15 @@ function adviseCurrentDecision({ mode, meFull, oppPublic, engine = null, sel = n
     if (req.type === 'optional_force_spend_pow') {
       const k = Math.max(0, Number(ans) || 0);
       const powPer = req.powPerForce || 1;
+      const pushPer = req.pushPerForce || 0;
+      const pushNote = pushPer > 0 ? `, +${k * pushPer} Push` : '';
       const pay = k > 0 ? coachExplainForcePayment(meFull, k, null, { dist, mb, lethalEmergency }) : null;
       return pack({
         contextLabel: 'Mid-Strike: Force for Power',
-        headline: k > 0 ? `Spend ${k} Force (+${k * powPer} POW)` : 'Spend 0 Force (Keep Hand)',
+        headline: k > 0 ? `Spend ${k} Force (+${k * powPer} POW${pushNote})` : 'Spend 0 Force (Keep Hand)',
         exactPlay: k > 0 && pay && pay.exactText ? `Pay ${k} Force: ${pay.exactText}` : `Confirm ${k} Force`,
         why: k > 0
-          ? `Adding +${k * powPer} POW crosses a Lethal or Stun breakpoint on this hit.`
+          ? `Adding +${k * powPer} POW${pushNote} crosses a Lethal, Stun, or Edge of the Dohyo breakpoint.`
           : 'Extra Power does not cross a Lethal or Stun threshold here—save your cards.',
         exec: { kind: 'mid_force_pow', amount: k },
         math: pay ? { costBreakdown: pay.costBreakdown } : null,

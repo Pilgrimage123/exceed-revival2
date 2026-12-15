@@ -240,6 +240,12 @@ export function evaluateAntisymmetricHead(
   const D = c.D;
   const linIdx = c.linIdx;
   const linVal = c.linVal;
+  const hCount = c.hCount;
+
+  if (linIdx.length === 0 && hCount === 0) {
+    const raw = c.anchorWeight * anchorDiff;
+    return applyTanh ? Math.tanh(raw) : raw;
+  }
 
   let sMe = 0;
   let sOpp = 0;
@@ -250,7 +256,6 @@ export function evaluateAntisymmetricHead(
     sOpp += w * pairFeatures[D + d];
   }
 
-  const hCount = c.hCount;
   if (hCount > 0) {
     const bHidden = c.bHidden;
     const wOut = c.wOut;
