@@ -124,6 +124,42 @@ _Avoid_: Mod fighter, OC, fan character
 Returning the discard pile to form a new deck, allowed once per game (either manually or automatically on an empty-deck draw/Wild Swing); needing a second reshuffle loses the game immediately.
 _Avoid_: Deck-out, mill loss
 
+**Overdrive**:
+BlazBlue mechanic where Gauge spent to Exceed is placed into an Overdrive stack instead of Discard; at the start of each subsequent turn, one Overdrive card discards to trigger the fighter's Overdrive bonus, and the fighter automatically Reverts when the stack empties.
+_Avoid_: Super mode, overdrive gauge
+
+**Astral Heat**:
+A BlazBlue fighter's single-copy finisher that begins outside the deck and enters hand in place of the end-of-turn draw when the fighter takes the manual Reshuffle action (not an automatic empty-deck reshuffle).
+_Avoid_: Ultimate card, astral finish
+
+**Revert**:
+Flipping an Exceeded fighter back to their Innate side (for example when BlazBlue Overdrive empties or via a fighter's rules).
+_Avoid_: Un-exceed, de-transform
+
+**Critical**:
+Street Fighter mechanic allowing a fighter to spend 1 Gauge when setting a Strike to unlock printed `Critical:` bonuses on that card (or legally spend 1 Gauge on a card without Critical text as a bluff).
+_Avoid_: Crit meter, bonus trigger
+
+**Cancel**:
+Guilty Gear Strive mechanic allowing a fighter to spend 1 Gauge immediately after resolving a Cancelable (`⏱ 1`) Boost to take another action on the same turn, repeatable while Gauge remains.
+_Avoid_: Roman cancel, free action
+
+**Sustain**:
+Keeping a Continuous Boost in play past normal end-of-Strike cleanup (free, conditional, or paid depending on card text).
+_Avoid_: Keep boost, hold boost
+
+**Seal**:
+Removing a card from play into the sealed zone for the remainder of the match so it does not go to Discard or Gauge and cannot return on Reshuffle.
+_Avoid_: Exile, banish, burn
+
+**EX Strike**:
+Setting two matching copies of the same card together for `+1` Power, `+1` Speed, `+1` Armor, and `+1` Guard, discarding the second copy on reveal.
+_Avoid_: Double attack, pair strike
+
+**Wild Swing**:
+Setting the top card of the deck face-down sight unseen as a Strike; always legal and mandatory when hand is empty or a set attack is unaffordable/illegal.
+_Avoid_: Blind attack, topdeck strike
+
 **Turn**:
 A single player's active decision window (1-indexed), spanning any chained Cancels or Extra Actions until turn control passes or a Strike concludes, distinct from individual log action entries.
 _Avoid_: Round, step
@@ -163,3 +199,11 @@ _Avoid_: Broken cutout, bad export
 **Source-Damaged**:
 A defect inherent in the raw **Source Art** itself (such as anatomy flaws, style mismatch, or low resolution) that requires replacement artwork.
 _Avoid_: Bad art, ugly raw
+
+**Locale Overlay**:
+A bundled language dictionary keyed by **Card Key**, fighter ID, and message key that supplies localized display text at render time without mutating canonical English card data or the **Rules Oracle**.
+_Avoid_: Translation fork, inline bilingual card, runtime JSON pack
+
+**Structured Log Spec**:
+A language-neutral `{ key, params }` descriptor attached to a **Match Event** alongside canonical English fallback text so the Fight Log can re-render historical entries live when switching languages.
+_Avoid_: Formatted log string, translated event
