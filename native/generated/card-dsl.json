@@ -7376,11 +7376,11 @@
     "balrog": {
       "key": "balrog",
       "name": "Balrog",
-      "exceedCost": 3,
+      "exceedCost": 4,
       "isStreetFighter": true,
       "isCustom": true,
-      "innateText": "Innate — Action: Set a card from your hand face-down on your Character Card (max 1) and draw 1. You must use it on your next Strike with +2 POW and +1 GRD.",
-      "exceedText": "Exceeded — When you Exceed, you may take this action.\nAction: Set a card from your hand face-down on your Character Card (max 1) and draw 1. You must use it on your next Strike with +3 POW and +2 GRD.",
+      "innateText": "Innate — Action: Set a card from your hand face-down on your Character Card (max 1). You must use it on your next Strike; if it is a Special or Ultra, it gains +1 POW and +1 GRD.",
+      "exceedText": "Exceeded — When you Exceed, you may take this action.\nAction: Set a card from your hand face-down on your Character Card (max 1). You must use it on your next Strike; if it is a Special or Ultra, it gains +2 POW and +2 GRD.",
       "blurb": "Charge rushdown and high-low boxer. Commits punches face-down onto his Character Card to supercharge his next Strike, closing rapidly with Turn Punch range immunity and crushing finishers.",
       "specials": [
         {
@@ -7395,8 +7395,8 @@
           "pow": 4,
           "spd": 5,
           "arm": 0,
-          "grd": 2,
-          "text": "Before: Close 3.\nHit: Push 2.\nIf used from your Character Card, +1 SPD.",
+          "grd": 0,
+          "text": "Before: Close 2.\nHit: Push 2.\nIf used from your Character Card, +1 SPD.",
           "criticalText": "Critical: +2 POW.",
           "boostText": "Add this to your Gauge. If you have a card set on your Character Card, draw 1.",
           "hooks": {
@@ -7416,7 +7416,7 @@
           },
           "beforeMove": {
             "kind": "close",
-            "amount": 3,
+            "amount": 2,
             "upTo": false
           }
         },
@@ -7439,8 +7439,9 @@
           "hooks": {},
           "critical": {},
           "boost": {
-            "force": 0,
-            "continuous": false
+            "force": 1,
+            "continuous": false,
+            "conditionalTriggersStrikeIfCharged": true
           },
           "beforeMove": {
             "kind": "close",
@@ -7457,18 +7458,18 @@
             1,
             1
           ],
-          "pow": 5,
+          "pow": 4,
           "spd": 3,
           "arm": 0,
-          "grd": 4,
-          "text": "Ignore Guard.\nBefore: Close 2.\nIf used from your Character Card, +1 ARM and +2 GRD.",
+          "grd": 2,
+          "text": "Ignore Guard.\nBefore: Close 2.\nIf used from your Character Card, +1 ARM and +1 GRD.",
           "criticalText": "Critical: +1 SPD.",
           "boostText": "[+] +2 POW and Ignore Armor.",
           "hooks": {
             "ignoreGuard": true,
             "fromChargedCardStatMods": {
               "arm": 1,
-              "grd": 2
+              "grd": 1
             }
           },
           "critical": {
@@ -7499,10 +7500,10 @@
             1,
             1
           ],
-          "pow": 5,
+          "pow": 4,
           "spd": 4,
-          "arm": 2,
-          "grd": 4,
+          "arm": 1,
+          "grd": 3,
           "text": "Hit: Push 3.",
           "criticalText": "Critical: Stun Immunity.",
           "boostText": "[+] +2 ARM. Hit: Push 2.",
@@ -7531,13 +7532,12 @@
           "pow": 5,
           "spd": 2,
           "arm": 1,
-          "grd": 4,
-          "text": "Attacks at Range 3+ do not hit you.\nBefore: Close 3.\nIf used from your Character Card, +2 POW.",
+          "grd": 2,
+          "text": "Attacks at Range 4+ do not hit you.\nBefore: Close 2.\nIf used from your Character Card, +1 POW.",
           "criticalText": "Critical: Stun Immunity.",
-          "boostText": "[+] Attacks at Range 3+ do not hit you. Now: Close 2.",
+          "boostText": "[+] Attacks at Range 4+ do not hit you. Now: Close 2.",
           "hooks": {
             "rangeImmuneRanges": [
-              3,
               4,
               5,
               6,
@@ -7545,17 +7545,16 @@
               8
             ],
             "fromChargedCardStatMods": {
-              "pow": 2
+              "pow": 1
             }
           },
           "critical": {
             "stunImmune": true
           },
           "boost": {
-            "force": 0,
+            "force": 1,
             "continuous": true,
             "rangeImmuneRanges": [
-              3,
               4,
               5,
               6,
@@ -7566,7 +7565,7 @@
           },
           "beforeMove": {
             "kind": "close",
-            "amount": 3,
+            "amount": 2,
             "upTo": false
           }
         },
@@ -7575,7 +7574,7 @@
           "name": "Crazy Buffalo",
           "type": "ultra",
           "owner": "balrog",
-          "gaugeCost": 2,
+          "gaugeCost": 3,
           "range": [
             1,
             1
@@ -7583,8 +7582,8 @@
           "pow": 5,
           "spd": 6,
           "arm": 0,
-          "grd": 4,
-          "text": "Before: Close 4.\nHit: Push 2 and gain Advantage.",
+          "grd": 2,
+          "text": "Before: Close 3.\nHit: Push 2 and gain Advantage.",
           "boostText": "Add this to your Gauge and draw 2.",
           "hooks": {},
           "boost": {
@@ -7594,7 +7593,7 @@
           },
           "beforeMove": {
             "kind": "close",
-            "amount": 4,
+            "amount": 3,
             "upTo": false
           }
         },
@@ -7613,16 +7612,16 @@
           "arm": 0,
           "grd": 0,
           "text": "Ignore Armor and Ignore Guard.\nHit: Push 3 and opponent discards a random card.",
-          "boostText": "[+] +3 POW. Now: Close 2, then Strike.",
+          "boostText": "[+] +2 POW. Now: Close 2, then Strike.",
           "hooks": {
             "ignoreArmor": true,
             "ignoreGuard": true
           },
           "boost": {
-            "force": 1,
+            "force": 2,
             "continuous": true,
             "statMods": {
-              "pow": 3
+              "pow": 2
             },
             "nowClose": 2,
             "triggersStrike": true
@@ -7651,7 +7650,7 @@
         "needsHandToChargeChoice": true,
         "planning": {
           "base": 0.42,
-          "draws": 1,
+          "draws": 0,
           "chargesCard": true,
           "exceededBonus": 0.25
         }
@@ -7776,13 +7775,13 @@
           "spd": 6,
           "arm": 0,
           "grd": 3,
-          "text": "Fuha: +1 POW and +2 GRD.\nHit: Push 2.",
+          "text": "Fuha: +1 POW and +1 GRD.\nHit: Push 2.",
           "boostText": "[+] +1 POW. Hit: Close 1 and draw 1.",
           "hooks": {},
           "fuha": {
             "statMods": {
               "pow": 1,
-              "grd": 2
+              "grd": 1
             }
           },
           "boost": {
@@ -7835,7 +7834,7 @@
           "name": "Sakkai Fuhazan",
           "type": "ultra",
           "owner": "juri",
-          "gaugeCost": 2,
+          "gaugeCost": 3,
           "range": [
             1,
             4
@@ -7844,11 +7843,11 @@
           "spd": 5,
           "arm": 0,
           "grd": 3,
-          "text": "Fuha: +0~2 RNG and Ignore Armor.\nHit: Push 3.",
+          "text": "Fuha: +0~1 RNG and Ignore Armor.\nHit: Push 3.",
           "boostText": "[+] +2 SPD. Now: Strike.",
           "hooks": {},
           "fuha": {
-            "rangeMaxBonus": 2,
+            "rangeMaxBonus": 1,
             "ignoreArmor": true
           },
           "boost": {
@@ -7875,10 +7874,12 @@
           "spd": 6,
           "arm": 0,
           "grd": 4,
-          "text": "Before: Close 2. When setting this attack, you may discard any number of additional Fuha for +1 POW each.\nHit: Push 2.",
+          "text": "Ignore Guard.\nBefore: Close 2. When setting this attack, you may discard any number of additional Fuha for +1 POW each.\nHit: Push 2.",
           "boostText": "Look at the opponent's hand and discard 1 card from it.",
           "allowsExtraFuhaSpend": true,
-          "hooks": {},
+          "hooks": {
+            "ignoreGuard": true
+          },
           "boost": {
             "force": 1,
             "continuous": false,
@@ -7923,12 +7924,12 @@
     "ehonda": {
       "key": "ehonda",
       "name": "E. Honda",
-      "exceedCost": 2,
+      "exceedCost": 4,
       "isStreetFighter": true,
       "isCustom": true,
-      "innateText": "Once per Strike, if you would Push the opponent past the edge of the arena, they lose 2 Life.",
-      "exceedText": "Your attacks gain \"Hit: You may Push 1.\" Once per Strike, if you would Push the opponent past the edge of the arena, they lose 2 Life.",
-      "blurb": "Armored sumo brawler and corner-carry grappler. Soaks pokes with universal Special Armor, drives foes to Spaces 1 and 9, and punishes wall pins with +2 Edge of the Dohyo Life loss.",
+      "innateText": "Innate — Once per Strike, if you would Push the opponent past the edge of the arena, they lose 2 Life.",
+      "exceedText": "Exceeded — Your attacks gain \"Hit: You may Push 1.\" Once per Strike, if you would Push the opponent past the edge of the arena, they lose 2 Life.",
+      "blurb": "Armored sumo brawler and corner-carry grappler. Soaks pokes with heavy Special Armor, drives foes to Spaces 1 and 9, and punishes wall pins with +2 Edge of the Dohyo Life loss.",
       "specials": [
         {
           "key": "ehonda_hundred_hand_slap",
@@ -7940,8 +7941,8 @@
             2
           ],
           "pow": 3,
-          "spd": 5,
-          "arm": 1,
+          "spd": 4,
+          "arm": 0,
           "grd": 0,
           "text": "Before: Spend up to {2} for +1 POW each.\nHit: Push 1 (+1 for each Force spent). Gain Advantage.",
           "criticalText": "Critical: +1 POW and Ignore Armor.",
@@ -7982,7 +7983,7 @@
           "spd": 4,
           "arm": 1,
           "grd": 3,
-          "text": "Before: Close 3.\nHit: Push 2.",
+          "text": "Before: Close 2.\nHit: Push 2.",
           "criticalText": "Critical: +1 SPD, +1 POW, and +1 ARM.",
           "boostText": "Close 2, then draw 1.\nIf you are at Range 1, you may Strike.",
           "hooks": {},
@@ -8000,7 +8001,7 @@
           },
           "beforeMove": {
             "kind": "close",
-            "amount": 3,
+            "amount": 2,
             "upTo": false
           }
         },
@@ -8013,13 +8014,13 @@
             1,
             2
           ],
-          "pow": 5,
+          "pow": 4,
           "spd": 3,
-          "arm": 2,
+          "arm": 1,
           "grd": 3,
           "text": "Before: Advance 2 (you may move past the opponent). If you moved past them, +2 POW.\nHit: Push 2.",
           "criticalText": "Critical: +1 ARM and +2 GRD.",
-          "boostText": "[+] +2 ARM and +1 GRD. Opponents cannot Push or Pull you.",
+          "boostText": "[+] +1 ARM and +1 GRD. Opponents cannot Push or Pull you.",
           "hooks": {
             "bonusIfSideSwapped": {
               "pow": 2
@@ -8035,7 +8036,7 @@
             "force": 0,
             "continuous": true,
             "statMods": {
-              "arm": 2,
+              "arm": 1,
               "grd": 1
             },
             "movementImmune": true
@@ -8057,11 +8058,11 @@
           ],
           "pow": 5,
           "spd": 4,
-          "arm": 1,
+          "arm": 0,
           "grd": 0,
           "text": "Ignore Guard.\nHit: You may Pull 1, then Push 2.",
           "criticalText": "Critical: +1 SPD and +2 POW.",
-          "boostText": "Gain 2 Life and draw 1.",
+          "boostText": "Gain 1 Life and draw 1.",
           "hooks": {
             "ignoreGuard": true,
             "interactiveHit": "grasp_move",
@@ -8093,9 +8094,9 @@
           ],
           "pow": 4,
           "spd": 3,
-          "arm": 2,
-          "grd": 4,
-          "text": "Against attacks with a printed maximum Range of 4+, +2 ARM, +2 GRD, and After: Gain Advantage.\nAfter: Close 2.",
+          "arm": 1,
+          "grd": 3,
+          "text": "Against attacks with a printed maximum Range of 4+, +1 ARM and +2 GRD.\nAfter: Close 1.",
           "criticalText": "Critical: Before: Close 1 and +2 POW.",
           "boostText": "Discard all Continuous Boosts in play. Advance up to 2, then draw 1.",
           "hooks": {},
@@ -8132,7 +8133,7 @@
           "grd": 3,
           "text": "Before: Close 3.\nHit: Push 3.",
           "criticalText": "Critical: +1 SPD, +1 ARM, and +1 GRD.",
-          "boostText": "[+] +2 POW, +2 ARM, and your attacks are Critical.",
+          "boostText": "[+] +1 POW, +1 ARM, and your attacks are Critical.",
           "hooks": {},
           "critical": {
             "statMods": {
@@ -8142,11 +8143,11 @@
             }
           },
           "boost": {
-            "force": 1,
+            "force": 2,
             "continuous": true,
             "statMods": {
-              "pow": 2,
-              "arm": 2
+              "pow": 1,
+              "arm": 1
             },
             "forcesFreeCritical": true
           },
@@ -8172,7 +8173,7 @@
           "grd": 5,
           "text": "Ignore Guard.\nBefore: Close 1.\nHit: Push 4.",
           "criticalText": "Critical: Ignore Armor.",
-          "boostText": "Spend up to {2}. For each Force spent, add the top card of your discard pile to your Gauge and gain 1 Life.",
+          "boostText": "Spend up to {1}. For each Force spent, add the top card of your discard pile to your Gauge and gain 1 Life.",
           "hooks": {
             "ignoreGuard": true
           },
@@ -8183,7 +8184,7 @@
             "force": 0,
             "continuous": false,
             "optionalForceSpend": {
-              "max": 2,
+              "max": 1,
               "min": 0,
               "healPerForce": 1,
               "discardToGaugePerForce": 1

@@ -1086,20 +1086,22 @@ export async function runBalanceBenchmarkParallel(opts = {}) {
   }
 
   // Direct head-to-head between target fighters (deduplicated)
-  for (let i = 0; i < fighters.length; i++) {
-    for (let j = i + 1; j < fighters.length; j++) {
-      const fA = fighters[i];
-      const fB = fighters[j];
-      const pairKey = [fA, fB].sort().join('|');
-      if (scheduledPairs.has(pairKey)) continue;
-      scheduledPairs.add(pairKey);
-      for (let r = 0; r < runs; r++) {
-        for (const s of [
-          { p1: fA, p2: fB, targetFighter: fA, targetSeat: 'p1', opponent: fB, isH2H: true },
-          { p1: fB, p2: fA, targetFighter: fA, targetSeat: 'p2', opponent: fB, isH2H: true },
-        ]) {
-          seedCounter++;
-          tasks.push({ ...s, seed: seedCounter, maxTurns, rollouts, rootStrikeSamples, rootStrikeIterations });
+  if (!opts.noH2h) {
+    for (let i = 0; i < fighters.length; i++) {
+      for (let j = i + 1; j < fighters.length; j++) {
+        const fA = fighters[i];
+        const fB = fighters[j];
+        const pairKey = [fA, fB].sort().join('|');
+        if (scheduledPairs.has(pairKey)) continue;
+        scheduledPairs.add(pairKey);
+        for (let r = 0; r < runs; r++) {
+          for (const s of [
+            { p1: fA, p2: fB, targetFighter: fA, targetSeat: 'p1', opponent: fB, isH2H: true },
+            { p1: fB, p2: fA, targetFighter: fA, targetSeat: 'p2', opponent: fB, isH2H: true },
+          ]) {
+            seedCounter++;
+            tasks.push({ ...s, seed: seedCounter, maxTurns, rollouts, rootStrikeSamples, rootStrikeIterations });
+          }
         }
       }
     }
@@ -1237,6 +1239,7 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === path.re
   const fighters = fightersArg ? fightersArg.split('=')[1].split(',').map((s) => s.trim()).filter(Boolean) : ['blanka', 'dhalsim'];
   const outArg = process.argv.find((a) => a.startsWith('--out='));
   const outPath = outArg ? outArg.slice('--out='.length) : null;
+  const noH2h = process.argv.includes('--no-h2h');
 
   const t0 = Date.now();
   if (mode === 'calibrated') {
@@ -1271,7 +1274,7 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === path.re
     console.log(
       `[benchmark-ai] Running Balance & Telemetry Audit (Modern Champion vs Modern Champion, fighters=${fighters.join(',')}, runs=${runs}/seat, rollouts=${rollouts}, workers=${workers})...`,
     );
-    const rep = await runBalanceBenchmarkParallel({ fighters, runs, rollouts, workers });
+    const rep = await runBalanceBenchmarkParallel({ fighters, runs, rollouts, workers, noH2h });
     const dt = ((Date.now() - t0) / 1000).toFixed(2);
     console.log(`[benchmark-ai] Completed ${rep.totalGames} games in ${dt}s.`);
     for (const [f, s] of Object.entries(rep.summaries)) {

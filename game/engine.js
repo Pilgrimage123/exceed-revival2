@@ -1567,7 +1567,7 @@ class Engine {
     const [card] = player.hand.splice(idx, 1);
     this.consumeKnownHandKey(player, card.key);
     player.chargedCard = card;
-    const drawAfter = !opts || opts.drawAfter !== false;
+    const drawAfter = Boolean(opts && opts.drawAfter === true);
     if (drawAfter) {
       this.logMsg(`${player.name} sets a card face-down on their Character Card (Charge Punch) and draws 1.`, 'action', player.id);
       this.draw(player, 1);
@@ -1655,7 +1655,7 @@ class Engine {
       } else if (c.type === 'special') {
         sc += 3.5;
       } else {
-        sc += 1.0;
+        sc -= 2.0;
       }
       sc += (c.pow || 0) * 0.7 + (c.spd || 0) * 0.55 + (c.grd || 0) * 0.25;
       const chargeMods = c.hooks && c.hooks.fromChargedCardStatMods;
@@ -3118,7 +3118,7 @@ class Engine {
         statTotal.grd += m.grd || 0;
       };
       const roleBoostMods = owner.id === initiator ? mods.initiatorStatMods : mods.defenderStatMods;
-      const chb = (sel && sel.fromChargedCard && char.chargedStatBonus) ? (char.chargedStatBonus(owner) || {}) : {};
+      const chb = (sel && sel.fromChargedCard && char.chargedStatBonus) ? (char.chargedStatBonus(owner, card) || {}) : {};
       const cardChargedMods = (sel && sel.fromChargedCard && card && card.hooks && card.hooks.fromChargedCardStatMods)
         ? card.hooks.fromChargedCardStatMods
         : {};

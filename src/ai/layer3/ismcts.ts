@@ -21,6 +21,7 @@ import {
   canCardReachAtDist,
   evaluateNormalizedUtility,
   resolveStrikeYield,
+  sampleWeightedChargedIndex,
   selectCheapestForceUids,
   selectPuct,
   solveStrike,
@@ -450,7 +451,7 @@ function pickFastRolloutStrikeSelection(
     const inRangeWithFuha = canCardReachAtDist(sel.card, dist, player, opp, charDef);
     if (sel.card.allowsExtraFuhaSpend && inRangeWithFuha) {
       sel.fuhaSpent = simEngine.spendFuha(player, player.fuhaCards.length);
-    } else if (!player.exceeded && inRangeWithFuha && (cardFuha || isInitiator)) {
+    } else if (inRangeWithFuha && (player.exceeded || cardFuha || isInitiator)) {
       sel.fuhaSpent = simEngine.spendFuha(player, 1);
     }
   }
@@ -1003,11 +1004,16 @@ export function planNeutralTurn(
     }
     const det = compiledBelief.sampleDeterminization(rng);
     const iterSeed = ((seed + (k + 1) * 2654435761) >>> 0) || 1;
-    const oppChargedKey =
-      infoSet.opponent.hasChargedCard && det.handKeys.length > infoSet.opponent.handCount
-        ? det.handKeys[0]
-        : undefined;
-    const oppHandKeys = oppChargedKey ? det.handKeys.slice(1) : det.handKeys;
+    let oppChargedKey: string | undefined;
+    let oppHandKeys = det.handKeys;
+    if (infoSet.opponent.hasChargedCard && det.handKeys.length > infoSet.opponent.handCount) {
+      const oppCharDef = globals.CHARACTERS ? globals.CHARACTERS[infoSet.opponent.characterKey] : undefined;
+      const oppGauge = infoSet.opponent.gaugeKeys.length;
+      const oppChargeDist = Math.abs(infoSet.actor.pos - infoSet.opponent.pos);
+      const chargedIdx = sampleWeightedChargedIndex(det.handKeys, oppCharDef, oppGauge, rng, oppChargeDist);
+      oppChargedKey = det.handKeys[chargedIdx];
+      oppHandKeys = det.handKeys.filter((_, i) => i !== chargedIdx);
+    }
     const simEngine = globals.Engine.fromInformationSet(
       infoSet,
       {

@@ -2148,12 +2148,12 @@ const DHALSIM = [
 const BALROG = [
   {
     key: 'balrog_dash_straight', name: 'Dash Straight', type: 'special', owner: 'balrog',
-    range: [1, 1], pow: 4, spd: 5, arm: 0, grd: 2,
-    text: 'Before: Close 3.\nHit: Push 2.\nIf used from your Character Card, +1 SPD.',
+    range: [1, 1], pow: 4, spd: 5, arm: 0, grd: 0,
+    text: 'Before: Close 2.\nHit: Push 2.\nIf used from your Character Card, +1 SPD.',
     criticalText: 'Critical: +2 POW.',
     boostText: 'Add this to your Gauge. If you have a card set on your Character Card, draw 1.',
     hooks: {
-      before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 3); },
+      before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2); },
       hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 2); },
       fromChargedCardStatMods: { spd: 1 },
     },
@@ -2179,7 +2179,7 @@ const BALROG = [
       hit(ctx) { ctx.engine.randomDiscardFromHand(ctx.defender, 1); },
     },
     boost: {
-      force: 0, continuous: false,
+      force: 1, continuous: false, conditionalTriggersStrikeIfCharged: true,
       resolve(ctx) {
         ctx.engine.closeSelf(ctx.player, ctx.opponent, 2);
         if (ctx.player.chargedCard) ctx.grantTriggersStrike = true;
@@ -2188,21 +2188,21 @@ const BALROG = [
   },
   {
     key: 'balrog_dash_swing_blow', name: 'Dash Swing Blow', type: 'special', owner: 'balrog',
-    range: [1, 1], pow: 5, spd: 3, arm: 0, grd: 4,
-    text: 'Ignore Guard.\nBefore: Close 2.\nIf used from your Character Card, +1 ARM and +2 GRD.',
+    range: [1, 1], pow: 4, spd: 3, arm: 0, grd: 2,
+    text: 'Ignore Guard.\nBefore: Close 2.\nIf used from your Character Card, +1 ARM and +1 GRD.',
     criticalText: 'Critical: +1 SPD.',
     boostText: '[+] +2 POW and Ignore Armor.',
     hooks: {
       ignoreGuard: true,
       before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2); },
-      fromChargedCardStatMods: { arm: 1, grd: 2 },
+      fromChargedCardStatMods: { arm: 1, grd: 1 },
     },
     critical: { statMods: { spd: 1 } },
     boost: { force: 1, continuous: true, statMods: { pow: 2 }, ignoreArmor: true },
   },
   {
     key: 'balrog_buffalo_headbutt', name: 'Buffalo Headbutt', type: 'special', owner: 'balrog',
-    range: [1, 1], pow: 5, spd: 4, arm: 2, grd: 4,
+    range: [1, 1], pow: 4, spd: 4, arm: 1, grd: 3,
     text: 'Hit: Push 3.',
     criticalText: 'Critical: Stun Immunity.',
     boostText: '[+] +2 ARM. Hit: Push 2.',
@@ -2217,29 +2217,29 @@ const BALROG = [
   },
   {
     key: 'balrog_turn_punch', name: 'Turn Punch', type: 'special', owner: 'balrog',
-    range: [1, 2], pow: 5, spd: 2, arm: 1, grd: 4,
-    text: 'Attacks at Range 3+ do not hit you.\nBefore: Close 3.\nIf used from your Character Card, +2 POW.',
+    range: [1, 2], pow: 5, spd: 2, arm: 1, grd: 2,
+    text: 'Attacks at Range 4+ do not hit you.\nBefore: Close 2.\nIf used from your Character Card, +1 POW.',
     criticalText: 'Critical: Stun Immunity.',
-    boostText: '[+] Attacks at Range 3+ do not hit you. Now: Close 2.',
+    boostText: '[+] Attacks at Range 4+ do not hit you. Now: Close 2.',
     hooks: {
-      rangeImmuneRanges: [3, 4, 5, 6, 7, 8],
-      before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 3); },
-      fromChargedCardStatMods: { pow: 2 },
+      rangeImmuneRanges: [4, 5, 6, 7, 8],
+      before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2); },
+      fromChargedCardStatMods: { pow: 1 },
     },
     critical: { stunImmune: true },
     boost: {
-      force: 0, continuous: true,
-      rangeImmuneRanges: [3, 4, 5, 6, 7, 8],
+      force: 1, continuous: true,
+      rangeImmuneRanges: [4, 5, 6, 7, 8],
       nowClose: 2,
     },
   },
   {
-    key: 'balrog_crazy_buffalo', name: 'Crazy Buffalo', type: 'ultra', owner: 'balrog', gaugeCost: 2,
-    range: [1, 1], pow: 5, spd: 6, arm: 0, grd: 4,
-    text: 'Before: Close 4.\nHit: Push 2 and gain Advantage.',
+    key: 'balrog_crazy_buffalo', name: 'Crazy Buffalo', type: 'ultra', owner: 'balrog', gaugeCost: 3,
+    range: [1, 1], pow: 5, spd: 6, arm: 0, grd: 2,
+    text: 'Before: Close 3.\nHit: Push 2 and gain Advantage.',
     boostText: 'Add this to your Gauge and draw 2.',
     hooks: {
-      before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 4); },
+      before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 3); },
       hit(ctx) {
         ctx.engine.pushAway(ctx.defender, ctx.attacker, 2);
         ctx.engine.grantAdvantage(ctx.attacker, 'Crazy Buffalo');
@@ -2254,7 +2254,7 @@ const BALROG = [
     key: 'balrog_dirty_bull', name: 'Dirty Bull', type: 'ultra', owner: 'balrog', gaugeCost: 3,
     range: [1, 1], pow: 7, spd: 5, arm: 0, grd: 0,
     text: 'Ignore Armor and Ignore Guard.\nHit: Push 3 and opponent discards a random card.',
-    boostText: '[+] +3 POW. Now: Close 2, then Strike.',
+    boostText: '[+] +2 POW. Now: Close 2, then Strike.',
     hooks: {
       ignoreArmor: true,
       ignoreGuard: true,
@@ -2263,7 +2263,7 @@ const BALROG = [
         ctx.engine.randomDiscardFromHand(ctx.defender, 1);
       },
     },
-    boost: { force: 1, continuous: true, statMods: { pow: 3 }, nowClose: 2, triggersStrike: true },
+    boost: { force: 2, continuous: true, statMods: { pow: 2 }, nowClose: 2, triggersStrike: true },
   },
 ];
 
@@ -2329,12 +2329,12 @@ const JURI = [
   {
     key: 'juri_tensenrin', name: 'Tensenrin', type: 'special', owner: 'juri',
     range: [1, 1], pow: 3, spd: 6, arm: 0, grd: 3,
-    text: 'Fuha: +1 POW and +2 GRD.\nHit: Push 2.',
+    text: 'Fuha: +1 POW and +1 GRD.\nHit: Push 2.',
     boostText: '[+] +1 POW. Hit: Close 1 and draw 1.',
     hooks: {
       hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 2); },
     },
-    fuha: { statMods: { pow: 1, grd: 2 } },
+    fuha: { statMods: { pow: 1, grd: 1 } },
     boost: {
       force: 0, continuous: true, statMods: { pow: 1 },
       onHit(ctx) {
@@ -2371,23 +2371,24 @@ const JURI = [
     },
   },
   {
-    key: 'juri_sakkai_fuhazan', name: 'Sakkai Fuhazan', type: 'ultra', owner: 'juri', gaugeCost: 2,
+    key: 'juri_sakkai_fuhazan', name: 'Sakkai Fuhazan', type: 'ultra', owner: 'juri', gaugeCost: 3,
     range: [1, 4], pow: 5, spd: 5, arm: 0, grd: 3,
-    text: 'Fuha: +0~2 RNG and Ignore Armor.\nHit: Push 3.',
+    text: 'Fuha: +0~1 RNG and Ignore Armor.\nHit: Push 3.',
     boostText: '[+] +2 SPD. Now: Strike.',
     hooks: {
       hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 3); },
     },
-    fuha: { rangeMaxBonus: 2, ignoreArmor: true },
+    fuha: { rangeMaxBonus: 1, ignoreArmor: true },
     boost: { force: 1, continuous: true, statMods: { spd: 2 }, triggersStrike: true },
   },
   {
     key: 'juri_kaisen_dankairaku', name: 'Kaisen Dankairaku', type: 'ultra', owner: 'juri', gaugeCost: 3,
     range: [1, 1], pow: 6, spd: 6, arm: 0, grd: 4,
-    text: 'Before: Close 2. When setting this attack, you may discard any number of additional Fuha for +1 POW each.\nHit: Push 2.',
+    text: 'Ignore Guard.\nBefore: Close 2. When setting this attack, you may discard any number of additional Fuha for +1 POW each.\nHit: Push 2.',
     boostText: 'Look at the opponent\'s hand and discard 1 card from it.',
     allowsExtraFuhaSpend: true,
     hooks: {
+      ignoreGuard: true,
       before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2); },
       hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 2); },
     },
@@ -2406,7 +2407,7 @@ const JURI = [
 const EHONDA = [
   {
     key: 'ehonda_hundred_hand_slap', name: 'Hundred Hand Slap', type: 'special', owner: 'ehonda',
-    range: [1, 2], pow: 3, spd: 5, arm: 1, grd: 0,
+    range: [1, 2], pow: 3, spd: 4, arm: 0, grd: 0,
     text: 'Before: Spend up to {2} for +1 POW each.\nHit: Push 1 (+1 for each Force spent). Gain Advantage.',
     criticalText: 'Critical: +1 POW and Ignore Armor.',
     boostText: '[+] +1 POW, +1 ARM, and "Hit: Push 1."',
@@ -2426,11 +2427,11 @@ const EHONDA = [
   {
     key: 'ehonda_sumo_headbutt', name: 'Sumo Headbutt', type: 'special', owner: 'ehonda',
     range: [1, 1], pow: 4, spd: 4, arm: 1, grd: 3,
-    text: 'Before: Close 3.\nHit: Push 2.',
+    text: 'Before: Close 2.\nHit: Push 2.',
     criticalText: 'Critical: +1 SPD, +1 POW, and +1 ARM.',
     boostText: 'Close 2, then draw 1.\nIf you are at Range 1, you may Strike.',
     hooks: {
-      before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 3); },
+      before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2); },
       hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 2); },
     },
     critical: { statMods: { spd: 1, pow: 1, arm: 1 } },
@@ -2447,10 +2448,10 @@ const EHONDA = [
   },
   {
     key: 'ehonda_sumo_smash', name: 'Sumo Smash', type: 'special', owner: 'ehonda',
-    range: [1, 2], pow: 5, spd: 3, arm: 2, grd: 3,
+    range: [1, 2], pow: 4, spd: 3, arm: 1, grd: 3,
     text: 'Before: Advance 2 (you may move past the opponent). If you moved past them, +2 POW.\nHit: Push 2.',
     criticalText: 'Critical: +1 ARM and +2 GRD.',
-    boostText: '[+] +2 ARM and +1 GRD. Opponents cannot Push or Pull you.',
+    boostText: '[+] +1 ARM and +1 GRD. Opponents cannot Push or Pull you.',
     hooks: {
       before(ctx) {
         const beforeSide = ctx.attacker.pos < ctx.defender.pos;
@@ -2461,14 +2462,14 @@ const EHONDA = [
       hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 2); },
     },
     critical: { statMods: { arm: 1, grd: 2 } },
-    boost: { force: 0, continuous: true, statMods: { arm: 2, grd: 1 }, movementImmune: true },
+    boost: { force: 0, continuous: true, statMods: { arm: 1, grd: 1 }, movementImmune: true },
   },
   {
     key: 'ehonda_oicho_throw', name: 'Oicho Throw', type: 'special', owner: 'ehonda',
-    range: [1, 1], pow: 5, spd: 4, arm: 1, grd: 0,
+    range: [1, 1], pow: 5, spd: 4, arm: 0, grd: 0,
     text: 'Ignore Guard.\nHit: You may Pull 1, then Push 2.',
     criticalText: 'Critical: +1 SPD and +2 POW.',
-    boostText: 'Gain 2 Life and draw 1.',
+    boostText: 'Gain 1 Life and draw 1.',
     hooks: {
       ignoreGuard: true,
       interactiveHit: 'grasp_move', moveMin: 0, moveMax: 1, moveForceDirection: 'advance', thenPush: 2,
@@ -2478,29 +2479,26 @@ const EHONDA = [
     boost: {
       force: 1, continuous: false,
       resolve(ctx) {
-        ctx.engine.gainLife(ctx.player, 2);
+        ctx.engine.gainLife(ctx.player, 1);
         ctx.engine.draw(ctx.player, 1);
       },
     },
   },
   {
     key: 'ehonda_neko_damashi', name: 'Neko Damashi', type: 'special', owner: 'ehonda',
-    range: [1, 2], pow: 4, spd: 3, arm: 2, grd: 4,
-    text: 'Against attacks with a printed maximum Range of 4+, +2 ARM, +2 GRD, and After: Gain Advantage.\nAfter: Close 2.',
+    range: [1, 2], pow: 4, spd: 3, arm: 1, grd: 3,
+    text: 'Against attacks with a printed maximum Range of 4+, +1 ARM and +2 GRD.\nAfter: Close 1.',
     criticalText: 'Critical: Before: Close 1 and +2 POW.',
     boostText: 'Discard all Continuous Boosts in play. Advance up to 2, then draw 1.',
     hooks: {
       statModsVsOpponentAttack(info) {
         if (info && info.oppPrintedMaxRange != null && info.oppPrintedMaxRange >= 4) {
-          return { arm: 2, grd: 2 };
+          return { arm: 1, grd: 2 };
         }
         return null;
       },
       after(ctx) {
-        if (ctx.defenderCard && Array.isArray(ctx.defenderCard.range) && ctx.defenderCard.range[1] >= 4) {
-          ctx.engine.grantAdvantage(ctx.attacker, 'Neko Damashi');
-        }
-        ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2);
+        ctx.engine.closeSelf(ctx.attacker, ctx.defender, 1);
       },
     },
     critical: {
@@ -2523,20 +2521,20 @@ const EHONDA = [
     range: [1, 1], pow: 7, spd: 4, arm: 1, grd: 3,
     text: 'Before: Close 3.\nHit: Push 3.',
     criticalText: 'Critical: +1 SPD, +1 ARM, and +1 GRD.',
-    boostText: '[+] +2 POW, +2 ARM, and your attacks are Critical.',
+    boostText: '[+] +1 POW, +1 ARM, and your attacks are Critical.',
     hooks: {
       before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 3); },
       hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 3); },
     },
     critical: { statMods: { spd: 1, arm: 1, grd: 1 } },
-    boost: { force: 1, continuous: true, statMods: { pow: 2, arm: 2 }, forcesFreeCritical: true },
+    boost: { force: 2, continuous: true, statMods: { pow: 1, arm: 1 }, forcesFreeCritical: true },
   },
   {
     key: 'ehonda_the_final_bout', name: 'The Final Bout', type: 'ultra', owner: 'ehonda', gaugeCost: 4,
     range: [1, 1], pow: 9, spd: 3, arm: 3, grd: 5,
     text: 'Ignore Guard.\nBefore: Close 1.\nHit: Push 4.',
     criticalText: 'Critical: Ignore Armor.',
-    boostText: 'Spend up to {2}. For each Force spent, add the top card of your discard pile to your Gauge and gain 1 Life.',
+    boostText: 'Spend up to {1}. For each Force spent, add the top card of your discard pile to your Gauge and gain 1 Life.',
     hooks: {
       ignoreGuard: true,
       before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 1); },
@@ -2545,9 +2543,9 @@ const EHONDA = [
     critical: { ignoreArmor: true },
     boost: {
       force: 0, continuous: false,
-      optionalForceSpend: { max: 2, min: 0, healPerForce: 1, discardToGaugePerForce: 1 },
+      optionalForceSpend: { max: 1, min: 0, healPerForce: 1, discardToGaugePerForce: 1 },
       resolve(ctx) {
-        const spent = Math.max(0, Math.min(2, ctx.bonusForceSpent || 0));
+        const spent = Math.max(0, Math.min(1, ctx.bonusForceSpent || 0));
         // Only retrieve cards that were already in the discard pile BEFORE paying
         // this boost's optional Force cost (prevents recycling paid Force/Gauge cards
         // straight back into Gauge).
@@ -6618,21 +6616,22 @@ const CHARACTERS = {
   },
 
   balrog: {
-    key: 'balrog', name: 'Balrog', exceedCost: 3, isStreetFighter: true, isCustom: true,
-    innateText: 'Innate — Action: Set a card from your hand face-down on your Character Card (max 1) and draw 1. You must use it on your next Strike with +2 POW and +1 GRD.',
-    exceedText: 'Exceeded — When you Exceed, you may take this action.\nAction: Set a card from your hand face-down on your Character Card (max 1) and draw 1. You must use it on your next Strike with +3 POW and +2 GRD.',
+    key: 'balrog', name: 'Balrog', exceedCost: 4, isStreetFighter: true, isCustom: true,
+    innateText: 'Innate — Action: Set a card from your hand face-down on your Character Card (max 1). You must use it on your next Strike; if it is a Special or Ultra, it gains +1 POW and +1 GRD.',
+    exceedText: 'Exceeded — When you Exceed, you may take this action.\nAction: Set a card from your hand face-down on your Character Card (max 1). You must use it on your next Strike; if it is a Special or Ultra, it gains +2 POW and +2 GRD.',
     blurb: 'Charge rushdown and high-low boxer. Commits punches face-down onto his Character Card to supercharge his next Strike, closing rapidly with Turn Punch range immunity and crushing finishers.',
     specials: BALROG,
     persona: { style: 'rushdown', preferredRanges: [1, 2], aggression: 0.80, defensiveHabit: 0.44, signatureKeys: ['balrog_dash_straight', 'balrog_dash_low', 'balrog_turn_punch'] },
     hasChargeZone: true,
-    chargedStatBonus(player) {
-      return player.exceeded ? { pow: 3, grd: 2 } : { pow: 2, grd: 1 };
+    chargedStatBonus(player, card) {
+      if (!card || (card.type !== 'special' && card.type !== 'ultra')) return {};
+      return player.exceeded ? { pow: 2, grd: 2 } : { pow: 1, grd: 1 };
     },
     action: {
       label: 'Charge Punch',
       needsDirection: false,
       needsHandToChargeChoice: true,
-      planning: { base: 0.42, draws: 1, chargesCard: true, exceededBonus: 0.25 },
+      planning: { base: 0.42, draws: 0, chargesCard: true, exceededBonus: 0.25 },
     },
     onExceed(engine, player) {
       if (!player.chargedCard && player.hand.length > 0) return { mayAction: true };
@@ -6663,10 +6662,10 @@ const CHARACTERS = {
   },
 
   ehonda: {
-    key: 'ehonda', name: 'E. Honda', exceedCost: 2, isStreetFighter: true, isCustom: true,
+    key: 'ehonda', name: 'E. Honda', exceedCost: 4, isStreetFighter: true, isCustom: true,
     innateText: 'Innate — Once per Strike, if you would Push the opponent past the edge of the arena, they lose 2 Life.',
     exceedText: 'Exceeded — Your attacks gain "Hit: You may Push 1." Once per Strike, if you would Push the opponent past the edge of the arena, they lose 2 Life.',
-    blurb: 'Armored sumo brawler and corner-carry grappler. Soaks pokes with universal Special Armor, drives foes to Spaces 1 and 9, and punishes wall pins with +2 Edge of the Dohyo Life loss.',
+    blurb: 'Armored sumo brawler and corner-carry grappler. Soaks pokes with heavy Special Armor, drives foes to Spaces 1 and 9, and punishes wall pins with +2 Edge of the Dohyo Life loss.',
     specials: EHONDA,
     persona: { style: 'grappler', preferredRanges: [1, 2], aggression: 0.76, defensiveHabit: 0.56, signatureKeys: ['ehonda_hundred_hand_slap', 'ehonda_sumo_headbutt', 'ehonda_oicho_throw'] },
     edgePushLifeLoss: 2,

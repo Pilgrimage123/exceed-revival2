@@ -76,7 +76,7 @@ export function estimateQuickBoostValue(
   const drawAmt = bSum.draw;
   if (drawAmt > 0 && !(player.reshuffleUsed && player.deck.length <= 2)) v += 0.35 * drawAmt;
   if (b.bonusAction || b.grantsAnotherTurn) v += 0.7;
-  if (b.triggersStrike) v += 0.45;
+  if (b.triggersStrike || (b.conditionalTriggersStrikeIfCharged && player.chargedCard)) v += 0.45;
   if (b.heal && player.life < player.maxLife) v += 0.4 * Math.min(b.heal, player.maxLife - player.life);
   if (isOppBoostDiscard && opp.boostsInPlay.length > 0) v += 1.0;
   if (b.discardsAllContinuousBoosts) {
@@ -1031,7 +1031,7 @@ export function enumerateCanonicalNeutralMacros(
             chargeBonus +
             (exReady ? 1.8 : 0) +
             (reaches ? 3.5 : 0) +
-            (hc.type === 'special' ? 1.0 : 0);
+            (hc.type === 'special' || hc.type === 'ultra' ? (player.exceeded ? 3.5 : 2.2) : -1.5);
           if (sc > bestSc) { bestSc = sc; bestCard = hc; }
         }
         chargeCardKey = bestCard ? bestCard.key : null;

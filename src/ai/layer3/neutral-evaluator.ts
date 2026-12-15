@@ -46,17 +46,42 @@ export function getPublicOptimalThreatBand(
   const charDef = charactersMap ? charactersMap[opp.characterKey] : undefined;
   let longRangeSpecials = 0;
   let closeSpecials = 0;
+  let effectiveThreatSpecials = 0;
+  let fuhaExtended = 0;
+  let maxReachSeen = 3;
+  const oppHasActiveFuha = !!(
+    charDef &&
+    charDef.hasFuha &&
+    (opp.exceeded || (Array.isArray(opp.fuhaCards) && opp.fuhaCards.length > 0))
+  );
   if (charDef && Array.isArray(charDef.specials)) {
     for (const s of charDef.specials) {
       if (!s || !s.range || s.alwaysMiss) continue;
       if (s.range[1] >= 4) longRangeSpecials++;
       if (s.range[0] <= 2) closeSpecials++;
+      let effMax = s.range[1];
+      if (oppHasActiveFuha && s.fuha && s.fuha.rangeMaxBonus) {
+        effMax += Number(s.fuha.rangeMaxBonus) || 0;
+        if (effMax >= 5) fuhaExtended++;
+      }
+      if (typeof s.text === 'string') {
+        const m = /Before:[^\n]*?(?:Close|Advance)\s+(\d+)/i.exec(s.text);
+        if (m) effMax = Math.min(6, effMax + parseInt(m[1], 10));
+      }
+      if (effMax > maxReachSeen) maxReachSeen = effMax;
+      if (effMax >= 4) effectiveThreatSpecials++;
     }
   }
+  const capMax = Math.min(6, Math.max(5, maxReachSeen));
   // Every fighter threatens Range 1-3 via Normals (Grasp/Cross/Assault/Sweep/Spike/Dive)
-  const optimalMax = longRangeSpecials >= 3 && longRangeSpecials > closeSpecials ? 4 : 2;
-  const max = longRangeSpecials >= 2 ? 5 : 3;
-  return { min: 1, max, optimalMax };
+  if ((longRangeSpecials >= 3 && longRangeSpecials > closeSpecials) || fuhaExtended >= 2) {
+    return { min: 1, max: capMax, optimalMax: 4 };
+  }
+  if (effectiveThreatSpecials >= 3) {
+    return { min: 1, max: capMax, optimalMax: 3 };
+  }
+  const max = longRangeSpecials >= 2 ? capMax : 3;
+  return { min: 1, max, optimalMax: 2 };
 }
 
 function hasCornerEscapeTool(player: Layer2EnginePlayer): boolean {
@@ -168,6 +193,12 @@ export function evaluateSinglePlayerNeutralEquity(
       cornerTerm = -rawCorner * (1 - escapeDisc);
     }
   }
+  const oppCharDef = charactersMap ? charactersMap[opponent.characterKey] : undefined;
+  const oppEdgePush = oppCharDef && typeof oppCharDef.edgePushLifeLoss === 'number' ? oppCharDef.edgePushLifeLoss : 0;
+  const twoFromEdge = player.pos === 2 || player.pos === 6;
+  const edgePinPenalty = oppEdgePush > 0
+    ? (atEdge ? -1.15 * oppEdgePush : nearEdge ? -0.65 * oppEdgePush : twoFromEdge ? -0.25 * oppEdgePush : 0)
+    : 0;
   let deadzonePenalty = 0;
   if (charDef && typeof charDef.normalsRangeMinBonus === 'function' && (charDef.normalsRangeMinBonus(player) || 0) > 0 && dist === 1) {
     let hasRange1Safety = false;
@@ -181,7 +212,7 @@ export function evaluateSinglePlayerNeutralEquity(
     }
     deadzonePenalty = hasRange1Safety ? -0.75 : -1.35;
   }
-  const phiPos = center + cornerTerm + 0.9 * rangeFit + deadzonePenalty;
+  const phiPos = center + cornerTerm + edgePinPenalty + 0.9 * rangeFit + deadzonePenalty;
 
   // 5. Tempo, Initiative, Active Boosts, Gauge, Exceed & Overdrive
   const isActive = engine.active === player.id;
@@ -290,16 +321,28 @@ export function isSuicidalNeutralAction(
   }
 
   // Low-HP passive turn passing inside opponent optimal threat band
-  if (player.life <= 6) {
+  const oppCharDef = (globals.CHARACTERS ? globals.CHARACTERS[opp.characterKey] : undefined) as Record<string, any> | undefined;
+  const oppFuhaThreat = !!(
+    oppCharDef &&
+    oppCharDef.hasFuha &&
+    (opp.exceeded || (Array.isArray(opp.fuhaCards) && opp.fuhaCards.length > 0))
+  );
+  const lowHpThreshold = opp.chargedCard ? 8 : oppFuhaThreat ? 7 : 6;
+  if (player.life <= lowHpThreshold) {
     const oppBand = getPublicOptimalThreatBand(opp, globals.CHARACTERS);
+    const effOptimalMax = opp.chargedCard
+      ? Math.min(4, oppBand.optimalMax + 1)
+      : oppFuhaThreat
+        ? Math.min(5, oppBand.optimalMax + 1)
+        : oppBand.optimalMax;
     if (t === 'move' && typeof macro.targetSpace === 'number') {
       const nextDist = Math.abs(macro.targetSpace - opp.pos);
       const curDist = Math.abs(player.pos - opp.pos);
-      if (nextDist <= oppBand.optimalMax && nextDist < curDist) return true;
+      if (nextDist <= effOptimalMax && nextDist < curDist) return true;
     }
     if (t === 'prepare' || t === 'changecards') {
       const curDist = Math.abs(player.pos - opp.pos);
-      if (curDist <= oppBand.optimalMax) return true;
+      if (curDist <= effOptimalMax) return true;
     }
   }
 
@@ -365,7 +408,7 @@ export function scoreNeutralActionQuick(
         const reaches = canCardReachAtDistWithSetOption(ch, d, simPlayer, opp, charDef, availForce, gauge, true);
         if (reaches) {
           count = 1;
-          const chBonusPow = (player.exceeded ? 3 : 2) + (Number((ch.hooks as Record<string, any> | undefined)?.fromChargedCardStatMods?.pow) || 0);
+          const chBonusPow = (player.exceeded ? 2 : 1) + (Number((ch.hooks as Record<string, any> | undefined)?.fromChargedCardStatMods?.pow) || 0);
           maxPow = (ch.pow || 0) + chBonusPow;
           const partner = player.hand.find((hc) => hc && !isExcluded(hc.uid) && hc.key === ch.key);
           const exGauge = (ch.gaugeCost || 0) + (Number((ch as Record<string, any>).exExtraGaugeCost) || 0);
@@ -449,6 +492,7 @@ export function scoreNeutralActionQuick(
     if (player.boostsInPlay.length > 0) score += 0.95;
     if (player.reshuffleUsed && player.deck.length <= 2) score += 1.5; // Strikes don't draw EoT!
     if (mustStrikeToKeepExceed) score += 0.9;
+    if (opp.chargedCard && dist >= 4) score += dist >= 5 ? 0.75 : 0.45; // Force locked Charged Card whiff at Range 4+
     return score;
   }
 
@@ -515,8 +559,9 @@ export function scoreNeutralActionQuick(
       }
     }
 
-    // Mandatory triggersStrike boosts (e.g., Focus, GG Focus): never trigger forced whiff/Block Strike out of range!
-    if (boostObj && boostObj.triggersStrike) {
+    // Mandatory triggersStrike boosts (e.g., Focus, GG Focus, or Dash Low if Charged): never trigger forced whiff/Block Strike out of range!
+    const triggersStrikeNow = !!(boostObj && (boostObj.triggersStrike || (boostObj.conditionalTriggersStrikeIfCharged && player.chargedCard)));
+    if (triggersStrikeNow) {
       const postReach = liveReach(postDist, excluded, simBoostParam);
       const drawCount = boostSummary ? boostSummary.draw : (boostObj.draw || 0) + (boostObj.nowDraw || 0);
       if (postReach.count === 0 && drawCount < 2) {
@@ -558,7 +603,8 @@ export function scoreNeutralActionQuick(
     }
 
     const keepsTurnOrStrikes = !!(
-      (boostObj && (boostObj.triggersStrike || boostObj.bonusAction || boostObj.grantsAnotherTurn)) ||
+      triggersStrikeNow ||
+      (boostObj && (boostObj.bonusAction || boostObj.grantsAnotherTurn)) ||
       macro.cancelPlan?.cancel ||
       (mayFollowupStrike && macro.payload.followUpStrike)
     );
@@ -606,8 +652,16 @@ export function scoreNeutralActionQuick(
     if (curReach.count === 0 && nextReach.count > 0) {
       score += 0.95; // Urgent repositioning when currently holding 0 in-range attacks
     }
-    if (!prefersEdge && curCorner && !nextCorner) score += 1.35; // Corner escape!
-    if (!prefersEdge && !curCorner && nextCorner) score -= 1.1; // Avoid self-cornering
+    const oppCharDefMove = (globals.CHARACTERS ? globals.CHARACTERS[opp.characterKey] : undefined) as Record<string, any> | undefined;
+    const oppEdgePushMove = oppCharDefMove && typeof oppCharDefMove.edgePushLifeLoss === 'number' ? oppCharDefMove.edgePushLifeLoss : 0;
+    const nextNearCorner = macro.targetSpace === 1 || macro.targetSpace === 7 ? 1 : 0;
+    const curCenterDist = Math.abs(player.pos - 4);
+    const nextCenterDist = Math.abs(macro.targetSpace - 4);
+    if (!prefersEdge && curCorner && !nextCorner) score += oppEdgePushMove > 0 ? 0.9 * oppEdgePushMove : 1.35; // Corner escape!
+    if (!prefersEdge && !curCorner && nextCorner) score -= oppEdgePushMove > 0 ? 0.9 * oppEdgePushMove : 1.1; // Avoid self-cornering
+    if (oppEdgePushMove > 0 && !prefersEdge && nextNearCorner && nextCenterDist > curCenterDist) {
+      score -= 0.35 * oppEdgePushMove;
+    }
     if (prefersEdge && !curCorner && nextCorner) score += 1.15; // Vega edge activation!
 
     // Initiative / threat-range discipline: avoid walking into opp optimal band and passing
@@ -618,10 +672,14 @@ export function scoreNeutralActionQuick(
         score -= 2.0;
       }
     } else {
-      if (nextDist <= oppBand.optimalMax && dist > oppBand.optimalMax) {
+      const effOptimalMax = opp.chargedCard ? Math.min(4, oppBand.optimalMax + 1) : oppBand.optimalMax;
+      if (nextDist <= effOptimalMax && dist > effOptimalMax) {
         score -= 1.55;
-      } else if (nextDist > oppBand.optimalMax && dist <= oppBand.optimalMax && curReach.count === 0) {
+      } else if (nextDist > effOptimalMax && dist <= effOptimalMax && curReach.count === 0) {
         score += 0.75; // Safe spacing reset
+      }
+      if (opp.chargedCard && nextDist >= 4 && nextDist > dist && nextReach.count > 0) {
+        score += nextDist >= 5 ? 1.15 : 0.85; // Strand Balrog's locked Charged Card out of Close reach
       }
       if (mustStrikeToKeepExceed) score -= 1.8;
     }
@@ -632,7 +690,8 @@ export function scoreNeutralActionQuick(
   if (t === 'prepare') {
     if (player.reshuffleUsed && player.deck.length <= 3) return -2.5;
     let score = 0.35 + (player.hand.length <= 3 ? 0.75 : player.hand.length >= maxHand - 1 ? -0.9 : 0.1);
-    if (dist > oppBand.optimalMax) score += 0.45; // Safe neutral Prepare outside threat band
+    const effOptimalMax = opp.chargedCard ? Math.min(4, oppBand.optimalMax + 1) : oppBand.optimalMax;
+    if (dist > effOptimalMax) score += 0.45; // Safe neutral Prepare outside threat band
     else score -= 0.45;
     // Low-hand threshold discipline (e.g., Baiken <= 3 cards): avoid drawing out of bonus band when in range
     if (
@@ -744,7 +803,10 @@ export function scoreNeutralActionQuick(
         score += (fuhaCount === 0 ? 0.85 : fuhaCount === 1 ? 0.45 : 0.15)
           + (hasFuhaPayoff ? 0.35 : 0)
           + (curReach.count === 0 ? 0.45 : 0)
-          - (player.hand.length <= 2 ? 0.75 : 0);
+          - (player.hand.length <= 2 ? 0.75 : 0)
+          - (dist <= oppBand.optimalMax && player.life <= 10 ? 0.55 : 0);
+      } else if (planning.alwaysStrikes && curReach.count === 0) {
+        score -= 1.5;
       }
       if (mustStrikeToKeepExceed && !planning.alwaysStrikes) score -= 1.8;
     } else if (macro.payload.direction === 'advance' || macro.payload.direction === 'retreat') {

@@ -216,3 +216,163 @@ Across **168** full-budget `Champion` vs. `Champion` gauntlet games (`72` Balrog
    - **Watch *Edge of the Dohyo*:** If still `> 55%` after `exceedCost: 3` + Armor/Boost trim, consider `edgePushLifeLoss: 2 → 1` (or keep `2` as his signature identity and trim *Bathhouse Hospitality* / *Oicho Throw* healing).
 3. **Juri (Re-benchmark at `runs=5` after Phase 1 before touching cards):**
    - If post-Phase-1 WR exceeds `55%`, adjust `juri_sakkai_fuhazan` (`gaugeCost: 2 → 3` or `fuha.rangeMaxBonus: 2 → 1`).
+
+---
+
+## 8. Post-Phase-1 & Phase-2 Rebalance Verification (`234` Full-Budget `Champion` Games)
+
+After applying **Phase 1** (fixing Juri's Exceeded Fuha spend lockout across `src/ai/layer2/strike-resolver.ts:296,544`, `src/ai/layer3/ismcts.ts:453`, and `src/ai/layer3/policy.ts:753`, plus fixing 3 Balrog-counterplay Enemy CPU blind spots: uniform Charged Card determinization in `ismcts.ts:1006`, single-Charged-Card Harsanyi/Water-Filling modeling in `strike-resolver.ts`, and `Before: Close` threat-band / `opp.chargedCard` / `balrog_dash_low` Strike awareness in `neutral-evaluator.ts`, `features.ts`, and `force-pruner.ts`) and **Phase 2** (Balrog: removed extra draw from `Charge Punch`, `chargedStatBonus` `{1/2 POW, 2/3 GRD}`, `Dash Swing Blow` `{1 ARM, 1 GRD}`, `Turn Punch` `Close 2`, `Crazy Buffalo` `3G`, `Dirty Bull` Boost `+2 POW`; E. Honda: `exceedCost: 4`, `Hundred Hand Slap` `0 ARM`, `Oicho Throw` `0 ARM` & `+1 Life` Boost, `Sumo Spirit` `+1 POW / +1 ARM`), we re-ran the full-budget `Champion` gauntlet (`--mode=balance --fighters=balrog,ehonda,juri --runs=3 --rollouts=64 --workers=3`; `234` games total, `0` illegal fallbacks, `0` draws):
+
+| Fighter | Before WR (Avg Diff) | After WR (72g) | 95% Wilson CI | P1 / P2 Split | Mean Turns | Avg Life Diff | Status vs. `45%–55%` Target |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Balrog** | `95.8%` (`+14.82`) | **`75.0%`** (`54–18–0`) | `[63.9%, 83.6%]` | `75.0% / 75.0%` | `27.3` | **`+8.50`** | Improved (`-20.8%`), **still `> 65%`** (`ryu/ken/axl/ramlethal` dropped to `3–3`, but `ky/cammy/taokaka/faust` remain `6–0`). |
+| **E. Honda** | `81.9%` (`+10.57`) | **`75.0%`** (`54–18–0`) | `[63.9%, 83.6%]` | `75.0% / 75.0%` | `33.9` | **`+7.32`** | Improved (`-6.9%`), **still `> 65%`** (`giovanna/ken` dropped to `3–3`, `0` losing matchups). |
+| **Juri Han** | `54.2%` (`+0.79`) | **`56.9%`** (`41–31–0`) | `[45.4%, 67.7%]` | `52.8% / 61.1%` | `33.2` | **`+1.47`** | **Near target** (`+2.7%` after unlocking Exceeded Fuha; healthy `ky 2–4`, `potemkin 2–4`, `ramlethal 1–5`). |
+
+**Head-to-Head (`6` games/pair):** `balrog vs ehonda` `4–2` (`+4.83`), `balrog vs juri` `3–3` (`+5.00`), `ehonda vs juri` `2–4` (`-4.50`).
+
+---
+
+## 9. Post-Phase-2b Verification (`234` Full-Budget `Champion` Games)
+
+After applying **Phase 2b**:
+- **5 Enemy CPU Fixes:**
+  1. `canCardReachAtDist` (`src/ai/calibration/features.ts`) now honors `Before: Close/Advance` movement (plus Taokaka Exceeded `attackBeforeHook` Advance 2) and `opponent.boostsInPlay` `rangeImmuneRanges` (fixing Cammy's 7 `[1,1]` Specials and Range 3+ whiffs into `Turn Punch` Boost).
+  2. Waterfill Charged-Balrog cap-deficit normalization (`src/ai/layer2/strike-resolver.ts`) prevents `waterFillMinimize` from dumping leftover probability mass onto Balrog's worst/whiffing card.
+  3. Layer 3 `Edge of the Dohyo` awareness (`src/ai/layer3/neutral-evaluator.ts`, `src/ai/layer2/evaluator.ts`) penalizes corner (`0`/`8`), near-corner (`1`/`7`), and 2-from-edge (`2`/`6`) positions when facing `edgePushLifeLoss > 0`.
+  4. Layer 3 Juri Fuha/Exceed threat-band (`neutral-evaluator.ts`) extends Juri's max threat range to `6`, bumps `lowHpThreshold`/`effOptimalMax` when Juri holds Fuha or is Exceeded, and discourages low-HP `Store Fuha` inside lethal range.
+  5. Fixed stale `chBonusPow` (`3/2` → `2/1`) and guarded Faust's `alwaysStrikes` action when `curReach.count === 0` (`neutral-evaluator.ts`).
+- **Kit Adjustments (`game/cards.js`):**
+  - **Balrog:** `exceedCost: 3 → 4`, `Dash Straight` `grd: 2 → 0`, `Dash Low` Boost `force: 0 → 1`, `Dash Swing Blow` `grd: 4 → 2`, `Turn Punch` Boost `force: 0 → 1` & Charged `+2 POW → +1 POW`.
+  - **E. Honda:** `Neko Damashi` `arm: 2 → 1, grd: 4 → 3`, `Sumo Smash` Boost `+2 ARM → +1 ARM`.
+  - **Juri Han:** `Kaisen Dankairaku` gained `Ignore Guard`, `Sakkai Fuhazan` Fuha `rangeMaxBonus: 2 → 1`, `Tensenrin` Fuha `grd: +2 → +1`.
+
+### 3-Stage Progression (`Champion` `rollouts=64`, `72`g/fighter per stage, `0` illegal fallbacks, `0` draws)
+
+| Fighter | Baseline WR (Avg Diff) | Phase 1+2 WR (Avg Diff) | Phase 2b WR (`72`g) | 95% Wilson CI | P1 / P2 Split | Mean Turns | Avg Life Diff |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Balrog** | `95.8%` (`+14.82`) | `75.0%` (`+8.50`) | **`70.8%`** (`51–21–0`) | `[59.5%, 80.1%]` | `66.7% / 75.0%` | `24.7` | **`+5.65`** |
+| **E. Honda** | `81.9%` (`+10.57`) | `75.0%` (`+7.32`) | **`58.3%`** (`42–30–0`) | `[46.8%, 69.0%]` | `58.3% / 58.3%` | `26.1` | **`+4.29`** |
+| **Juri Han** | `54.2%` (`+0.79`) | `56.9%` (`+1.47`) | **`58.3%`** (`42–30–0`) | `[46.8%, 69.0%]` | `72.2% / 44.4%` | `25.8` | **`+1.67`** |
+
+### Key Phase 2b Matchup Shifts
+- **E. Honda (`58.3%`)** landed cleanly in the healthy band with balanced seats (`58.3% / 58.3%`): `axl` (`6–0 → 3–3`), `faust` (`5–1 → 3–3`), `ramlethal` (`5–1 → 2–4`), `cammy` (`6–0 → 4–2`), `ryu/ken/potemkin/taokaka` (`3–3`).
+- **Juri Han (`58.3%`)** smoothed both extremes: favored rushdown `giovanna` (`6–0 → 4–2`) and `cammy` (`5–1 → 4–2`) tightened, while `Kaisen Dankairaku` `Ignore Guard` flipped `ramlethal` (`1–5 → 5–1`) and `ky` (`2–4 → 4–2`).
+- **Balrog (`70.8%`)** dropped `-25.0%` overall from baseline (`+14.82 → +5.65` life diff), with `potemkin` (`1–5`) and `zangief` (`2–4`) now winning, `axl` (`3–3`), `ky` (`4–2`), and `faust` (`5–1`) taking games, and H2H `balrog vs ehonda` even at `3–3`; low-POW rushdown (`cammy 6–0`, `taokaka 6–0`) still struggles against `Charge Punch` `+2/+3 GRD` and `Buffalo Headbutt` (`2 ARM, 4 GRD`).
+
+**Head-to-Head (`6` games/pair):** `balrog vs ehonda` `3–3` (`-0.33`), `balrog vs juri` `4–2` (`+3.17`), `ehonda vs juri` `3–3` (`+4.00`).
+
+---
+
+## 10. Post-Phase-3 Verification (`234` Full-Budget `Champion` Games)
+
+After implementing **Phase 3** per [`docs/balrog-ehonda-juri-next-fixes.md`](./balrog-ehonda-juri-next-fixes.md):
+- **Balrog (`game/cards.js`):** `Charge Punch` `chargedStatBonus` `{ pow: 1, grd: 1 }` Innate / `{ pow: 2, grd: 2 }` Exceeded; `balrog_buffalo_headbutt` `arm: 2 → 1, grd: 4 → 3`; `balrog_dirty_bull` Boost `force: 1 → 2`.
+- **E. Honda (`game/cards.js`):** `ehonda_neko_damashi` anti-Range-4+ `statModsVsOpponentAttack` `{ arm: 2, grd: 2 } → { arm: 1, grd: 2 }`.
+- **Enemy CPU (`src/ai/layer2/strike-resolver.ts`, `src/ai/layer3/ismcts.ts`):** Added `sampleWeightedChargedIndex` so Harsanyi CFR+ and IS-MCTS rollouts weight opponent Charged Card determinizations toward `fromChargedCardStatMods` / affordable Specials (`3.0` / `1.8`) instead of `Block` / unaffordable Ultras (`0.05`).
+
+### 4-Stage Progression (`Champion` `rollouts=64`, `72`g/fighter per stage, `0` illegal fallbacks, `0` draws)
+
+| Fighter | Baseline WR | Phase 1+2 WR | Phase 2b WR | Phase 3 WR (`72`g) | 95% Wilson CI | P1 / P2 Split | Mean Turns | Avg Life Diff |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Balrog** | `95.8%` (`+14.82`) | `75.0%` (`+8.50`) | `70.8%` (`+5.65`) | **`69.4%`** (`50–22–0`) | `[58.0%, 78.9%]` | `69.4% / 69.4%` | `25.8` | **`+5.99`** |
+| **E. Honda** | `81.9%` (`+10.57`) | `75.0%` (`+7.32`) | `58.3%` (`+4.29`) | **`70.8%`** (`51–21–0`) | `[59.5%, 80.1%]` | `75.0% / 66.7%` | `26.7` | **`+5.86`** |
+| **Juri Han** | `54.2%` (`+0.79`) | `56.9%` (`+1.47`) | `58.3%` (`+1.67`) | **`58.3%`** (`42–30–0`) | `[46.8%, 69.0%]` | `72.2% / 44.4%` | `25.8` | **`+1.67`** |
+
+### Key Phase 3 Observations
+- **Balrog (`69.4%`):** `taokaka` (`6–0 → 3–3`), `ken` (`5–1 → 2–4`), `potemkin` (`3–3`), `ramlethal` (`3–3`), and `faust` (`4–2`) all improved, and H2H flipped (`balrog vs ehonda` `0–6`, `balrog vs juri` `1–5`), while `cammy` (`6–0`) and `axl` (`6–0`) remain `6–0`.
+- **E. Honda (`70.8%`):** `runs=3` variance + `Bathhouse Hospitality` (`0F` +2G/+2 Life) + `Edge of the Dohyo` (`2` Life Loss) pushed E. Honda back to `70.8%` (`guile 6–0`, `axl 6–0`, `taokaka/faust/ramlethal 5–1`), confirming `Bathhouse Hospitality` (`max: 2 → 1`) and/or `Edge of the Dohyo` (`2 → 1` Life Loss) are needed to keep him consistently inside `45%–55%`.
+- **Juri Han (`58.3%`):** Unchanged at `58.3%` (`+1.67` avg life diff) and `5–1` vs Balrog H2H.
+
+**Head-to-Head (`6` games/pair):** `balrog vs ehonda` `0–6` (`-5.17`), `balrog vs juri` `1–5` (`-4.17`), `ehonda vs juri` `5–1` (`+9.67`).
+
+### Why E. Honda Jumped from `58.3%` (Phase 2b) to `70.8%` (Phase 3)
+Because `scripts/benchmark-ai.mjs` uses deterministic fixed seeds (`baseSeed = 10000`), every E. Honda matchup without printed Range `4+` attacks stayed **100% identical** (`giovanna 4–2`, `ken 3–3`, `potemkin 3–3`, `zangief 4–2`, `cammy 4–2`, `ky 4–2`, `guile 6–0`), and all 72 Juri games repeated identically. Only matchups with printed Range `4+` attacks (where `ehonda_neko_damashi` changed from `+2 ARM` → `+1 ARM`) diverged: `axl` (`3–3 → 6–0`), `ramlethal` (`2–4 → 5–1`), `taokaka` (`3–3 → 5–1`), `faust` (`3–3 → 5–1`), and `ryu` (`3–3 → 2–4`).
+1. **Small-sample (`72`g) variance around a `~64.6%` true WR (primary driver):** Phase 2b (`42/72 = 58.3%`, CI `[46.8%, 69.0%]`) and Phase 3 (`51/72 = 70.8%`, CI `[59.5%, 80.1%]`) have heavily overlapping 95% Wilson CIs (`z ≈ 1.57`, `p ≈ 0.12`). A 1-HP difference on an early `Neko Damashi` exchange flips leaf equity and IS-MCTS action choices, producing fresh deterministic trajectories on those seeds. Pooling both runs (`93/144 = 64.6%`, CI `[56.5%, 71.9%]`) shows E. Honda's true post-Phase-2b/3 WR is still **`~65%`**.
+2. **CFR+ behavioral shift away from passive tanking:** With `+1 ARM` instead of `+2 ARM`, `Neko Damashi` is slightly less attractive as a zero-damage tanking play in Layer 2 CFR+, nudging Honda into more proactive `Sumo Headbutt` (`Close 3, Push 2`), `Sumo Smash` (`Advance 2, 7 POW`), and `Salt Throw` lines that snowball harder into `Edge of the Dohyo` and `Bathhouse Hospitality`.
+3. **Next Verification:** Test future E. Honda adjustments (`Bathhouse Hospitality` `max: 2 → 1` and/or `Edge of the Dohyo` `2 → 1` Life Loss) at `runs=5` (`120` games/fighter) for tighter CIs.
+
+---
+
+## 11. Post-Phase-4 Verification (`360` Full-Budget `Champion` Games, `runs=5`, No H2H)
+
+After applying **Phase 4**:
+- **Balrog (`game/cards.js`, `game/engine.js`, `game/preview.js`):** Restricted `Charge Punch` `chargedStatBonus` (`+1/+1` Innate, `+2/+2` Exceeded) to **Specials and Ultras only** (`Normals` receive `+0/+0`), lowered `chooseDefaultChargeCard` Normal score (`+1.0 → -2.0`), trimmed `balrog_turn_punch` (`grd: 4 → 2`, `rangeImmuneRanges: [4..8]` on Strike & Boost), `balrog_dash_straight` (`Before: Close 3 → 2`), and `balrog_crazy_buffalo` (`Before: Close 4 → 3`, `grd: 4 → 2`).
+- **E. Honda (`game/cards.js`):** Capped `ehonda_the_final_bout` Boost (*Bathhouse Hospitality*) `optionalForceSpend.max: 2 → 1`, removed `After: Gain Advantage` vs. Range `4+` and trimmed `After: Close 2 → 1` on `ehonda_neko_damashi`, trimmed `ehonda_sumo_headbutt` (`Before: Close 3 → 2`), and trimmed `ehonda_sumo_smash` (`pow: 5 → 4`) while preserving `Edge of the Dohyo` at `2` **Life Loss**.
+- **Juri Han (`game/cards.js`):** Raised `juri_sakkai_fuhazan` `gaugeCost: 2 → 3` (leaving `juri_kaisen_dankairaku` `Ignore Guard` intact).
+- **Enemy CPU (`src/ai/layer2/strike-resolver.ts`, `src/ai/calibration/features.ts`):** Lowered `sampleWeightedChargedIndex` Normal prior (`0.5 → 0.15`), and removed `card.type !== 'normal'` from Exceeded Taokaka's `Before: Advance 2` reach check in `canCardReachAtDist`.
+- **Benchmark (`scripts/benchmark-ai.mjs`):** Added `--no-h2h` and ran `runs=5` (`120` games/fighter = `360` total games, `rollouts=64`, `workers=4`, `0` H2H, `0` illegal fallbacks, `0` draws, completed in `1184.34s`).
+
+### 5-Stage Progression (`Champion` `rollouts=64`)
+
+| Fighter | Baseline WR | Phase 1+2 WR | Phase 2b WR | Phase 3 WR | Phase 4 WR (`120`g) | 95% Wilson CI | P1 / P2 Split | Mean Turns | Avg Life Diff |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Balrog** | `95.8%` | `75.0%` | `70.8%` | `69.4%` | **`59.2%`** (`71–49–0`) | `[50.2%, 67.5%]` | `50.0% / 68.3%` | `26.3` | **`+1.96`** |
+| **E. Honda** | `81.9%` | `75.0%` | `58.3%` | `70.8%` | **`64.2%`** (`77–43–0`) | `[55.3%, 72.2%]` | `58.3% / 70.0%` | `27.2` | **`+4.01`** |
+| **Juri Han** | `54.2%` | `56.9%` | `58.3%` | `58.3%` | **`50.8%`** (`61–59–0`) | `[42.0%, 59.6%]` | `53.3% / 48.3%` | `29.6` | **`+0.84`** |
+
+### Phase 4 Per-Matchup Breakdown (`10` Games / Opponent, `runs=5`, No H2H)
+
+| Opponent | Archetype | Balrog (`10`g) | E. Honda (`10`g) | Juri (`10`g) |
+| :--- | :--- | :---: | :---: | :---: |
+| `ryu` | All-Rounder | `3–7` | `5–5` | `1–9` |
+| `ky` | Footsies | `7–3` | `8–2` | `6–4` |
+| `giovanna` | Rushdown | `8–2` | `6–4` | `9–1` |
+| `ken` | Rushdown | `4–6` | `3–7` | `4–6` |
+| `potemkin` | Grappler | `5–5` | `7–3` | `5–5` |
+| `zangief` | Grappler | `8–2` | `6–4` | `5–5` |
+| `guile` | Zoner | `6–4` | `5–5` | `6–4` |
+| `axl` | Zoner Cousin | `4–6` | `5–5` | `4–6` |
+| `cammy` | Cross-Up | `6–4` | `7–3` | `6–4` |
+| `taokaka` | Mobility | `7–3` | `9–1` | `7–3` |
+| `faust` | High-Value | `4–6` | `9–1` | `5–5` |
+| `ramlethal` | Counterplay | `9–1` | `7–3` | `3–7` |
+| **Total** | **12 Fighters** | **`71–49` (`59.2%`)** | **`77–43` (`64.2%`)** | **`61–59` (`50.8%`)** |
+
+### Phase 4 Verdict
+- **Zero `10–0` / `0–10` outliers** across all `36` fighter-vs-opponent pairs, `0` illegal fallbacks, and `0` draws.
+- **Juri Han (`50.8%`, `+0.84` avg life diff, `53.3% / 48.3%` P1/P2)** is right in the center of the `45%–55%` target band (`taokaka 6–0 → 7–3`, `cammy 4–2 → 6–4`, though `ryu 1–9`, `giovanna 9–1`, and `ramlethal 3–7` remain on the wider side).
+- **Balrog (`59.2%`, `+1.96` avg life diff)** dropped `-36.6%` from his `95.8%` baseline and `-12.86` in avg life diff; previously `6–0` `axl` flipped to `4–6` and `cammy` tightened to `6–4` (`ramlethal 9–1` is the widest remaining outlier).
+- **E. Honda (`64.2%`, `+4.01` avg life diff)** broke both `6–0` zoner locks (`guile 5–5`, `axl 5–5`), but `9–1` vs. `taokaka` and `faust` plus `Edge of the Dohyo` (`2` **Life Loss**) still keep his overall WR above `55%` (consistent with the pooled Phase 2b/3 `64.6%` estimate; `Edge of the Dohyo` `2 → 1` **Life Loss** or `Oicho Throw` / `Sumo Smash` trims remain the cleanest Phase 5 lever if targeting `≤ 55%`).
+
+---
+
+## 12. Post-Phase-5 Verification (`240` Full-Budget `Champion` Games, Balrog & E. Honda Only, `runs=5`, No H2H)
+
+After applying **Phase 5** (card trims + Balrog windup **Enemy CPU** counterplay; **Juri Han** finalized at Phase 4 `50.8%` and excluded from re-testing):
+- **Balrog (`game/cards.js`):** `balrog_dash_swing_blow` `pow: 5 → 4`; `balrog_buffalo_headbutt` `pow: 5 → 4`.
+- **E. Honda (`game/cards.js`):** `ehonda_sumo_smash` `arm: 2 → 1`; `ehonda_hundred_hand_slap` `spd: 5 → 4`; `ehonda_ultimate_killer_head_ram` Boost (*Sumo Spirit*) `force: 1 → 2`.
+- **Enemy CPU & Charge Picker (`src/ai/`):**
+  - Unified range-conditioned Charged Card prior (`getChargedCardPriorWeight` in `src/ai/layer2/strike-resolver.ts`, using exported `getCardBeforeMoveAmount` from `src/ai/calibration/features.ts`) across Harsanyi CFR+, Water-Filling cap weighting, and IS-MCTS rollouts (`src/ai/layer3/ismcts.ts`).
+  - Neutral "strand & force-whiff" spacing bonuses at `Range 4–5` against `opp.chargedCard` (`src/ai/layer3/neutral-evaluator.ts`).
+  - Fixed Balrog's Charge picker (`src/ai/layer3/force-pruner.ts`) to prefer Specials/Ultras over Normals (`+2.2 / +3.5` vs. `-1.5`).
+- **Benchmark (`scripts/benchmark-ai.mjs`):** `node scripts/benchmark-ai.mjs --mode=balance --fighters=balrog,ehonda --runs=5 --rollouts=64 --workers=4 --no-h2h` (`240` games, `0` H2H, `0` illegal fallbacks, `0` draws, completed in `753.49s`).
+
+### Final Progression (`Champion` `rollouts=64`)
+
+| Fighter | Baseline WR | Phase 4 WR (`120`g) | Phase 5 WR (`120`g) | 95% Wilson CI | P1 / P2 Split | Mean Turns | Avg Life Diff | Verdict |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Balrog** | `95.8%` | `59.2%` | **`52.5%`** (`63–57–0`) | `[43.6%, 61.2%]` | `48.3% / 56.7%` | `27.4` | **`-0.07`** | **On-Target (`45%–55%`).** Every MU in `2–8` to `7–3`. |
+| **E. Honda** | `81.9%` | `64.2%` | **`50.8%`** (`61–59–0`) | `[42.0%, 59.6%]` | `51.7% / 50.0%` | `26.1` | **`+1.13`** | **On-Target (`45%–55%`).** Every MU in `2–8` to `8–2`; `Edge` preserved at `2`. |
+| **Juri Han** | `54.2%` | **`50.8%`** (`61–59–0`) | *(finalized Ph. 4)* | `[42.0%, 59.6%]` | `53.3% / 48.3%` | `29.6` | **`+0.84`** | **On-Target (`45%–55%`).** |
+
+### Phase 5 Per-Matchup Breakdown (`10` Games / Opponent, `runs=5`, No H2H)
+
+| Opponent | Archetype | Balrog (`10`g) | E. Honda (`10`g) |
+| :--- | :--- | :---: | :---: |
+| `ryu` | All-Rounder | `5–5` | `4–6` |
+| `ky` | Footsies | `5–5` | `7–3` |
+| `giovanna` | Rushdown | `6–4` | `5–5` |
+| `ken` | Rushdown | `5–5` | `3–7` |
+| `potemkin` | Grappler | `4–6` | `6–4` |
+| `zangief` | Grappler | `6–4` | `8–2` |
+| `guile` | Zoner | `7–3` | `4–6` |
+| `axl` | Zoner Cousin | `6–4` | `2–8` |
+| `cammy` | Cross-Up | `2–8` | `5–5` |
+| `taokaka` | Mobility | `7–3` | `6–4` |
+| `faust` | High-Value | `6–4` | `7–3` |
+| `ramlethal` | Counterplay | `4–6` | `4–6` |
+| **Total** | **12 Fighters** | **`63–57` (`52.5%`)** | **`61–59` (`50.8%`)** |
+
+### Final Verdict
+All three fighters now sit squarely inside the **`45%–55%`** target band (`52.5%` Balrog, `50.8%` E. Honda, `50.8%` Juri Han) with `0` illegal fallbacks, `0` draws, near-zero average life differentials (`-0.07`, `+1.13`, `+0.84`), and zero `9–1` or `10–0` outliers for Balrog or E. Honda.

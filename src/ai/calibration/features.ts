@@ -82,6 +82,25 @@ export function scoreContinuousBoostCard(card: Layer2CardInstance, dist?: number
  *   - Card `hooks.dynamicRangeMaxBonus` (Jack-O)
  *   - Card `noHitWithoutContinuousBoost` (C. Viper Burst Time)
  */
+const BEFORE_MOVE_CACHE = new WeakMap<object, number>();
+
+export function getCardBeforeMoveAmount(card: Layer2CardInstance): number {
+  const cached = BEFORE_MOVE_CACHE.get(card);
+  if (cached !== undefined) return cached;
+  let amt = 0;
+  const text = (card as Record<string, any>).text;
+  if (typeof text === 'string' && text.includes('Before:')) {
+    const m = /Before:[^\n]*?(?:Close|Advance)\s+(\d+)/i.exec(text);
+    if (m) {
+      amt = Math.min(6, parseInt(m[1], 10));
+    } else if (/Before:[^\n]*?Advance\s+as\s+far\s+as\s+possible/i.test(text)) {
+      amt = 4;
+    }
+  }
+  BEFORE_MOVE_CACHE.set(card, amt);
+  return amt;
+}
+
 export function canCardReachAtDist(
   card: Layer2CardInstance,
   dist: number,
@@ -131,12 +150,28 @@ export function canCardReachAtDist(
   if (hooks && typeof hooks.dynamicRangeMaxBonus === 'function') {
     maxR += hooks.dynamicRangeMaxBonus(player, opponent, null, true) || 0;
   }
+  let moveAmt = getCardBeforeMoveAmount(card);
+  if (charDef && charDef.key === 'taokaka' && player.exceeded) {
+    moveAmt += 2;
+  }
+  if (moveAmt > 0) {
+    maxR += moveAmt;
+  }
   if (hooks && hooks.beforeInteractiveMove && hooks.beforeInteractiveMove.kind === 'teleport') {
     const maxDist = Number(hooks.beforeInteractiveMove.maxDist) || 0;
     minR = Math.max(1, minR - maxDist);
     maxR += maxDist;
   }
-  return effDist >= minR && effDist <= maxR;
+  if (effDist < minR || effDist > maxR) return false;
+  if (opponent && Array.isArray(opponent.boostsInPlay) && opponent.boostsInPlay.length > 0) {
+    const postDist = moveAmt > 0 ? Math.max(1, effDist - moveAmt) : effDist;
+    for (let i = 0; i < opponent.boostsInPlay.length; i++) {
+      const ob = opponent.boostsInPlay[i] && opponent.boostsInPlay[i].card && opponent.boostsInPlay[i].card.boost;
+      const imm = ob && (ob as Record<string, any>).rangeImmuneRanges;
+      if (Array.isArray(imm) && imm.includes(postDist)) return false;
+    }
+  }
+  return true;
 }
 
 export interface CancelBehaviorInfo {
@@ -578,6 +613,7 @@ function estimateOppOptimalMax(oppCharDef: Record<string, any> | undefined): { o
   if (cached) return cached;
   let longRange = 0;
   let close = 0;
+  let effectiveThreat = 0;
   const specs = Array.isArray(oppCharDef.specials) ? oppCharDef.specials : null;
   if (specs) {
     for (let i = 0; i < specs.length; i++) {
@@ -585,12 +621,20 @@ function estimateOppOptimalMax(oppCharDef: Record<string, any> | undefined): { o
       if (!s || !s.range || s.alwaysMiss) continue;
       if (s.range[1] >= 4) longRange++;
       if (s.range[0] <= 2) close++;
+      let effMax = s.range[1];
+      if (typeof s.text === 'string') {
+        const m = /Before:[^\n]*?(?:Close|Advance)\s+(\d+)/i.exec(s.text);
+        if (m) effMax = Math.min(6, effMax + parseInt(m[1], 10));
+      }
+      if (effMax >= 4) effectiveThreat++;
     }
   }
-  const res = {
-    optimalMax: longRange >= 3 && longRange > close ? 4 : 2,
-    threatMax: longRange >= 2 ? 5 : 3,
-  };
+  const res =
+    longRange >= 3 && longRange > close
+      ? { optimalMax: 4, threatMax: 5 }
+      : effectiveThreat >= 3
+        ? { optimalMax: 3, threatMax: 5 }
+        : { optimalMax: 2, threatMax: longRange >= 2 ? 5 : 3 };
   OPP_BAND_CACHE.set(oppCharDef, res);
   return res;
 }

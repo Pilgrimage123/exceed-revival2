@@ -273,7 +273,7 @@ const SimulateStrikePreview = (() => {
     const fromChargedCard = opts.fromChargedCard !== undefined
       ? !!opts.fromChargedCard
       : !!(char.hasChargeZone && mePub && mePub.chargedCardKey && card.key === mePub.chargedCardKey);
-    const chb = (fromChargedCard && char.chargedStatBonus) ? (char.chargedStatBonus(simMe) || {}) : {};
+    const chb = (fromChargedCard && char.chargedStatBonus) ? (char.chargedStatBonus(simMe, card) || {}) : {};
     const cardChargedMods = (fromChargedCard && card.hooks && card.hooks.fromChargedCardStatMods)
       ? card.hooks.fromChargedCardStatMods
       : {};

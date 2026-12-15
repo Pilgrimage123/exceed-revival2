@@ -110,6 +110,7 @@ export const ALLOWED_BOOST_KEYS = new Set([
   'choice',
   'conditionalAttackBuff',
   'conditionalMayTriggerStrike',
+  'conditionalTriggersStrikeIfCharged',
   'continuous',
   'defenderStatMods',
   'discardsAllContinuousBoosts',

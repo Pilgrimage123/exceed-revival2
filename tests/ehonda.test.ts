@@ -9,6 +9,7 @@ import { solveStrike } from '../src/ai/layer2/strike-resolver.ts';
 import { evaluatePostStrikeState } from '../src/ai/layer2/evaluator.ts';
 import { resolveStrikeYield } from '../src/ai/layer2/yield-policy.ts';
 import { planNeutralTurn } from '../src/ai/layer3/ismcts.ts';
+import { evaluateSinglePlayerNeutralEquity } from '../src/ai/layer3/neutral-evaluator.ts';
 import { buildCanonicalBoostChoice, enumerateCanonicalNeutralMacros } from '../src/ai/layer3/force-pruner.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -102,7 +103,7 @@ test('E. Honda registration, Custom SF3 metadata, portraits, pop-outs, ratings, 
   assert.equal(res.uniqueDiff, 46);
   assert.equal(res.exists, true);
   assert.equal(res.name, 'E. Honda');
-  assert.equal(res.exceedCost, 2);
+  assert.equal(res.exceedCost, 4);
   assert.equal(res.isCustom, true);
   assert.equal(res.isSF, true);
   assert.equal(res.edgePushLifeLoss, 2);
@@ -189,8 +190,8 @@ test('E. Honda Innate (Edge of the Dohyo) & Exceed (Ozeki of the Bathhouse): non
     defenderSel: e3.resolveStrikeCardSelection(h3Def, { type: 'hand', uid: defSweep3.uid }),
     gaugePay: { p1: false, p2: false },
   }, () => null);
-  // Sumo Smash Boost gives +2 ARM & movementImmune -> 4 POW - 2 ARM = 2 dmg, 0 Edge burn -> 28 Life!
-  assert.equal(h3Def.life, 28, 'Sumo Smash boost movementImmune stops Push past wall and deals 0 Edge burn (30 - (4-2) = 28)');
+  // Sumo Smash Boost gives +1 ARM & movementImmune -> 4 POW - 1 ARM = 3 dmg, 0 Edge burn -> 27 Life!
+  assert.equal(h3Def.life, 27, 'Sumo Smash boost movementImmune stops Push past wall and deals 0 Edge burn (30 - (4-1) = 27)');
 
   // 4. Edge of the Dohyo KO ends Strike immediately with no dangling prompts
   const e4 = new Engine('ehonda', 'ryu', { silent: true, seed: 104 });
@@ -298,7 +299,7 @@ test('E. Honda Specials & Ultras: Hundred Hand Slap, Sumo Headbutt/Tachiai, Sumo
     gaugePay: { p1: false, p2: false },
   }, () => null);
   assert.equal(h3.pos, 7, 'Sumo Smash Advance 2 crossed over pos 5 to pos 7 (6->7)');
-  assert.equal(r3.life, 23, 'Crossed-up Sumo Smash deals 5 + 2 = 7 dmg');
+  assert.equal(r3.life, 24, 'Crossed-up Sumo Smash deals 4 + 2 = 6 dmg');
   assert.equal(r3.pos, 3, 'After cross-up, Hit: Push 2 pushes Ryu away toward left (5 -> 3)');
 
   // 4. Oicho Throw: Ignore Guard, Pull 1 cross-up then Push 2 onto corner -> +2 Edge of the Dohyo
@@ -319,24 +320,24 @@ test('E. Honda Specials & Ultras: Hundred Hand Slap, Sumo Headbutt/Tachiai, Sumo
   assert.equal(r4.life, 23, `Oicho Throw 5 dmg (Ignore GRD) + 2 Edge of the Dohyo = 7 loss -> 23 (got ${r4.life})`);
   assert.equal(h4.life, 30, 'Ignore Guard stuns Sweep so Honda takes 0 retaliation damage');
 
-  // 5. Neko Damashi: +2 ARM/+2 GRD & After Advantage ONLY vs printed max Range 4+, NOT vs Boost-extended Range 3->4; Salt Throw clears all continuous boosts
+  // 5. Neko Damashi: +1 ARM/+2 GRD ONLY vs printed max Range 4+, NOT vs Boost-extended Range 3->4; Salt Throw clears all continuous boosts
   const e5 = new Engine('ehonda', 'ryu', { silent: true, seed: 207 });
   const h5 = e5.P('p1'), r5 = e5.P('p2');
   e5.draw(h5, 5); e5.draw(r5, 5);
   h5.pos = 1; r5.pos = 5; // Dist 4
   h5.life = 30; r5.life = 30;
-  const neko5 = pullCardToHand(h5, 'ehonda_neko_damashi'); // R1-2, ARM 2, GRD 4
-  const hadoken5 = pullCardToHand(r5, 'hadoken_ryu'); // Printed Range [2, 4], POW 5, SPD 3
+  const neko5 = pullCardToHand(h5, 'ehonda_neko_damashi'); // R1-2, ARM 1, GRD 3
+  const hadoken5 = pullCardToHand(r5, 'hadoken_ryu'); // Printed Range [3, 6], POW 4, SPD 4
   const res5 = e5.runStrikeAuto({
     initiator: 'p1',
     attackerSel: e5.resolveStrikeCardSelection(h5, { type: 'hand', uid: neko5.uid }),
     defenderSel: e5.resolveStrikeCardSelection(r5, { type: 'hand', uid: hadoken5.uid }),
     gaugePay: { p1: false, p2: false },
   }, () => null);
-  // Vs printed R[3,6]: Neko gets +2 ARM (2+2=4) & +2 GRD (4+2=6), so Hadoken 4 POW deals 0 dmg (30->30), doesn't stun, After: Advantage & Close 2 (1->3)!
-  assert.equal(h5.life, 30, 'Neko Damashi +2 ARM reduces Hadoken 4 POW to 0 damage');
-  assert.equal(h5.pos, 3, 'Neko Damashi After: Close 2 moves Honda 1 -> 3');
-  assert.equal(res5.nextActive, 'p1', 'Neko Damashi After: Gain Advantage keeps turn even though Honda initiated');
+  // Vs printed R[3,6]: Neko gets +1 ARM (1+1=2) & +2 GRD (3+2=5), so Hadoken 4 POW deals 2 dmg (30->28), doesn't stun, After: Close 1 (1->2)!
+  assert.equal(h5.life, 28, 'Neko Damashi (1 base + 1 bonus = 2 ARM) reduces Hadoken 4 POW to 2 damage');
+  assert.equal(h5.pos, 2, 'Neko Damashi After: Close 1 moves Honda 1 -> 2');
+  assert.equal(res5.nextActive, 'p2', 'Neko Damashi no longer grants Advantage vs Range 4+ (turn passes to p2)');
 
   // Verify Boost-extended Range 3 normal (Sweep R[1,3] + Continuous +1 Max Range boost!) does NOT trigger Neko bonus
   const e5b = new Engine('ehonda', 'ryu', { silent: true, seed: 208 });
@@ -356,7 +357,7 @@ test('E. Honda Specials & Ultras: Hundred Hand Slap, Sumo Headbutt/Tachiai, Sumo
     gaugePay: { p1: false, p2: false },
   }, () => null);
   // Printed max range is 3 (< 4), so Neko only has base ARM 2 -> Sweep 6 POW deals 4 dmg (30->26) instead of 2 dmg, and does NOT gain After Advantage!
-  assert.equal(h5b.life, 26, 'Neko Damashi bonus ignores Boost-extended Range 3->4 and takes 6-2=4 dmg');
+  assert.equal(h5b.life, 25, 'Neko Damashi bonus ignores Boost-extended Range 3->4 and takes 6-1=5 dmg');
   assert.equal(res5b.nextActive, 'p2', 'Neko Damashi vs Boost-extended R3->4 does not gain Advantage (turn passes to p2)');
 
   // Salt Throw (Neko Damashi boost): Discards ALL Continuous Boosts on BOTH sides, advances up to 2, draws 1
@@ -379,7 +380,7 @@ test('E. Honda Specials & Ultras: Hundred Hand Slap, Sumo Headbutt/Tachiai, Sumo
   assert.equal(h5c.pos, 4, 'Salt Throw advances 2');
   assert.equal(h5c.hand.length, handBefore - 2 + 1, 'Salt Throw draws 1 after resolving');
 
-  // 6. Yokozuna's Pride (Ultimate Killer Head Ram boost): +2 POW, +2 ARM, attacks are Critical for FREE (0 Gauge spent)
+  // 6. Yokozuna's Pride (Ultimate Killer Head Ram boost): +1 POW, +1 ARM, attacks are Critical for FREE (0 Gauge spent)
   const e6 = new Engine('ehonda', 'ryu', { silent: true, seed: 210 });
   const h6 = e6.P('p1'), r6 = e6.P('p2');
   e6.draw(h6, 6); e6.draw(r6, 5);
@@ -389,7 +390,7 @@ test('E. Honda Specials & Ultras: Hundred Hand Slap, Sumo Headbutt/Tachiai, Sumo
   assert.equal(h6.gauge.length, 0, 'Honda has 0 Gauge');
   h6.pos = 4; r6.pos = 5;
   h6.life = 30; r6.life = 30;
-  const oicho6 = pullCardToHand(h6, 'ehonda_oicho_throw'); // POW 5, SPD 4; Crit is +1 SPD (5), +2 POW (+2 Yokozuna = 9 POW!)
+  const oicho6 = pullCardToHand(h6, 'ehonda_oicho_throw'); // POW 5, SPD 4; Crit is +1 SPD (5), +2 POW (+1 Yokozuna = 8 POW!)
   const rCross6 = pullCardToHand(r6, 'cross'); // SPD 6? Wait Cross is SPD 6 so let's use Sweep (SPD 2) or Grasp (SPD 7? no Grasp SPD 7; Dive SPD 4 -> loses SPD 4 vs 5!)
   const rDive6 = pullCardToHand(r6, 'dive'); // SPD 4, GRD 2
   e6.runStrikeAuto({
@@ -398,21 +399,21 @@ test('E. Honda Specials & Ultras: Hundred Hand Slap, Sumo Headbutt/Tachiai, Sumo
     defenderSel: e6.resolveStrikeCardSelection(r6, { type: 'hand', uid: rDive6.uid }),
     gaugePay: { p1: false, p2: false }, // gaugePay false, yet Yokozuna makes it Critical for free!
   }, () => null);
-  assert.equal(r6.life, 21, 'Yokozuna forces free Critical on Oicho Throw (5 + 2 Boost + 2 Crit = 9 POW -> 21 Life)');
+  assert.equal(r6.life, 22, 'Yokozuna forces free Critical on Oicho Throw (5 + 1 Boost + 2 Crit = 8 POW -> 22 Life)');
   assert.equal(h6.life, 30, 'Critical +1 SPD beats Dive SPD 4 -> 5 and stuns Dive (Ignore GRD)');
 
-  // 7. Bathhouse Hospitality (The Final Bout boost): spend 0..2 Force, adds top card of discard to Gauge + heals 1 Life per Force
+  // 7. Bathhouse Hospitality (The Final Bout boost): spend 0..1 Force, adds top card of discard to Gauge + heals 1 Life per Force
   const e7 = new Engine('ehonda', 'ryu', { silent: true, seed: 211 });
   const h7 = e7.P('p1'), r7 = e7.P('p2');
   e7.draw(h7, 6); e7.draw(r7, 5);
   h7.discard.push(h7.deck.pop(), h7.deck.pop()); // 2 cards in discard
   h7.life = 22;
   const bathhouse = pullCardToHand(h7, 'ehonda_the_final_bout');
-  const spend7 = h7.hand.filter((c: any) => c.uid !== bathhouse.uid).slice(0, 2);
+  const spend7 = h7.hand.filter((c: any) => c.uid !== bathhouse.uid && c.type !== 'ultra').slice(0, 1);
   e7.playBoost(h7, r7, bathhouse.uid, [], { bonusForceUids: spend7.map((c: any) => c.uid) });
-  assert.equal(h7.gauge.length, 2, 'Bathhouse Hospitality moves 2 top discard cards to Gauge');
-  assert.equal(h7.life, 24, 'Bathhouse Hospitality heals 1 Life per Force spent (22 -> 24)');
-  assert.equal(h7.discard.length, 3, '2 pre-existing discard cards moved to Gauge, while 2 paid Force cards + 1 Boost remain in discard = 3');
+  assert.equal(h7.gauge.length, 1, 'Bathhouse Hospitality moves 1 top discard card to Gauge');
+  assert.equal(h7.life, 23, 'Bathhouse Hospitality heals 1 Life per Force spent (22 -> 23)');
+  assert.equal(h7.discard.length, 3, '1 pre-existing discard card moved to Gauge, while 1 remaining + 1 paid Force card + 1 Boost remain in discard = 3');
 
   // Verify 0-Force spend works cleanly too
   const bathhouseZero = pullCardToHand(h7, 'ehonda_the_final_bout');
@@ -429,14 +430,14 @@ test('E. Honda Specials & Ultras: Hundred Hand Slap, Sumo Headbutt/Tachiai, Sumo
   h8.discard = []; // Empty discard BEFORE playing Bathhouse Hospitality
   h8.life = 20;
   const bathEmpty = pullCardToHand(h8, 'ehonda_the_final_bout');
-  const paidCards = h8.hand.filter((c: any) => c.uid !== bathEmpty.uid && c.type !== 'ultra').slice(0, 2);
-  assert.equal(paidCards.length, 2, 'Need two 1-Force cards to pay 2 Force');
+  const paidCards = h8.hand.filter((c: any) => c.uid !== bathEmpty.uid && c.type !== 'ultra').slice(0, 1);
+  assert.equal(paidCards.length, 1, 'Need one 1-Force card to pay 1 Force');
   e8.playBoost(h8, r8, bathEmpty.uid, [], { bonusForceUids: paidCards.map((c: any) => c.uid) });
-  assert.equal(h8.life, 22, 'Still heals 2 Life for 2 Force spent even with empty prior discard');
-  assert.equal(h8.gauge.length, 0, 'Cannot pop newly-paid Force cards straight back into Gauge when prior discard was empty');
-  assert.equal(h8.discard.length, 3, '2 paid Force cards + 1 Boost stay in discard');
+  assert.equal(h8.life, 21, 'Still heals 1 Life for 1 Force spent even with empty prior discard');
+  assert.equal(h8.gauge.length, 0, 'Cannot pop newly-paid Force card straight back into Gauge when prior discard was empty');
+  assert.equal(h8.discard.length, 2, '1 paid Force card + 1 Boost stay in discard');
 
-  // Verify 1 pre-existing discard card + 2-Force Ultra payment only moves the 1 pre-existing card
+  // Verify 1 pre-existing discard card + 1-Force payment only moves the 1 pre-existing card (and does not recycle the paid card)
   const e9 = new Engine('ehonda', 'ryu', { silent: true, seed: 213 });
   const h9 = e9.P('p1'), r9 = e9.P('p2');
   e9.draw(h9, 6); e9.draw(r9, 5);
@@ -444,12 +445,13 @@ test('E. Honda Specials & Ultras: Hundred Hand Slap, Sumo Headbutt/Tachiai, Sumo
   h9.discard = [preDiscardCard];
   h9.life = 20;
   const bathOne = pullCardToHand(h9, 'ehonda_the_final_bout');
-  const paidUltra = pullCardToHand(h9, 'ehonda_ultimate_killer_head_ram'); // 2 Force Ultra
-  e9.playBoost(h9, r9, bathOne.uid, [], { bonusForceUids: [paidUltra.uid] });
-  assert.equal(h9.life, 22, 'Heals 2 Life for 2-Force Ultra spent');
+  const paidCard = h9.hand.find((c: any) => c.uid !== bathOne.uid && c.type !== 'ultra');
+  assert.ok(paidCard, 'Need a 1-Force card in hand');
+  e9.playBoost(h9, r9, bathOne.uid, [], { bonusForceUids: [paidCard.uid] });
+  assert.equal(h9.life, 21, 'Heals 1 Life for 1-Force spent');
   assert.equal(h9.gauge.length, 1, 'Only 1 pre-existing discard card moves to Gauge');
-  assert.equal(h9.gauge[0].uid, preDiscardCard.uid, 'Pre-existing discard card moved to Gauge, not paid Ultra');
-  assert.ok(h9.discard.some((c: any) => c.uid === paidUltra.uid), 'Paid Ultra remains in discard');
+  assert.equal(h9.gauge[0].uid, preDiscardCard.uid, 'Pre-existing discard card moved to Gauge, not paid card');
+  assert.ok(h9.discard.some((c: any) => c.uid === paidCard.uid), 'Paid card remains in discard');
 });
 
 test('E. Honda Strike Preview, Layer 1/2/3 Modern Planner, Classic AI, and full headless AI matches', () => {
@@ -622,4 +624,13 @@ test('E. Honda Strike Preview, Layer 1/2/3 Modern Planner, Classic AI, and full 
   hs.pos = 3; rs.pos = 4; // Center arena (no corner pin)
   const p1Center = evaluatePostStrikeState(es, 'p1', CHARACTERS);
   assert.ok(p1Eval > p1Center, 'Pinning opponent on the arena edge as E. Honda evaluates higher than center spacing');
+
+  // Layer 3 Edge of the Dohyo awareness: corner equity vs E. Honda is significantly lower than vs Ryu
+  hs.pos = 4; rs.pos = 8;
+  const eqVsHondaCorner = evaluateSinglePlayerNeutralEquity(es, rs, hs, CHARACTERS);
+  const eRyu = new Engine('ryu', 'ryu', { silent: true, seed: 408 });
+  eRyu.draw(eRyu.P('p1'), 5); eRyu.draw(eRyu.P('p2'), 5);
+  eRyu.P('p1').pos = 4; eRyu.P('p2').pos = 8;
+  const eqVsRyuCorner = evaluateSinglePlayerNeutralEquity(eRyu, eRyu.P('p2'), eRyu.P('p1'), CHARACTERS);
+  assert.ok(eqVsHondaCorner < eqVsRyuCorner - 1.0, `Layer 3 corner equity vs E. Honda (${eqVsHondaCorner.toFixed(2)}) < vs Ryu (${eqVsRyuCorner.toFixed(2)})`);
 });

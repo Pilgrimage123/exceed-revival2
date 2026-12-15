@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { buildOpponentBeliefForTier } from '../src/ai/layer1/roster-adapter.ts';
-import { solveStrike } from '../src/ai/layer2/strike-resolver.ts';
+import { sampleWeightedChargedIndex, solveStrike } from '../src/ai/layer2/strike-resolver.ts';
 import { evaluatePostStrikeState } from '../src/ai/layer2/evaluator.ts';
 import {
   canCardReachAtDist,
@@ -12,6 +12,8 @@ import {
   scoreContinuousBoostCard,
 } from '../src/ai/calibration/features.ts';
 import { planNeutralTurn } from '../src/ai/layer3/ismcts.ts';
+import { enumerateCanonicalNeutralMacros } from '../src/ai/layer3/force-pruner.ts';
+import { evaluateSinglePlayerNeutralEquity, getPublicOptimalThreatBand } from '../src/ai/layer3/neutral-evaluator.ts';
 import { createModernAiPolicy } from '../src/ai/layer3/policy.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -142,7 +144,7 @@ test('Balrog Charge Punch: private face-down zone, max 1, Normal/Exceeded stat b
   const charged = e.setCardAsCharge(p1, straight.uid);
   assert.equal(charged.key, 'balrog_dash_straight');
   assert.equal(p1.chargedCard.uid, straight.uid);
-  assert.equal(p1.hand.length, handBefore, 'Charge Punch replaces the charged card by drawing 1');
+  assert.equal(p1.hand.length, handBefore - 1, 'Charge Punch moves 1 card to Character Card without an extra draw');
 
   // Max 1 charged card: attempting to Charge again is illegal
   assert.equal(e.getLegalNeutralActions('p1').some((a: any) => a.type === 'action'), false, 'Cannot Charge Punch while a Charged card is already set');
@@ -155,7 +157,7 @@ test('Balrog Charge Punch: private face-down zone, max 1, Normal/Exceeded stat b
   assert.equal(ryuInfo.opponent.hasChargedCard, true);
   assert.equal(ryuInfo.opponent.chargedCardKey ?? null, null);
 
-  // 2. Normal Charged Strike applies +2 POW, +1 GRD and card windup bonus (Dash Straight: 4+2=6 POW, 5+1=6 SPD, 2+1=3 GRD)
+  // 2. Normal Charged Strike applies +1 POW, +2 GRD and card windup bonus (Dash Straight: 4+1=5 POW, 5+1=6 SPD, 2+2=4 GRD)
   p1.pos = 4; p2.pos = 5;
   p1.life = 30; p2.life = 30;
   const aSel1 = e.resolveStrikeCardSelection(p1, { type: 'charged' });
@@ -169,10 +171,10 @@ test('Balrog Charge Punch: private face-down zone, max 1, Normal/Exceeded stat b
     defenderSel: dSel1,
     gaugePay: { p1: false, p2: false },
   }, () => null);
-  assert.equal(p2.life, 24, 'Charged Dash Straight deals 4 + 2 = 6 damage (30 -> 24)');
+  assert.equal(p2.life, 25, 'Charged Dash Straight deals 4 + 1 = 5 damage (30 -> 25)');
 
   // 2b. Turn Punch and Dash Swing Blow windup bonuses when used from Character Card
-  const tpCharged = pullCardToHand(p1, 'balrog_turn_punch'); // R1-2, base POW 5; +2 innate + 2 Turn Punch windup = 9 POW!
+  const tpCharged = pullCardToHand(p1, 'balrog_turn_punch'); // R1-2, base POW 5; +1 innate + 1 Turn Punch windup = 7 POW!
   e.setCardAsCharge(p1, tpCharged.uid, { drawAfter: false });
   p1.pos = 4; p2.pos = 5;
   const aSelTp = e.resolveStrikeCardSelection(p1, { type: 'charged' });
@@ -185,13 +187,29 @@ test('Balrog Charge Punch: private face-down zone, max 1, Normal/Exceeded stat b
     defenderSel: dSelTp,
     gaugePay: { p1: false, p2: false },
   }, () => null);
-  assert.equal(p2.life, 21, 'Turn Punch from Character Card deals 5 + 2 (innate) + 2 (Turn Punch bonus) = 9 POW (30 -> 21)');
+  assert.equal(p2.life, 23, 'Turn Punch from Character Card deals 5 + 1 (innate) + 1 (Turn Punch bonus) = 7 POW (30 -> 23)');
 
-  // 3. Exceeded Charged EX Strike applies EX (+1/+1/+1/+1) + Exceeded Charged (+3 POW, +2 GRD, no SPD bonus)
+  // 2c. Normal Charged Strike receives NO Charge Punch stat bonus (+0 POW, +0 GRD)
+  const normalCharged = pullCardToHand(p1, 'cross'); // R1-2, POW 3, SPD 6, GRD 1
+  e.setCardAsCharge(p1, normalCharged.uid, { drawAfter: false });
+  p1.pos = 4; p2.pos = 5;
+  p2.life = 30;
+  const aSelNorm = e.resolveStrikeCardSelection(p1, { type: 'charged' });
+  const ryuSweepNorm = pullCardToHand(p2, 'sweep');
+  const dSelNorm = e.resolveStrikeCardSelection(p2, { type: 'hand', uid: ryuSweepNorm.uid });
+  e.runStrikeAuto({
+    initiator: 'p1',
+    attackerSel: aSelNorm,
+    defenderSel: dSelNorm,
+    gaugePay: { p1: false, p2: false },
+  }, () => null);
+  assert.equal(p2.life, 27, 'Charged Normal (Cross) receives +0 POW from Charge Punch (30 -> 27)');
+
+  // 3. Exceeded Charged EX Strike applies EX (+1/+1/+1/+1) + Exceeded Charged (+2 POW, +2 GRD, no SPD bonus)
   const e2 = new Engine('balrog', 'ryu', { silent: true, seed: 202 });
   const b1 = e2.P('p1'), r2 = e2.P('p2');
   e2.draw(b1, 5); e2.draw(r2, 5);
-  for (let i = 0; i < 3; i++) b1.gauge.push(b1.deck.pop());
+  for (let i = 0; i < 4; i++) b1.gauge.push(b1.deck.pop());
   const exRes = e2.doExceed(b1);
   assert.equal(b1.exceeded, true);
   assert.equal(exRes.mayAction, true, 'Balrog Exceed grants mayAction when Charge zone is empty');
@@ -212,9 +230,9 @@ test('Balrog Charge Punch: private face-down zone, max 1, Normal/Exceeded stat b
     defenderSel: dSel2,
     gaugePay: { p1: false, p2: false },
   }, () => null);
-  // Dash Low EX (3+1=4) + Exceeded Charged (+3) = 7 POW vs Focus ARM 2 -> 5 damage (30 -> 25)
+  // Dash Low EX (3+1=4) + Exceeded Charged (+2) = 6 POW vs Focus ARM 2 -> 4 damage (30 -> 26)
   assert.equal(b1.chargedCard, null);
-  assert.equal(r2.life, 25, `EX Charged Dash Low deals 7 POW - 2 ARM = 5 damage (got ${30 - r2.life})`);
+  assert.equal(r2.life, 26, `EX Charged Dash Low deals 6 POW - 2 ARM = 4 damage (got ${30 - r2.life})`);
 
   // 4. Unpaid Charged Ultra -> discards Ultra and Wild Swings WITHOUT Charged bonus
   const e3 = new Engine('balrog', 'ryu', { silent: true, seed: 203 });
@@ -260,20 +278,21 @@ test('Balrog boosts and specials: Charge-gated boosts, Turn Punch Range 3+ immun
   assert.equal(p1.gauge.length, gaugeBefore + 1, 'Dash Straight boost goes to Gauge');
   assert.equal(p1.hand.length, handBefore, 'Dash Straight boost draws 1 when Charged card is set (net 0)');
 
-  // 2. Dash Low boost (KKB): Close 2 + triggers Strike when chargedCard is set
+  // 2. Dash Low boost (KKB): 1F, Close 2 + triggers Strike when chargedCard is set
   p1.pos = 2; p2.pos = 6;
   const dl = pullCardToHand(p1, 'balrog_dash_low');
-  const dlRes = e.playBoost(p1, p2, dl.uid, [], {});
+  const dlPay = p1.hand.find((c: any) => c.uid !== dl.uid);
+  const dlRes = e.playBoost(p1, p2, dl.uid, [dlPay.uid], {});
   assert.equal(p1.pos, 4, 'Dash Low boost (KKB) closes 2 spaces (2 -> 4)');
   assert.equal(dlRes.triggersStrike, true, 'Dash Low boost triggers Strike when Charged card is set');
 
-  // 3. Turn Punch Range 3+ immunity blocks Hadoken at Range 4, and Before: Close 3
+  // 3. Turn Punch Range 4+ immunity blocks Hadoken at Range 4, and Before: Close 2
   const e2 = new Engine('balrog', 'ryu', { silent: true, seed: 211 });
   const b1 = e2.P('p1'), r2 = e2.P('p2');
   e2.draw(b1, 5); e2.draw(r2, 5);
   b1.pos = 1; r2.pos = 5; // Range 4
   b1.life = 30; r2.life = 30;
-  const tpAtk = pullCardToHand(b1, 'balrog_turn_punch'); // R1-2, POW 5, SPD 2, Before: Close 3, Range 3+ immune, Crit: Stun Immune
+  const tpAtk = pullCardToHand(b1, 'balrog_turn_punch'); // R1-2, POW 5, SPD 2, Before: Close 2, Range 4+ immune, Crit: Stun Immune
   assert.equal(tpAtk.critical.stunImmune, true, 'Turn Punch Critical provides Stun Immunity');
   const hadoken = pullCardToHand(r2, 'hadoken_ryu');     // R3-6, POW 4, SPD 4 (fires at Range 4)
   e2.runStrikeAuto({
@@ -283,12 +302,12 @@ test('Balrog boosts and specials: Charge-gated boosts, Turn Punch Range 3+ immun
     gaugePay: { p1: false, p2: false },
   }, () => null);
   assert.equal(b1.life, 30, 'Turn Punch is immune to Hadoken fired from Range 4');
-  assert.equal(b1.pos, 4, 'Turn Punch closes 3 spaces from pos 1 to pos 4');
+  assert.equal(b1.pos, 3, 'Turn Punch closes 2 spaces from pos 1 to pos 3');
   assert.equal(r2.life, 25, 'Turn Punch hits Ryu for 5 damage');
 
-  // 3b. Crazy Buffalo Before: Close 4
+  // 3b. Crazy Buffalo Before: Close 3
   const crazyBuff = pullCardToHand(b1, 'balrog_crazy_buffalo');
-  assert.equal(crazyBuff.text.includes('Before: Close 4.'), true, 'Crazy Buffalo closes 4');
+  assert.equal(crazyBuff.text.includes('Before: Close 3.'), true, 'Crazy Buffalo closes 3');
 
   // 4. Dirty Bull: Ignore Armor & Ignore Guard, Push 3, opponent discards 1 at random
   const e3 = new Engine('balrog', 'ryu', { silent: true, seed: 212 });
@@ -494,9 +513,9 @@ test('Strike Preview, Layer 1 belief conservation, Modern Planner Layer 2/3, and
   const bCard = pullCardToHand(b, 'balrog_dash_straight');
   ep.setCardAsCharge(b, bCard.uid, { drawAfter: false });
   const bPrev = SimulateStrikePreview.run(ep.getInformationSet('p1'), bCard, { isInitiator: true, fromChargedCard: true });
-  assert.equal(bPrev.effectiveStats.pow, 6, 'Strike Preview shows Balrog Charged +2 POW (4 -> 6)');
+  assert.equal(bPrev.effectiveStats.pow, 5, 'Strike Preview shows Balrog Charged +1 POW (4 -> 5)');
   assert.equal(bPrev.effectiveStats.spd, 6, 'Strike Preview shows Dash Straight +1 SPD when used from Character Card (5 -> 6)');
-  assert.equal(bPrev.effectiveStats.grd, 3, 'Strike Preview shows Balrog Charged +1 GRD (2 -> 3)');
+  assert.equal(bPrev.effectiveStats.grd, 1, 'Strike Preview shows Balrog Charged +1 GRD (0 -> 1)');
 
   j.fuhaCards.push(j.deck.pop());
   const jCard = pullCardToHand(j, 'juri_ankensatsu');
@@ -630,4 +649,129 @@ test('Balrog & Juri audit regressions: setCardAsCharge drawAfter, charge heurist
   const modRes = Engine.runHeadlessMatch('balrog', 'juri', { seed: 607, maxTurns: 80, p1Policy: p1Modern, p2Policy: p2Modern });
   assert.equal(modRes.illegalFallbacks || 0, 0, 'Modern Planner Balrog vs Juri headless match completes with 0 illegal fallbacks');
   assert.ok(modRes.turns > 0, 'Modern Planner Balrog vs Juri played > 0 turns');
+});
+
+test('Phase 1 AI regressions: Exceeded Juri Fuha spend in Layer 2/3, Balrog threat band, and Charged determinization', () => {
+  const { evalExpr } = loadGameSandbox();
+  const { Engine, CHARACTERS, NORMALS, GG_NORMALS } = evalExpr(
+    '({ Engine, CHARACTERS, NORMALS, GG_NORMALS })',
+  );
+  const globals = { Engine, CHARACTERS, NORMALS, GG_NORMALS };
+
+  // 1. Exceeded Juri enumerates fuhaSpent: 1 in Layer 2 (actor + opponent) and policy chooseFuhaSpend returns 1
+  const eJ = new Engine('juri', 'ryu', { silent: true, seed: 701 });
+  const jp = eJ.P('p1'), rp = eJ.P('p2');
+  eJ.draw(jp, 5); eJ.draw(rp, 5);
+  jp.exceeded = true;
+  jp.pos = 4; rp.pos = 5;
+  jp.fuhaCards.push(jp.deck.pop());
+  const jSai = pullCardToHand(jp, 'juri_saihasho');
+  const jActorSolved = solveStrike(eJ.getInformationSet('p1'), globals, { tier: 'champion', seed: 702, actorInitiates: true });
+  assert.ok(
+    jActorSolved.actions.some((a: any) => a.cardKey === jSai.key && a.fuhaSpent === 1),
+    'Exceeded Juri actor enumerates fuhaSpent: 1 on Saihasho in Layer 2',
+  );
+  const rOppSolved = solveStrike(eJ.getInformationSet('p2'), globals, { tier: 'champion', seed: 703, actorInitiates: false });
+  assert.ok(
+    rOppSolved.opponentActions.some((o: any) => o.cardKey === jSai.key && o.fuhaSpent === 1),
+    'Opponent Layer 2 enumerates fuhaSpent: 1 for Exceeded Juri',
+  );
+  const jPolicy = createModernAiPolicy('champion', globals, { seed: 704, rollouts: 8 });
+  assert.equal(jPolicy.chooseFuhaSpend(eJ, jp, rp, jSai), 1, 'Policy chooseFuhaSpend returns 1 for Exceeded Juri');
+
+  // 2. Balrog Before: Close threat band gives optimalMax >= 3 and max >= 5
+  const eB = new Engine('ryu', 'balrog', { silent: true, seed: 705 });
+  const balBand = getPublicOptimalThreatBand(eB.P('p2'), CHARACTERS);
+  assert.ok(balBand.optimalMax >= 3 && balBand.max >= 5, `Balrog threat band reflects Before: Close (${JSON.stringify(balBand)})`);
+
+  // 3. Layer 2 Harsanyi CFR+ with Charged Balrog completes cleanly and models Charged actions
+  const bp = eB.P('p2');
+  eB.draw(eB.P('p1'), 5); eB.draw(bp, 5);
+  const tp = pullCardToHand(bp, 'balrog_turn_punch');
+  eB.setCardAsCharge(bp, tp.uid, { drawAfter: false });
+  const harsanyiRes = solveStrike(eB.getInformationSet('p1'), globals, {
+    tier: 'champion',
+    seed: 706,
+    actorInitiates: true,
+    mode: 'harsanyi',
+    sampleCount: 24,
+  });
+  assert.ok(Number.isFinite(harsanyiRes.gameValue), 'Harsanyi CFR+ vs Charged Balrog returns finite value');
+  assert.ok(harsanyiRes.opponentActions.every((o: any) => o.fromChargedCard === true), 'Harsanyi opponentActions all model Charged Card');
+
+  // 4. Phase 2b regressions: canCardReachAtDist (Cammy Before: Advance & Turn Punch Boost rangeImmuneRanges), Juri threat band & Kaisen Ignore Guard
+  const eC = new Engine('cammy', 'balrog', { silent: true, seed: 707 });
+  const camP = eC.P('p1'), balP = eC.P('p2');
+  eC.draw(camP, 5); eC.draw(balP, 5);
+  const camArrow = pullCardToHand(camP, 'cannonball'); // [1,1] with Before: Advance 3
+  assert.equal(canCardReachAtDist(camArrow, 3, camP, balP, CHARACTERS.cammy), true, 'canCardReachAtDist reaches at Range 3 via Before: Advance 3');
+  const tpBoostCard = pullCardToHand(balP, 'balrog_turn_punch');
+  balP.boostsInPlay.push({ card: tpBoostCard, turnsUntilExpire: null });
+  const camSpike = pullCardToHand(camP, 'spike'); // [2,3]
+  assert.equal(canCardReachAtDist(camSpike, 3, camP, balP, CHARACTERS.cammy), true, 'canCardReachAtDist allows Range 3 against Turn Punch Boost (Range 4+ immune)');
+  const eR = new Engine('ryu', 'balrog', { silent: true, seed: 707 });
+  const ryuP = eR.P('p1'), balR = eR.P('p2');
+  eR.draw(ryuP, 5); eR.draw(balR, 5);
+  const tpBoostR = pullCardToHand(balR, 'balrog_turn_punch');
+  balR.boostsInPlay.push({ card: tpBoostR, turnsUntilExpire: null });
+  const ryuHadoken = pullCardToHand(ryuP, 'hadoken_ryu'); // [3,6]
+  assert.equal(canCardReachAtDist(ryuHadoken, 4, ryuP, balR, CHARACTERS.ryu), false, 'canCardReachAtDist respects opponent Turn Punch Boost rangeImmuneRanges at Range 4');
+
+  // Juri Fuha threat band & Kaisen Dankairaku Ignore Guard
+  const eJ2 = new Engine('juri', 'ryu', { silent: true, seed: 708 });
+  const j2p = eJ2.P('p1'), r2p = eJ2.P('p2');
+  eJ2.draw(j2p, 5); eJ2.draw(r2p, 5);
+  j2p.fuhaCards.push(j2p.deck.pop());
+  const juriBand = getPublicOptimalThreatBand(j2p, CHARACTERS);
+  assert.ok(juriBand.max >= 5 && juriBand.optimalMax >= 3, `Juri Fuha threat band reflects extended reach (${JSON.stringify(juriBand)})`);
+
+  for (let i = 0; i < 3; i++) j2p.gauge.push(j2p.deck.pop());
+  j2p.pos = 3; r2p.pos = 5;
+  j2p.life = 30; r2p.life = 30;
+  const kaisen = pullCardToHand(j2p, 'juri_kaisen_dankairaku'); // Ignore Guard, Before: Close 2, POW 6, SPD 6
+  const rBlock = pullCardToHand(r2p, 'block'); // GRD 99, ARM 2
+  eJ2.runStrikeAuto({
+    initiator: 'p1',
+    attackerSel: eJ2.resolveStrikeCardSelection(j2p, { type: 'hand', uid: kaisen.uid }),
+    defenderSel: eJ2.resolveStrikeCardSelection(r2p, { type: 'hand', uid: rBlock.uid }),
+    gaugePay: { p1: false, p2: false },
+  }, () => null);
+  assert.equal(r2p.life, 26, 'Kaisen Dankairaku ignores Block Guard (6 POW - 2 ARM = 4 dmg -> 26)');
+
+  // 5. Phase 3 regression: sampleWeightedChargedIndex strongly prefers Turn Punch over Block
+  let tpPicks = 0;
+  let blockPicks = 0;
+  let state = 1337;
+  const detRng = () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+  const pool = ['block', 'assault', 'balrog_turn_punch', 'balrog_dirty_bull'];
+  for (let i = 0; i < 200; i++) {
+    const idx = sampleWeightedChargedIndex(pool, CHARACTERS.balrog, 0, detRng);
+    if (pool[idx] === 'balrog_turn_punch') tpPicks++;
+    if (pool[idx] === 'block') blockPicks++;
+  }
+  assert.ok(tpPicks > 120 && blockPicks < 15, `Weighted Charged sampling prefers Turn Punch (${tpPicks}/200) over Block (${blockPicks}/200)`);
+
+  // 6. Phase 5b regressions: Range-conditioned Charged sampling (dist=4) & Balrog Charge picker prefers Headbutt over Sweep
+  let tpDist4Picks = 0;
+  let hbDist4Picks = 0;
+  const dist4Pool = ['sweep', 'balrog_buffalo_headbutt', 'balrog_turn_punch'];
+  for (let i = 0; i < 200; i++) {
+    const idx = sampleWeightedChargedIndex(dist4Pool, CHARACTERS.balrog, 0, detRng, 4);
+    if (dist4Pool[idx] === 'balrog_turn_punch') tpDist4Picks++;
+    if (dist4Pool[idx] === 'balrog_buffalo_headbutt') hbDist4Picks++;
+  }
+  assert.ok(tpDist4Picks > hbDist4Picks * 3, `At Range 4, Charged sampling weights Turn Punch (${tpDist4Picks}/200) sharply above Buffalo Headbutt (${hbDist4Picks}/200)`);
+
+  const ePick = new Engine('balrog', 'ryu', { silent: true, seed: 808 });
+  const bPick = ePick.P('p1'), rPick = ePick.P('p2');
+  bPick.hand = [];
+  pullCardToHand(bPick, 'sweep');
+  pullCardToHand(bPick, 'balrog_buffalo_headbutt');
+  bPick.pos = 4; rPick.pos = 5; // Range 1
+  const macros = enumerateCanonicalNeutralMacros(ePick, 'p1', globals);
+  const chargeMacro = macros.find((m: any) => m.actionId === 'action');
+  assert.equal(chargeMacro?.payload?.chargeCardKey, 'balrog_buffalo_headbutt', 'Balrog Charge picker prefers Buffalo Headbutt over Sweep');
 });

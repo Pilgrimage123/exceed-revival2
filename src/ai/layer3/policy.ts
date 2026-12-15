@@ -750,7 +750,7 @@ export function createModernAiPolicy(
       pendingStrikeCommit = null;
       if (commit && commit.fuhaSpent != null) return commit.fuhaSpent;
       if (!card || card.alwaysMiss || !Array.isArray(player.fuhaCards) || player.fuhaCards.length === 0) return 0;
-      return card.allowsExtraFuhaSpend ? player.fuhaCards.length : (!player.exceeded ? 1 : 0);
+      return card.allowsExtraFuhaSpend ? player.fuhaCards.length : 1;
     },
 
     resolveStrikeRequest(engine: Layer2EngineInstance, req: StrikeYieldRequest) {

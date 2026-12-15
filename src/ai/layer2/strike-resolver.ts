@@ -28,6 +28,7 @@ import {
   evaluateNormalizedUtility,
   evaluatePostStrikeState,
 } from './evaluator.ts';
+import { getCardBeforeMoveAmount } from '../calibration/features.ts';
 import type {
   EquilibriumActionEntry,
   EquilibriumResult,
@@ -293,7 +294,7 @@ export function enumerateActorStrikeActions(
     if (fuhaStored > 0 && !card.alwaysMiss) {
       if (card.allowsExtraFuhaSpend) {
         for (let f = 1; f <= fuhaStored; f++) fuhaOptions.push(f);
-      } else if (!player.exceeded) {
+      } else {
         fuhaOptions.push(1);
       }
     }
@@ -460,6 +461,14 @@ function enumerateOpponentCandidates(
   }
 
   const oppHasCharged = !!opp.chargedCard;
+  const oppCharDef = globals.CHARACTERS ? globals.CHARACTERS[opp.characterKey] : undefined;
+  const oppSpecMap = new Map<string, Record<string, any>>();
+  if (oppHasCharged && oppCharDef && Array.isArray(oppCharDef.specials)) {
+    for (const s of oppCharDef.specials) {
+      if (s && s.key) oppSpecMap.set(s.key, s);
+    }
+  }
+  const oppChargeDist = oppHasCharged ? Math.abs(actor.pos - opp.pos) : undefined;
 
   // Case 2: Actor initiated with GG Focus boost -> opponent MUST Wild Swing (unless Charged)
   if (!oppIsInitiator && !oppHasCharged && engine.mustWildSwing(actor, opp)) {
@@ -541,7 +550,7 @@ function enumerateOpponentCandidates(
     if (oppFuhaStored > 0 && !probeCard.alwaysMiss) {
       if (probeCard.allowsExtraFuhaSpend) {
         for (let f = 1; f <= oppFuhaStored; f++) oppFuhaOptions.push(f);
-      } else if (!opp.exceeded) {
+      } else {
         oppFuhaOptions.push(1);
       }
     }
@@ -568,7 +577,10 @@ function enumerateOpponentCandidates(
                 ...(oppHasCharged ? { fromChargedCard: true } : {}),
                 ...(oppHasFuhaChar ? { fuhaSpent } : {}),
               }),
-              cap: breakdown.probAtLeastOne,
+              cap: oppHasCharged
+                ? (breakdown.probAtLeastOne / Math.max(1, opp.hand.length + 1)) *
+                  getChargedCardPriorWeight(desc.key, oppSpecMap.get(desc.key), gaugeCount, oppChargeDist)
+                : breakdown.probAtLeastOne,
               familyKey: desc.key,
             });
             familyIds.push(famIdx);
@@ -598,6 +610,29 @@ function enumerateOpponentCandidates(
             }
           }
         }
+      }
+    }
+  }
+
+  if (oppHasCharged && candidates.length > 0) {
+    // Normalize single-card Charged caps per card family so duplicate copies don't leave sum(colCaps) < 1.0
+    const singleCapByFam = new Map<number, number>();
+    for (let i = 0; i < candidates.length; i++) {
+      if (candidates[i].action.kind === 'single' && !singleCapByFam.has(familyIds[i])) {
+        singleCapByFam.set(familyIds[i], candidates[i].cap);
+      }
+    }
+    let sumSingleCap = 0;
+    for (const c of singleCapByFam.values()) sumSingleCap += c;
+    if (sumSingleCap > 1e-9) {
+      const scale = 1.0 / sumSingleCap;
+      for (let i = 0; i < candidates.length; i++) {
+        if (candidates[i].action.kind === 'single') {
+          candidates[i] = { ...candidates[i], cap: Math.min(1.0, candidates[i].cap * scale) };
+        }
+      }
+      for (let f = 0; f < familyCaps.length; f++) {
+        familyCaps[f] = Math.min(1.0, familyCaps[f] * scale);
       }
     }
   }
@@ -1375,11 +1410,25 @@ export function solveStrike(
       }
     }
 
+    const oppHasCharged = !!baseEngine.P(oppId).chargedCard;
+    const oppCharDef = globals.CHARACTERS ? globals.CHARACTERS[baseEngine.P(oppId).characterKey] : undefined;
+    const chargeDist = Math.abs(baseEngine.P(actorId).pos - baseEngine.P(oppId).pos);
     for (let k = 0; k < K; k++) {
       const det = compiledBelief.sampleDeterminization(rng);
+      let sampledChargedKey: string | undefined;
       const handCounts = new Map<string, number>();
-      for (const hk of det.handKeys) {
-        handCounts.set(hk, (handCounts.get(hk) || 0) + 1);
+      if (oppHasCharged && det.handKeys.length > 0) {
+        const chargedIdx = sampleWeightedChargedIndex(det.handKeys, oppCharDef, oppGauge, rng, chargeDist);
+        sampledChargedKey = det.handKeys[chargedIdx];
+        for (let i = 0; i < det.handKeys.length; i++) {
+          if (i === chargedIdx) continue;
+          const hk = det.handKeys[i];
+          handCounts.set(hk, (handCounts.get(hk) || 0) + 1);
+        }
+      } else {
+        for (const hk of det.handKeys) {
+          handCounts.set(hk, (handCounts.get(hk) || 0) + 1);
+        }
       }
 
       const legalColIndices: number[] = [];
@@ -1387,6 +1436,14 @@ export function solveStrike(
         const oa = oppActions[j];
         if (oa.kind === 'wild_swing') {
           legalColIndices.push(j);
+        } else if (oa.fromChargedCard) {
+          if (oa.cardKey && oa.cardKey === sampledChargedKey) {
+            if (oa.kind === 'single') {
+              legalColIndices.push(j);
+            } else if (oa.kind === 'ex' && (handCounts.get(oa.cardKey) || 0) >= 1) {
+              legalColIndices.push(j);
+            }
+          }
         } else if (oa.cardKey) {
           const cnt = handCounts.get(oa.cardKey) || 0;
           if ((oa.kind === 'single' && cnt >= 1) || (oa.kind === 'ex' && cnt >= 2)) {
@@ -1490,4 +1547,64 @@ export function solveStrike(
     chosenAction: actorActions[chosenIndex],
     cacheHit: false,
   };
+}
+
+/**
+ * Prior weight for a candidate Charged Card key given its descriptor, opponent Gauge,
+ * and optional current Range (reflecting Balrog's Charge picker reach/affordability biases).
+ */
+export function getChargedCardPriorWeight(
+  cardKey: string,
+  spec: Record<string, any> | undefined,
+  oppGauge: number,
+  dist?: number,
+): number {
+  if (cardKey === 'block' || cardKey === 'gg_block') return 0.05;
+  if (!spec) return 0.15;
+  if (spec.alwaysMiss) return 0.05;
+  if (spec.type === 'ultra' && (Number(spec.gaugeCost) || 0) > oppGauge) return 0.05;
+  let w = spec.hooks && spec.hooks.fromChargedCardStatMods ? 3.0 : 1.8;
+  if (dist != null && Array.isArray(spec.range)) {
+    const minR = Number(spec.range[0]) || 1;
+    const effMax = (Number(spec.range[1]) || 1) + getCardBeforeMoveAmount(spec as Layer2CardInstance);
+    if (dist >= minR && dist <= effMax) w *= 1.45;
+    else if (dist > effMax + 1) w *= 0.35;
+  }
+  return w;
+}
+
+/**
+ * Samples which card in a determinized hand pool is the opponent's hidden
+ * face-down Charged Card, weighting Specials/Ultras (and `fromChargedCardStatMods`
+ * cards, conditioned on current Range) higher than Normals and heavily down-weighting Block / unaffordable Ultras.
+ */
+export function sampleWeightedChargedIndex(
+  handKeys: readonly string[],
+  charDef: Record<string, any> | undefined,
+  oppGauge: number,
+  rng: () => number,
+  dist?: number,
+): number {
+  if (handKeys.length <= 1) return 0;
+  const specMap = new Map<string, Record<string, any>>();
+  if (charDef && Array.isArray(charDef.specials)) {
+    for (const s of charDef.specials) {
+      if (s && s.key) specMap.set(s.key, s);
+    }
+  }
+  let total = 0;
+  const weights = new Array<number>(handKeys.length);
+  for (let i = 0; i < handKeys.length; i++) {
+    const hk = handKeys[i];
+    const w = getChargedCardPriorWeight(hk, specMap.get(hk), oppGauge, dist);
+    weights[i] = w;
+    total += w;
+  }
+  if (total <= 0) return Math.floor(rng() * handKeys.length);
+  let r = rng() * total;
+  for (let i = 0; i < weights.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return i;
+  }
+  return weights.length - 1;
 }

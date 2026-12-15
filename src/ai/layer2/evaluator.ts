@@ -193,9 +193,10 @@ export function evaluateSinglePlayerPotential(
   const prefersEdge = !!(charDef && charDef.specialsUltrasStatModsIfAtEdge);
   const centerTerm = weights.wCenter * (1 - Math.abs(player.pos - 4) / 4);
   const cornerTerm = atCorner ? (prefersEdge ? weights.wCorner : -weights.wCorner) : 0;
+  const twoFromCorner = player.pos === 2 || player.pos === 6;
   const oppEdgePush = oppCharDef && typeof oppCharDef.edgePushLifeLoss === 'number' ? oppCharDef.edgePushLifeLoss : 0;
   const edgePinPenalty = oppEdgePush > 0
-    ? (atCorner ? -0.55 * oppEdgePush : nearCorner ? -0.22 * oppEdgePush : 0)
+    ? (atCorner ? -0.95 * oppEdgePush : nearCorner ? -0.45 * oppEdgePush : twoFromCorner ? -0.15 * oppEdgePush : 0)
     : 0;
   const vPos = centerTerm + cornerTerm + edgePinPenalty + weights.wRangeFit * rangeFit;
 
