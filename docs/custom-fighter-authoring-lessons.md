@@ -6,14 +6,13 @@ This document captures the engineering retrospective from auditing and fixing **
 
 ## 1. Executive Summary
 
-Adding custom fighters in *Exceed Revival* touches **seven separate layers** that must stay in lockstep:
-1. **Card Catalog (`game/cards.js`)**: stats, hooks, Critical definitions, Boost definitions, and UI-facing text.
+Adding custom fighters in *Exceed Revival* is governed by **[ADR-0018](./adr/0018-custom-fighter-cross-layer-contract.md)** and touches **six active layers** that must stay in lockstep (frozen **Classic JS** `game/ai.js` is exempt from new feature parity per ADR-0018, with crash/illegal-action safety only; see also [`docs/custom-fighter-wr-watchlist.md`](./custom-fighter-wr-watchlist.md) for win-rate re-benchmarking after mechanic/AI fixes):
+1. **Card Catalog (`game/cards.js`)**: stats, hooks, Critical definitions, Boost definitions, and UI-facing text (canonical JS hooks on the Rules Oracle).
 2. **Rules Oracle (`game/engine.js`)**: neutral actions, Boost resolution, Strike phases, and headless `runGame` simulation.
 3. **Human UI & Renderer (`game/ui.js`, `game/render.js`)**: card tiles, Critical boxes, Boost/mid-strike prompts, and `charActionLabel()`.
 4. **Strike Preview (`game/preview.js`)**: range/damage/Critical projection from the active player's `Information Set`.
-5. **Classic AI & Coach (`game/ai.js`)**: range reachability, mid-strike yield answers, neutral action generation, and Coach recommendations.
-6. **Modern Planner (`src/ai/layer1..3`)**: `BoostModifiers`, Layer 2 yield policy, and Layer 3 `force-pruner.ts` / `neutral-evaluator.ts` macro enumeration.
-7. **Build & Test Gates (`scripts/validate-card-schema.mjs`, `tests/`)**: schema validation and automated regression coverage.
+5. **Modern Planner (`src/ai/layer1..3`)**: `BoostModifiers`, Layer 1 belief updates, Layer 2 yield policy & CFR+, and Layer 3 `force-pruner.ts` / `neutral-evaluator.ts` / `policy.ts` macro enumeration and execution.
+6. **Build & Test Gates (`scripts/validate-card-schema.mjs`, `tests/`)**: strict schema/cross-field validation and dynamic roster consistency coverage. (Missing **Locale Overlay** entries emit non-blocking warnings and fall back to canonical English.)
 
 When Blanka and Dhalsim were authored, several mechanics worked in isolation in unit tests while silently breaking in live UI play, headless `runGame`, Strike Preview, or AI evaluation. Broadening those checks across all 43 fighters uncovered identical latent bugs on older fighters (`bang`, `sagat`, `leo`, `akuma`, `anji`, `zato1`, `nagoriyuki`, `axl`).
 
@@ -80,7 +79,7 @@ When Blanka and Dhalsim were authored, several mechanics worked in isolation in 
   - Modern Planner (`src/ai/`) missed `Surprise Hop` `steps`, `Yoga Float` `mayTriggerStrike`, `self_advance`/`teleport_space`, `deck_look`, `grantsAnotherTurn`, and out-of-range `Wild Fang` gating.
   - `game/preview.js` missed opponent Akuma's `grantsMutualCriticalPow`.
 - **What We Learned to Do**:
-  - Keep every character flag (`normalOnly`, `normalsRangeMinBonus`, `freeCriticalMinRange`, `mayStrikeOnMovePassThrough`) and every boost/yield type wired across **all** consumers (`engine.js`, `ui.js`, `preview.js`, `ai.js`, and `src/ai/`).
+  - Keep every character flag (`normalOnly`, `normalsRangeMinBonus`, `freeCriticalMinRange`, `mayStrikeOnMovePassThrough`) and every boost/yield type wired across **all active consumers** (`engine.js`, `ui.js`, `preview.js`, and `src/ai/`). Per **ADR-0018**, frozen **Classic JS** (`game/ai.js`) is exempt from new Custom Fighter feature wiring (crash/illegal-action safety only).
 
 ### Pitfall 7: Unwired & Stale Test Suites
 - **What Happened**:
@@ -115,11 +114,12 @@ Use this checklist whenever adding or updating a fighter:
 - [ ] `charActionLabel()` renders a clean label on both Normal and Exceeded sides.
 - [ ] `SimulateStrikePreview` models any new range, Critical, Before-move, or passive stat modifiers.
 
-### D. Classic AI, Coach & Modern Planner (`game/ai.js`, `src/ai/`)
-- [ ] Classic AI (`game/ai.js`) handles any new `action` flags (`normalOnly`, `needsAdvanceSteps`, `needsDirection`), range modifiers (`normalsRangeMinBonus`, `freeCriticalMinRange`), `boost.choice.kind`, and mid-strike `yield` types (both deterministic and random branches + Coach).
-- [ ] Modern Planner (`src/ai/layer2/yield-policy.ts`, `src/ai/layer3/force-pruner.ts`, `neutral-evaluator.ts`) handles every new yield type, `boost.choice.kind`, `action` variant, and follow-up Strike macro.
+### D. Modern Planner (`src/ai/`)
+- [ ] Modern Planner (`src/ai/layer1/`, `src/ai/layer2/yield-policy.ts`, `src/ai/layer3/force-pruner.ts`, `neutral-evaluator.ts`, `policy.ts`) handles every new yield type, `boost.choice.kind`, `action` variant, range/Critical modifier, and follow-up Strike macro.
+- [ ] Frozen **Classic JS** (`game/ai.js`) is not required to mirror new Custom Fighter mechanics (ADR-0018), only to avoid crashes or illegal actions if invoked.
 
-### E. Tests & Generated Artifacts
+### E. Tests, Localization & Generated Artifacts
 - [ ] Character portrait (`FIGHTER_PHOTOS`), headshot, and pop-out (`FIGHTER_POPOUTS`) registered and tested.
-- [ ] Dedicated unit + regression tests added and wired into `package.json`'s `"test"` script.
-- [ ] `npm run build:game`, `npm run native:export-roster`, `npm run lint`, and `npm test` (including `tests/roster-consistency.test.ts`) all pass.
+- [ ] Dedicated unit + regression tests added and wired into `package.json`'s `"test"` script (using dynamic `CHARACTERS` derivation rather than hardcoded roster counts).
+- [ ] Missing **Locale Overlay** entries warn non-blockingly and fall back cleanly to canonical English (ADR-0016 / ADR-0018).
+- [ ] `npm run build:game`, `npm run lint`, and `npm test` (including `tests/roster-consistency.test.ts`) all pass.

@@ -147,6 +147,19 @@ export function createModernAiPolicy(
     wantsStrike: boolean;
   } | null = null;
 
+  // One-shot pass-through Strike decision after Move (e.g., Exceeded Blanka) chosen by Layer 3 IS-MCTS
+  let pendingMovePassThroughStrike: {
+    playerId: 'p1' | 'p2';
+    wantsStrike: boolean;
+  } | null = null;
+
+  // One-shot modal Boost choice (e.g., Dhalsim Yoga Float direction, push/pull, etc.) chosen by Layer 3 IS-MCTS
+  let pendingBoostChoice: {
+    playerId: 'p1' | 'p2';
+    cardKey: string;
+    choice: Record<string, unknown>;
+  } | null = null;
+
   const nextSeed = (): number => {
     stepCounter++;
     return ((seedBase ^ (stepCounter * 2654435761) ^ Math.floor(rng() * 0x7fffffff)) >>> 0) || 1;
@@ -236,6 +249,8 @@ export function createModernAiPolicy(
       syncTurnCache(engine);
       pendingCancelDecision = null;
       pendingFollowupStrikeDecision = null;
+      pendingMovePassThroughStrike = null;
+      pendingBoostChoice = null;
       const infoSet = engine.getInformationSet(player.id);
       const plan = planNeutralTurn(infoSet, globals, {
         tier,
@@ -269,6 +284,13 @@ export function createModernAiPolicy(
             cancelMoveDirection: act.cancelMoveDirection || 'stay',
           };
         }
+        if (act.boostChoice && typeof act.boostChoice === 'object') {
+          pendingBoostChoice = {
+            playerId: player.id,
+            cardKey: card.key,
+            choice: { ...(act.boostChoice as Record<string, unknown>) },
+          };
+        }
         return {
           type: 'boost',
           uid: card.uid,
@@ -278,11 +300,18 @@ export function createModernAiPolicy(
       }
 
       if (act.type === 'move') {
+        if (typeof act.followUpStrike === 'boolean') {
+          pendingMovePassThroughStrike = {
+            playerId: player.id,
+            wantsStrike: act.followUpStrike,
+          };
+        }
         return {
           type: 'move',
           targetSpace: act.targetSpace,
           direction: act.direction,
           steps: act.steps,
+          followUpStrike: act.followUpStrike,
         };
       }
 
@@ -381,6 +410,16 @@ export function createModernAiPolicy(
         (c) => (c.gaugeCost || 0) <= player.gauge.length && canCardReachAtDist(c, dist, player, opp, charDef),
       );
       if (!hasReach) return false;
+      const v = quickStrikeCheck(engine, player, opp, true);
+      return v > (player.exceeded ? -0.4 : -0.1);
+    },
+
+    wantsMovePassThroughStrike(engine: Layer2EngineInstance, player: Layer2EnginePlayer, opp: Layer2EnginePlayer): boolean {
+      if (pendingMovePassThroughStrike && pendingMovePassThroughStrike.playerId === player.id) {
+        const wants = pendingMovePassThroughStrike.wantsStrike;
+        pendingMovePassThroughStrike = null;
+        return wants;
+      }
       const v = quickStrikeCheck(engine, player, opp, true);
       return v > (player.exceeded ? -0.4 : -0.1);
     },
@@ -504,7 +543,13 @@ export function createModernAiPolicy(
       card: Layer2CardInstance,
       baseForceUids: readonly string[],
     ): Record<string, unknown> {
-      return buildCanonicalBoostChoice(engine, player, opp, card, baseForceUids || [], globals);
+      const canonical = buildCanonicalBoostChoice(engine, player, opp, card, baseForceUids || [], globals);
+      if (pendingBoostChoice && pendingBoostChoice.playerId === player.id && pendingBoostChoice.cardKey === card.key) {
+        const chosen = pendingBoostChoice.choice;
+        pendingBoostChoice = null;
+        return { ...canonical, ...chosen };
+      }
+      return canonical;
     },
 
     choosePendingRangeDiscard(
@@ -637,6 +682,7 @@ export function createModernAiPolicy(
       const chosen = eq.chosenAction;
       pendingStrikeCommit = { playerId: player.id, action: chosen };
       const fuhaField = chosen && chosen.fuhaSpent != null ? { fuhaSpent: chosen.fuhaSpent } : {};
+      const kunaiField = chosen && chosen.kunaiMode ? { kunaiMode: chosen.kunaiMode } : {};
 
       if (player.chargedCard) {
         if (chosen && chosen.kind === 'ex') {
@@ -654,6 +700,7 @@ export function createModernAiPolicy(
           type: 'charged',
           faceUp: chosen ? chosen.faceUp : false,
           ...fuhaField,
+          ...kunaiField,
         };
       }
 
@@ -669,6 +716,7 @@ export function createModernAiPolicy(
           uid2: copies[1].uid,
           faceUp: chosen.faceUp,
           ...fuhaField,
+          ...kunaiField,
         };
       }
       if (copies.length >= 1) {
@@ -677,6 +725,7 @@ export function createModernAiPolicy(
           uid: copies[0].uid,
           faceUp: chosen.faceUp,
           ...fuhaField,
+          ...kunaiField,
         };
       }
       return { type: 'wildswing' };
@@ -751,6 +800,18 @@ export function createModernAiPolicy(
       if (commit && commit.fuhaSpent != null) return commit.fuhaSpent;
       if (!card || card.alwaysMiss || !Array.isArray(player.fuhaCards) || player.fuhaCards.length === 0) return 0;
       return card.allowsExtraFuhaSpend ? player.fuhaCards.length : 1;
+    },
+
+    chooseKunaiMode(
+      _engine: Layer2EngineInstance,
+      player: Layer2EnginePlayer,
+      _opp: Layer2EnginePlayer,
+      card: Layer2CardInstance,
+    ): 'none' | 'pow' | 'spd' | 'both' {
+      const commit = pendingStrikeCommit && pendingStrikeCommit.playerId === player.id ? pendingStrikeCommit.action : null;
+      if (commit && commit.kunaiMode) return commit.kunaiMode;
+      if (!card || card.alwaysMiss || (player.kunai || 0) <= 0) return 'none';
+      return player.exceeded ? 'both' : ((card.spd || 0) >= 4 ? 'spd' : 'pow');
     },
 
     resolveStrikeRequest(engine: Layer2EngineInstance, req: StrikeYieldRequest) {

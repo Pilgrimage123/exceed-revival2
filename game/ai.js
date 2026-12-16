@@ -130,7 +130,8 @@ function deckKeysForCharacter(characterKey) {
   //   Goldlewis/Happy Chaos cards, 4 for Axl's Sickle Flash; default 2).
   const normalsPool = (char && char.normals) || NORMALS;
   for (const c of normalsPool) {
-    keys.push(c.key, c.key);
+    const n = c.copies == null ? 2 : c.copies;
+    for (let i = 0; i < n; i++) keys.push(c.key);
   }
   for (const c of (char ? char.specials : [])) {
     if (c.isAstral) continue;
@@ -2878,6 +2879,7 @@ function resolveAIStrikeRequest(request, rng, randomness = 0, ctx = null) {
     if (request.type === 'optional_retreat') return rng() < 0.5;
     if (request.type === 'sustain_choice_paid') return rng() < 0.5;
     if (request.type === 'optional_force_spend_pow') return Math.floor(rng() * (request.max + 1));
+    if (request.type === 'optional_kunai_spend') return Math.floor(rng() * (request.max + 1));
     if (request.type === 'may_exceed_choice') return rng() < 0.5;
     if (request.type === 'named_choice_effect') {
       const opts = request.options || [];
@@ -2943,6 +2945,16 @@ function resolveAIStrikeRequest(request, rng, randomness = 0, ctx = null) {
       }
     }
     return { amount: best.amount, direction: best.direction };
+  }
+  if (request.type === 'wind_enhanced_choice') {
+    return !!request.hasCritical;
+  }
+  if (request.type === 'place_whirlwind') {
+    const valid = Array.isArray(request.validSpaces) ? request.validSpaces : [];
+    return valid.length > 0 ? valid[0] : 0;
+  }
+  if (request.type === 'altair_consume_whirlwind') {
+    return true;
   }
   if (request.type === 'block_force') {
     if (request.ignoreArmor) return 0;
@@ -3032,6 +3044,50 @@ function resolveAIStrikeRequest(request, rng, randomness = 0, ctx = null) {
       if (cardDef && scoreBoostCard(cardDef) < cost * 0.7 && !ctx.lethalEmergency) return false;
     }
     return true;
+  }
+  if (request.type === 'optional_kunai_spend') {
+    const max = request.max || 0;
+    if (max <= 0) return 0;
+    if (request.timing === 'before') {
+      const dist = request.dist != null ? request.dist : (ctx && ctx.dist != null ? ctx.dist : 1);
+      const minR = request.cardRange ? request.cardRange[0] : 1;
+      const maxR = request.cardRange ? request.cardRange[1] : 1;
+      const rangePer = request.rangeMaxPer || 0;
+      let minForRange = 0;
+      if (dist < minR) return 0;
+      if (dist > maxR) {
+        if (rangePer <= 0 || dist > maxR + max * rangePer) return 0;
+        minForRange = Math.ceil((dist - maxR) / rangePer);
+      }
+      const powPer = request.powPer || 0;
+      if (powPer <= 0) return minForRange;
+      const curPow = request.currentPow || 0;
+      const defArm = request.defenderArm || 0;
+      const defGrd = request.defenderGrd || 0;
+      const defLife = request.defenderLife || 30;
+      const stunImmune = !!request.defenderStunImmune;
+      let best = minForRange;
+      let bestNet = -Infinity;
+      for (let k = minForRange; k <= max; k++) {
+        const dmg = Math.max(0, curPow + k * powPer - defArm);
+        const lethal = dmg >= defLife ? 100 : 0;
+        const stun = (request.isFirstActivation && !stunImmune && dmg > defGrd) ? 2.5 : 0;
+        const net = lethal + stun + Math.min(dmg, defLife) * 1.0 - k * 0.55;
+        if (net > bestNet + 1e-9) { bestNet = net; best = k; }
+      }
+      return best;
+    }
+    if (request.timing === 'hit') {
+      if (request.defenderLife != null && request.defenderLife <= 0) return 0;
+      if (request.grantsAdvantage) return 1;
+      if (request.lifeLossPer && request.lifeLossPer > 0) {
+        const defLife = request.defenderLife != null ? request.defenderLife : 30;
+        const needLethal = Math.ceil(defLife / request.lifeLossPer);
+        if (needLethal <= max) return needLethal;
+        return max;
+      }
+    }
+    return 0;
   }
   if (request.type === 'optional_force_spend_pow') {
     if (request.timing === 'before' && request.inRange === false) return 0;
@@ -6624,6 +6680,25 @@ function chooseFuhaSpendCount({ player, card, isInitiator = false, dist = 1, opp
   return 0;
 }
 
+// Decide set-time Kunai mode ('none' | 'pow' | 'spd' | 'both') for Ibuki.
+function chooseKunaiMode({ player, card, isInitiator = false, dist = 1, oppPublic = null, myBoostMods = null, rng = Math.random, randomness = 0 }) {
+  if (!player || !card || card.alwaysMiss || (player.kunai || 0) <= 0) return 'none';
+  if (randomness >= 0.9 && typeof rng === 'function' && rng() < 0.35) {
+    if (player.exceeded) return rng() < 0.5 ? 'both' : 'none';
+    const r = rng();
+    return r < 0.33 ? 'pow' : r < 0.66 ? 'spd' : 'none';
+  }
+  const inRange = isEffectivelyInRange(card, dist, myBoostMods, player.characterKey, !!player.exceeded);
+  const kunaiMaxBonus = (card.hooks && card.hooks.beforeOptionalKunaiSpend && card.hooks.beforeOptionalKunaiSpend.rangeMaxPer)
+    ? Math.min(player.kunai - 1, card.hooks.beforeOptionalKunaiSpend.max || 0) * (card.hooks.beforeOptionalKunaiSpend.rangeMaxPer || 0)
+    : 0;
+  const canReach = inRange || (kunaiMaxBonus > 0 && cardReachesFrom(card, dist, myBoostMods, ((myBoostMods && myBoostMods.rangeMaxBonus) || 0) + kunaiMaxBonus, null, true, 0));
+  if (!canReach) return 'none';
+  if (player.exceeded) return 'both';
+  if ((player.kunai || 0) <= 1 && !isInitiator && (card.spd || 0) < 4) return 'none';
+  return (card.spd || 0) >= 4 ? 'spd' : 'pow';
+}
+
 // The pre-`planning` scoring chain, kept as a fallback for any character whose action
 // has no metadata yet (adding one should be a cards.js edit, not an ai.js one).
 function scoreCharacterActionLegacy(characterKey, { mePublicFull, oppPublic, dist, life, maxLife, oppLife, oppMaxLife, handCount, inRangeCount }) {
@@ -9480,6 +9555,24 @@ function adviseCurrentDecision({ mode, meFull, oppPublic, engine = null, sel = n
         reasons: [
           `Range ${nextDist} maximizes your next-turn reach (${reach} live card${reach === 1 ? '' : 's'}) minus opponent threat.`,
         ],
+      });
+    }
+
+    if (req.type === 'optional_kunai_spend') {
+      const k = Math.max(0, Number(ans) || 0);
+      const parts = [];
+      if (req.powPer && k > 0) parts.push(`+${k * req.powPer} POW`);
+      if (req.rangeMaxPer && k > 0) parts.push(`+${k * req.rangeMaxPer} Max RNG`);
+      if (req.grantsAdvantage && k > 0) parts.push('Advantage');
+      if (req.lifeLossPer && k > 0) parts.push(`${k * req.lifeLossPer} Life Loss`);
+      return pack({
+        contextLabel: `Mid-Strike: ${req.cardName || 'Kunai'}`,
+        headline: k > 0 ? `Spend ${k} Kunai (${parts.join(', ')})` : 'Spend 0 Kunai (Save)',
+        exactPlay: `Confirm ${k} Kunai`,
+        why: k > 0
+          ? `Spending ${k} Kunai converts your stockpile into ${parts.join(' and ')}.`
+          : 'Saving Kunai preserves future Power/Speed spikes and finishers.',
+        exec: { kind: 'mid_kunai', amount: k },
       });
     }
 

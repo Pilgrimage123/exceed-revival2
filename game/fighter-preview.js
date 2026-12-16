@@ -33,6 +33,8 @@ var FighterPreview = (() => {
     cammy:      { score: 3.5, stars: '★★★½',  rank: 13, tier: 'High',         hook: 'Pass-through range inclusion (sideSwapRangeInclude), stacked range-immunity windows, and sustain cleanup prompt' },
     dhalsim:    { score: 3.5, stars: '★★★½',  rank: 14, tier: 'High',         hook: '+1~1 RNG shifted onto all Normals, free top-4 and top-3 deck digs (Yoga Meditation & Agni’s Discipline), 3-space Yoga Teleport, and free Criticals at Range 3+ in Exceed' },
     juri:       { score: 3.5, stars: '★★★½',  rank: 15, tier: 'High',         hook: 'Dedicated face-up Fuha zone (max 3), set-time Fuha spend for +1 SPD + Fuha clauses, Exceed auto-Fuha install, multi-Fuha Ultra spend, and commit-before-reveal Pure Sadism' },
+    ibuki:      { score: 3.5, stars: '★★★½',  rank: 47, tier: 'High',         hook: 'Kunai stockpile (start 3, max 6) earned via paid Move/Change Cards, secret set-time +1 POW/+1 SPD choice (+both in Exceed), variable Before/Hit Kunai spends, and Exceeded Afterimage micro-step' },
+    rashid:     { score: 3.5, stars: '★★★½',  rank: 48, tier: 'High',         hook: 'Movable Whirlwind launchpad placed ahead on Setup/Prepare, +1 movement surfing via Tailwind, on-reveal Wind-Enhanced free Criticals, and +1 POW Updraft space control' },
     jin:        { score: 3.0, stars: '★★★',   rank: 16, tier: 'Intermediate', hook: 'Set-time 1-Gauge prompt for After: Draw 2, Exceed on-hit forced discard, Overdrive draw loop, and five strike boosts' },
     mbison:     { score: 3.0, stars: '★★★',   rank: 17, tier: 'Intermediate', hook: 'Bespoke multi-card hand-to-Gauge selection mode (1–3 cards) with replacement draws and immediate Exceed Action prompt' },
     testament:  { score: 3.0, stars: '★★★',   rank: 18, tier: 'Intermediate', hook: 'Character-level normalsHitHook prompting for optional Push or Pull 1 on every connecting Normal (+Draw 1 in Exceed)' },
@@ -40,7 +42,7 @@ var FighterPreview = (() => {
     millia:     { score: 3.0, stars: '★★★',   rank: 20, tier: 'Intermediate', hook: 'Post-strike generator opening a 3- or 4-option tactical menu whenever the opponent is stunned, plus two boost choices' },
     taokaka:    { score: 3.0, stars: '★★★',   rank: 21, tier: 'Intermediate', hook: 'Before-Strike mandatory Advance 2 chained into optional 1-Force Retreat 2 prompt, Overdrive move, and six strike boosts' },
     blanka:     { score: 3.0, stars: '★★★',   rank: 22, tier: 'Intermediate', hook: 'Surprise Hop (1F Advance 1–2 cross-up Strike), Exceed free pass-through Move Strikes + cross-up/Range-1 Life drain, and Wild Fang Force-for-Power' },
-    balrog:     { score: 3.0, stars: '★★★',   rank: 23, tier: 'Intermediate', hook: 'Private face-down Charge Punch zone (max 1) forcing next Strike usage with +2/+3 POW and +1/+2 GRD, EX pairing with Charged cards, and kit punch windup bonuses' },
+    balrog:     { score: 3.0, stars: '★★★',   rank: 23, tier: 'Intermediate', hook: 'Private face-down Charge Punch zone (max 1) forcing next Strike usage with +1/+2 POW and +1/+2 GRD, EX pairing with Charged cards, and kit punch windup bonuses' },
     ehonda:     { score: 3.0, stars: '★★★',   rank: 24, tier: 'Intermediate', hook: 'Once-per-Strike Edge of the Dohyo wall-push Life loss (non-stun), Exceed optional Push 1 on every hit, Oicho Throw Pull 0–1 then Push 2, and Salt Throw full-arena Continuous Boost wipe' },
     zangief:    { score: 2.5, stars: '★★½',   rank: 25, tier: 'Moderate',     hook: 'Range-1 conditional Critical stat grant (+1/+3 POW, +1 SPD), Exceed Pull 2, pass-through block, and throw placement' },
     nagoriyuki: { score: 2.5, stars: '★★½',   rank: 26, tier: 'Moderate',     hook: 'Zero active prompts; automated hooks (forced Reshuffle Exceed, Special draw-4/discard-2, Exceed Special lockout & self-damage)' },
@@ -91,6 +93,8 @@ var FighterPreview = (() => {
     noel:       { score: 3.5, stars: '★★★½',  rank: 20, tier: 'High',         hook: 'Paying 1 Gauge at set time for +1 SPD is an economy trap unless +1 SPD flips the exact initiative breakpoint' },
     blanka:     { score: 3.5, stars: '★★★½',  rank: 21, tier: 'High',         hook: 'High-tempo cross-up geometry: overshooting Rolling Attack or mistiming Surprise Hop leaves him stranded, while Exceed turns every pass-through into lethal pressure' },
     juri:       { score: 3.5, stars: '★★★½',  rank: 22, tier: 'High',         hook: 'Demands strict Fuha resource tempo: banking stocks early without sacrificing board position, then timing Feng Shui Engine to unlock permanent Fuha clauses and explosive Kaisen Dankairaku finishers' },
+    ibuki:      { score: 4.0, stars: '★★★★',  rank: 47, tier: 'Very High',    hook: 'Zero-armor kunoichi with 3/1 Normals split (3× Cross/Dive, 1× Block/Focus) requiring disciplined Shinobi Footwork Kunai economy, secret Power/Speed mindgames, and Horokudama setplay' },
+    rashid:     { score: 3.5, stars: '★★★½',  rank: 48, tier: 'High',         hook: 'Zero-Armor rushdown who must balance surfing his Whirlwind launchpad for cross-ups against burning it on Reveal for free Criticals while avoiding Stun on Going Viral!' },
     balrog:     { score: 3.0, stars: '★★★',   rank: 23, tier: 'Intermediate', hook: 'Telegraphing a face-down Charged card locks in your next Strike; choosing the right punch to commit without getting spaced out or bricking an unpaid Ultra defines his high-low pressure' },
     testament:  { score: 3.0, stars: '★★★',   rank: 24, tier: 'Intermediate', hook: 'Rewards methodical midrange spacing, using every Normal hit’s Push or Pull 1 to nudge foes outside their sweet spot' },
     chunli:     { score: 3.0, stars: '★★★',   rank: 25, tier: 'Intermediate', hook: 'Modest single-hit damage requires weaving post-boost 1-space retreats and Continuous Boost stacks to win by spacing' },
@@ -204,14 +208,38 @@ var FighterPreview = (() => {
     return `<div class="fp-complexity-meter" aria-hidden="true">${segs.join('')}</div>`;
   }
 
+  function _fpT(key, params, fallback) {
+    return typeof I18n !== 'undefined' ? I18n.t(key, params, fallback) : (fallback || key);
+  }
+  function _fpCardName(card, fb) {
+    return typeof I18n !== 'undefined' ? I18n.cardName(card, fb) : (fb || (card && card.name) || '');
+  }
+  function _fpCardText(card, fb) {
+    return typeof I18n !== 'undefined' ? I18n.cardText(card, fb) : (fb || (card && card.text) || '');
+  }
+  function _fpCardBoostText(card, fb) {
+    return typeof I18n !== 'undefined' ? I18n.cardBoostText(card, fb) : (fb || (card && card.boostText) || '');
+  }
+  function _fpCardCritText(card, fb) {
+    return typeof I18n !== 'undefined' ? I18n.cardCritText(card, fb) : (fb || (card && card.criticalText) || '');
+  }
+  function _fpCharField(charKey, field, fb) {
+    return typeof I18n !== 'undefined' ? I18n.charField(charKey, field, fb) : (fb || '');
+  }
+  function _fpTier(tier) {
+    if (!tier) return '';
+    const key = String(tier).toLowerCase().replace(/\s+/g, '_');
+    return _fpT(`tier.${key}`, {}, tier);
+  }
+
   function cardCopies(c) {
     return c && c.copies != null ? c.copies : 2;
   }
 
   function cardCopyLabel(c) {
     const qty = cardCopies(c);
-    if (c.isAstral) return `×${qty} Astral Heat`;
-    if (qty === 0) return 'Starts in play';
+    if (c.isAstral) return _fpT('fp.copies_astral', { count: qty }, `×${qty} Astral Heat`);
+    if (qty === 0) return _fpT('fp.copies_in_play', {}, 'Starts in play');
     return `×${qty}`;
   }
 
@@ -540,12 +568,12 @@ var FighterPreview = (() => {
     const diff = stats.difficulty;
     const deckSub = `${stats.normalsCopies}N · ${stats.specialsCopies}S · ${stats.ultrasCopies}U`;
     const signatureRows = stats.kit.map((card) => {
-      const typeLabel = card.type === 'ultra' ? 'Ultra' : 'Special';
-      const costText = card.type === 'ultra' && card.gaugeCost != null ? `${card.gaugeCost}G` : '';
+      const typeLabel = card.type === 'ultra' ? _fpT('card.type_ultra', {}, 'Ultra') : _fpT('card.type_special', {}, 'Special');
+      const costText = card.type === 'ultra' && card.gaugeCost != null ? `${card.gaugeCost}${_fpT('badge.gauge_short', {}, 'G')}` : '';
       return `<button type="button" class="fp-sig-row type-${esc(card.type || 'special')}" onclick="FighterPreview.inspectCard('${esc(card.key)}', 'all')">
         <span class="fp-sig-left">
-          <span class="fp-sig-name">${esc(card.name)}</span>
-          <span class="fp-sig-meta">${typeLabel} · ${esc(cardCopyLabel(card))}${costText ? ` · ${costText}` : ''}</span>
+          <span class="fp-sig-name">${esc(_fpCardName(card, card.name))}</span>
+          <span class="fp-sig-meta">${esc(typeLabel)} · ${esc(cardCopyLabel(card))}${costText ? ` · ${esc(costText)}` : ''}</span>
         </span>
         <span class="fp-sig-stats">
           ${statPillHTML('rng', formatRangeValue(card), { extraClass: 'stat-inline' })}
@@ -559,113 +587,119 @@ var FighterPreview = (() => {
     const rangeBars = stats.rangeCoverage.map((cell) => {
       const pct = stats.maxCov > 0 ? Math.round((cell.count / stats.maxCov) * 100) : 0;
       const peakCls = cell.count > 0 && cell.count === stats.maxCov ? ' is-peak' : (cell.count === 0 ? ' is-zero' : '');
-      return `<div class="fp-range-col${peakCls}" title="Range ${cell.range}: ${cell.count} unique Special/Ultra card${cell.count === 1 ? '' : 's'}">
+      return `<div class="fp-range-col${peakCls}" title="${esc(_fpT('fp.range_bar_title', { range: cell.range, count: cell.count }, `Range ${cell.range}: ${cell.count} unique Special/Ultra card${cell.count === 1 ? '' : 's'}`))}">
         <span class="fp-range-count">${cell.count}</span>
         <div class="fp-range-track"><div class="fp-range-fill" style="height:${pct}%"></div></div>
-        <span class="fp-range-lbl">R${cell.range}</span>
+        <span class="fp-range-lbl">${esc(_fpT('fp.range_prefix', { range: cell.range }, `R${cell.range}`)) }</span>
       </div>`;
     }).join('');
+
+    const blurbTxt = _fpCharField(c.key, 'blurb', c.blurb || '');
+    const innateTxt = _fpCharField(c.key, 'innateText', c.innateText || '');
+    const exceedTxt = _fpCharField(c.key, 'exceedText', c.exceedText || '');
+    const overdriveTxt = c.overdrive ? _fpCharField(c.key, 'overdriveText', c.overdrive.text || '') : '';
+    const exceedCostDisplay = c.canExceedAction === false ? '—' : _fpT('badge.gauge_cost', { count: c.exceedCost || 3 }, `${c.exceedCost || 3} Gauge`);
 
     return `
       <section class="fp-section">
         <div class="fp-section-head">
-          <h3 class="fp-section-title">Strategy &amp; Playstyle</h3>
-          <span class="fp-section-note">Kit threatens Range ${esc(stats.rangeDisplay)} · Peak at ${esc(stats.sweetSpotLabel)}</span>
+          <h3 class="fp-section-title">${esc(_fpT('fp.strategy_title', {}, 'Strategy & Playstyle'))}</h3>
+          <span class="fp-section-note">${esc(_fpT('fp.kit_threatens', { range: stats.rangeDisplay, peak: stats.sweetSpotLabel }, `Kit threatens Range ${stats.rangeDisplay} · Peak at ${stats.sweetSpotLabel}`))}</span>
         </div>
-        <p class="fp-blurb">${esc(c.blurb || '')}</p>
+        <p class="fp-blurb">${esc(blurbTxt)}</p>
         <div class="fp-abilities-grid">
           <div class="fp-ability-card">
             <div class="fp-ability-head">
-              <span class="fp-ability-label">Innate Ability</span>
-              <span class="fp-ability-sub">Normal Form</span>
+              <span class="fp-ability-label">${esc(_fpT('fp.innate_ability', {}, 'Innate Ability'))}</span>
+              <span class="fp-ability-sub">${esc(_fpT('fp.normal_form', {}, 'Normal Form'))}</span>
             </div>
-            <div class="fp-ability-text">${formatAbilityText(c.innateText)}</div>
+            <div class="fp-ability-text">${formatAbilityText(innateTxt)}</div>
           </div>
           <div class="fp-ability-card is-exceed">
             <div class="fp-ability-head">
-              <span class="fp-ability-label">Exceeded Ability</span>
-              <span class="fp-ability-sub">${esc(stats.exceedCostLabel)}</span>
+              <span class="fp-ability-label">${esc(_fpT('fp.exceeded_ability', {}, 'Exceeded Ability'))}</span>
+              <span class="fp-ability-sub">${esc(exceedCostDisplay)}</span>
             </div>
-            <div class="fp-ability-text">${formatAbilityText(c.exceedText)}</div>
+            <div class="fp-ability-text">${formatAbilityText(exceedTxt)}</div>
           </div>
           ${c.overdrive ? `
           <div class="fp-ability-card is-overdrive">
             <div class="fp-ability-head">
-              <span class="fp-ability-label">Overdrive Trigger</span>
-              <span class="fp-ability-sub">Start of Exceeded Turn</span>
+              <span class="fp-ability-label">${esc(_fpT('fp.overdrive_trigger', {}, 'Overdrive Trigger'))}</span>
+              <span class="fp-ability-sub">${esc(_fpT('fp.start_exceeded_turn', {}, 'Start of Exceeded Turn'))}</span>
             </div>
-            <div class="fp-ability-text">${formatAbilityText(c.overdrive.text)}</div>
+            <div class="fp-ability-text">${formatAbilityText(overdriveTxt)}</div>
           </div>` : ''}
         </div>
       </section>
 
       <section class="fp-section">
         <div class="fp-section-head">
-          <h3 class="fp-section-title">Full Fighter Stats</h3>
-          <span class="fp-section-note">Computed from ${stats.kit.length} unique kit cards</span>
+          <h3 class="fp-section-title">${esc(_fpT('fp.full_stats', {}, 'Full Fighter Stats'))}</h3>
+          <span class="fp-section-note">${esc(_fpT('fp.computed_from', { count: stats.kit.length }, `Computed from ${stats.kit.length} unique kit cards`))}</span>
         </div>
         <div class="fp-complexity-banner level-${diff.level}">
           <div class="fp-ratings-split">
             <div class="fp-rating-pane level-${cplx.level}" data-stat="complexity" data-rating-axis="complexity">
               <div class="fp-complexity-banner-head">
-                <span class="fp-complexity-title">Mechanical Complexity</span>
-                ${cplx.rank ? `<span class="fp-complexity-rank">Rank #${cplx.rank} / ${Object.keys(FIGHTER_COMPLEXITY).length}</span>` : ''}
+                <span class="fp-complexity-title">${esc(_fpT('fp.mechanical_complexity', {}, 'Mechanical Complexity'))}</span>
+                ${cplx.rank ? `<span class="fp-complexity-rank">${esc(_fpT('fp.rank_of', { rank: cplx.rank, total: Object.keys(FIGHTER_COMPLEXITY).length }, `Rank #${cplx.rank} / ${Object.keys(FIGHTER_COMPLEXITY).length}`))}</span>` : ''}
               </div>
               <div class="fp-rating-hero">
                 <div class="fp-rating-score-group">
                   <span class="fp-rating-score">${cplx.scoreFormatted}<span class="fp-core-unit">/5</span></span>
-                  <span class="fp-cplx-stars" aria-label="${cplx.scoreFormatted} out of 5 stars">${esc(cplx.stars)}</span>
+                  <span class="fp-cplx-stars" aria-label="${esc(_fpT('fp.stars_aria', { score: cplx.scoreFormatted }, `${cplx.scoreFormatted} out of 5 stars`))}">${esc(cplx.stars)}</span>
                 </div>
-                <span class="fp-rating-load-pill">${esc(cplx.tier)} Rules Load</span>
+                <span class="fp-rating-load-pill">${esc(_fpT('fp.rules_load', { tier: _fpTier(cplx.tier) }, `${cplx.tier} Rules Load`))}</span>
               </div>
               <div class="fp-rating-meter-row">
                 ${complexitySegmentsHTML(cplx.score, cplx.level)}
               </div>
-              <div class="fp-complexity-hook">${esc(cplx.hook)}</div>
+              <div class="fp-complexity-hook">${esc(_fpCharField(c.key, 'complexityHook', cplx.hook))}</div>
             </div>
 
             <div class="fp-rating-pane level-${diff.level}" data-stat="difficulty" data-rating-axis="difficulty">
               <div class="fp-complexity-banner-head">
-                <span class="fp-complexity-title">Play Difficulty</span>
-                ${diff.rank ? `<span class="fp-complexity-rank">Rank #${diff.rank} / ${Object.keys(FIGHTER_DIFFICULTY).length}</span>` : ''}
+                <span class="fp-complexity-title">${esc(_fpT('fp.play_difficulty', {}, 'Play Difficulty'))}</span>
+                ${diff.rank ? `<span class="fp-complexity-rank">${esc(_fpT('fp.rank_of', { rank: diff.rank, total: Object.keys(FIGHTER_DIFFICULTY).length }, `Rank #${diff.rank} / ${Object.keys(FIGHTER_DIFFICULTY).length}`))}</span>` : ''}
               </div>
               <div class="fp-rating-hero">
                 <div class="fp-rating-score-group">
                   <span class="fp-rating-score">${diff.scoreFormatted}<span class="fp-core-unit">/5</span></span>
-                  <span class="fp-cplx-stars" aria-label="${diff.scoreFormatted} out of 5 stars">${esc(diff.stars)}</span>
+                  <span class="fp-cplx-stars" aria-label="${esc(_fpT('fp.stars_aria', { score: diff.scoreFormatted }, `${diff.scoreFormatted} out of 5 stars`))}">${esc(diff.stars)}</span>
                 </div>
-                <span class="fp-rating-load-pill">${esc(diff.tier)} Pilot Load</span>
+                <span class="fp-rating-load-pill">${esc(_fpT('fp.pilot_load', { tier: _fpTier(diff.tier) }, `${diff.tier} Pilot Load`))}</span>
               </div>
               <div class="fp-rating-meter-row">
                 ${complexitySegmentsHTML(diff.score, diff.level)}
               </div>
-              <div class="fp-complexity-hook">${esc(diff.hook)}</div>
+              <div class="fp-complexity-hook">${esc(_fpCharField(c.key, 'difficultyHook', diff.hook))}</div>
             </div>
           </div>
           <div class="fp-divergence-bar delta-${esc(diff.deltaType)}">
-            <span class="fp-divergence-badge">Δ ${esc(diff.deltaFormatted)} <span class="fp-divergence-axis">(Difficulty − Complexity)</span></span>
-            <span class="fp-divergence-text">${esc(diff.divergenceLabel)}</span>
+            <span class="fp-divergence-badge">Δ ${esc(diff.deltaFormatted)} <span class="fp-divergence-axis">${esc(_fpT('fp.diff_minus_cplx', {}, '(Difficulty − Complexity)'))}</span></span>
+            <span class="fp-divergence-text">${esc(_fpT(`fp.divergence.${diff.deltaType}`, {}, diff.divergenceLabel))}</span>
           </div>
         </div>
 
         <div class="fp-core-stats">
           <div class="fp-core-cell">
-            <span class="fp-core-k">Life</span>
+            <span class="fp-core-k">${esc(_fpT('fp.life', {}, 'Life'))}</span>
             <span class="fp-core-v">${stats.life}</span>
-            <span class="fp-core-sub">Starting HP</span>
+            <span class="fp-core-sub">${esc(_fpT('fp.starting_hp', {}, 'Starting HP'))}</span>
           </div>
           <div class="fp-core-cell">
-            <span class="fp-core-k">Exceed Cost</span>
-            <span class="fp-core-v">${esc(stats.exceedCostLabel)}</span>
-            <span class="fp-core-sub">${c.canExceedAction === false ? (c.exceedIsPenalty ? 'Forced on reshuffle' : 'Via ability / card effect') : 'To flip Exceed'}</span>
+            <span class="fp-core-k">${esc(_fpT('fp.exceed_cost', {}, 'Exceed Cost'))}</span>
+            <span class="fp-core-v">${esc(exceedCostDisplay)}</span>
+            <span class="fp-core-sub">${esc(c.canExceedAction === false ? (c.exceedIsPenalty ? _fpT('fp.exceed_forced_reshuffle', {}, 'Forced on reshuffle') : _fpT('action.exceed_ability', {}, 'Via ability / card effect')) : _fpT('fp.to_flip_exceed', {}, 'To flip Exceed'))}</span>
           </div>
           <div class="fp-core-cell">
-            <span class="fp-core-k">Hand Limit</span>
+            <span class="fp-core-k">${esc(_fpT('fp.hand_limit', {}, 'Hand Limit'))}</span>
             <span class="fp-core-v">${stats.maxHand}</span>
-            <span class="fp-core-sub">${esc(stats.startHandSub)}</span>
+            <span class="fp-core-sub">${esc(_fpT('fp.start_hand_sub', { count: c.startHand || 5 }, `Start with ${c.startHand || 5}`))}</span>
           </div>
           <div class="fp-core-cell">
-            <span class="fp-core-k">Deck Size</span>
+            <span class="fp-core-k">${esc(_fpT('fp.deck_size', {}, 'Deck Size'))}</span>
             <span class="fp-core-v">${stats.totalCards}</span>
             <span class="fp-core-sub">${esc(deckSub)}</span>
           </div>
@@ -673,36 +707,36 @@ var FighterPreview = (() => {
 
         <div class="fp-kit-stats">
           <div class="fp-stat-box stat-rng">
-            <div class="fp-stat-head">${statIconSVG('rng')}<span>RNG</span></div>
+            <div class="fp-stat-head">${statIconSVG('rng')}<span>${esc(_fpT('stat.label.rng', {}, 'RNG'))}</span></div>
             <div class="fp-stat-val">${esc(stats.rangeDisplay)}</div>
-            <div class="fp-stat-sub">Best ${esc(stats.sweetSpotLabel)}</div>
+            <div class="fp-stat-sub">${esc(_fpT('fp.best_range', { peak: stats.sweetSpotLabel }, `Best ${stats.sweetSpotLabel}`))}</div>
           </div>
           <div class="fp-stat-box stat-pow">
-            <div class="fp-stat-head">${statIconSVG('pow')}<span>POW</span></div>
-            <div class="fp-stat-val">${stats.powMax} <span class="fp-stat-unit">max</span></div>
-            <div class="fp-stat-sub">Avg ${stats.powAvg}</div>
+            <div class="fp-stat-head">${statIconSVG('pow')}<span>${esc(_fpT('stat.label.pow', {}, 'POW'))}</span></div>
+            <div class="fp-stat-val">${stats.powMax} <span class="fp-stat-unit">${esc(_fpT('fp.max', {}, 'max'))}</span></div>
+            <div class="fp-stat-sub">${esc(_fpT('fp.avg', { val: stats.powAvg }, `Avg ${stats.powAvg}`))}</div>
           </div>
           <div class="fp-stat-box stat-spd">
-            <div class="fp-stat-head">${statIconSVG('spd')}<span>SPD</span></div>
-            <div class="fp-stat-val">${stats.spdMax} <span class="fp-stat-unit">max</span></div>
-            <div class="fp-stat-sub">Avg ${stats.spdAvg}</div>
+            <div class="fp-stat-head">${statIconSVG('spd')}<span>${esc(_fpT('stat.label.spd', {}, 'SPD'))}</span></div>
+            <div class="fp-stat-val">${stats.spdMax} <span class="fp-stat-unit">${esc(_fpT('fp.max', {}, 'max'))}</span></div>
+            <div class="fp-stat-sub">${esc(_fpT('fp.avg', { val: stats.spdAvg }, `Avg ${stats.spdAvg}`))}</div>
           </div>
           <div class="fp-stat-box stat-arm">
-            <div class="fp-stat-head">${statIconSVG('arm')}<span>ARM</span></div>
-            <div class="fp-stat-val">${stats.armMax} <span class="fp-stat-unit">max</span></div>
-            <div class="fp-stat-sub">${stats.armCards}/${stats.kit.length} cards</div>
+            <div class="fp-stat-head">${statIconSVG('arm')}<span>${esc(_fpT('stat.label.arm', {}, 'ARM'))}</span></div>
+            <div class="fp-stat-val">${stats.armMax} <span class="fp-stat-unit">${esc(_fpT('fp.max', {}, 'max'))}</span></div>
+            <div class="fp-stat-sub">${esc(_fpT('fp.n_of_total_cards', { n: stats.armCards, total: stats.kit.length }, `${stats.armCards}/${stats.kit.length} cards`))}</div>
           </div>
           <div class="fp-stat-box stat-grd">
-            <div class="fp-stat-head">${statIconSVG('grd')}<span>GRD</span></div>
-            <div class="fp-stat-val">${stats.grdMax} <span class="fp-stat-unit">max</span></div>
-            <div class="fp-stat-sub">${stats.grdCards}/${stats.kit.length} cards</div>
+            <div class="fp-stat-head">${statIconSVG('grd')}<span>${esc(_fpT('stat.label.grd', {}, 'GRD'))}</span></div>
+            <div class="fp-stat-val">${stats.grdMax} <span class="fp-stat-unit">${esc(_fpT('fp.max', {}, 'max'))}</span></div>
+            <div class="fp-stat-sub">${esc(_fpT('fp.n_of_total_cards', { n: stats.grdCards, total: stats.kit.length }, `${stats.grdCards}/${stats.kit.length} cards`))}</div>
           </div>
         </div>
 
         <div class="fp-range-chart">
           <div class="fp-range-chart-head">
-            <span class="fp-range-chart-title">Special &amp; Ultra Range Coverage</span>
-            <span class="fp-range-chart-sub">Unique attacks reaching each space</span>
+            <span class="fp-range-chart-title">${esc(_fpT('fp.range_coverage_title', {}, 'Special & Ultra Range Coverage'))}</span>
+            <span class="fp-range-chart-sub">${esc(_fpT('fp.range_coverage_sub', {}, 'Unique attacks reaching each space'))}</span>
           </div>
           <div class="fp-range-cols" style="grid-template-columns:repeat(${stats.rangeCoverage.length},minmax(0,1fr));">
             ${rangeBars}
@@ -714,8 +748,8 @@ var FighterPreview = (() => {
 
       <section class="fp-section">
         <div class="fp-section-head">
-          <h3 class="fp-section-title">Signature Cards</h3>
-          <button type="button" class="fp-inline-link-btn" onclick="FighterPreview.setTab('deck')">Review Full Deck (${stats.totalCards}) →</button>
+          <h3 class="fp-section-title">${esc(_fpT('fp.signature_cards', {}, 'Signature Cards'))}</h3>
+          <button type="button" class="fp-inline-link-btn" onclick="FighterPreview.setTab('deck')">${esc(_fpT('fp.review_full_deck', { count: stats.totalCards }, `Review Full Deck (${stats.totalCards}) →`))}</button>
         </div>
         <div class="fp-sig-list">${signatureRows}</div>
       </section>
@@ -726,10 +760,10 @@ var FighterPreview = (() => {
     const filter = state.deckFilter || 'all';
     const entries = getFilteredDeckEntries(stats.char.key, filter);
     const filters = [
-      { key: 'all', label: `All (${stats.totalCards})` },
-      { key: 'special', label: `Specials (${stats.specialsCopies})` },
-      { key: 'ultra', label: `Ultras (${stats.ultrasCopies})` },
-      { key: 'normal', label: `Normals (${stats.normalsCopies})` },
+      { key: 'all', label: _fpT('fp.filter_all', { count: stats.totalCards }, `All (${stats.totalCards})`) },
+      { key: 'special', label: _fpT('fp.filter_special', { count: stats.specialsCopies }, `Specials (${stats.specialsCopies})`) },
+      { key: 'ultra', label: _fpT('fp.filter_ultra', { count: stats.ultrasCopies }, `Ultras (${stats.ultrasCopies})`) },
+      { key: 'normal', label: _fpT('fp.filter_normal', { count: stats.normalsCopies }, `Normals (${stats.normalsCopies})`) },
     ];
 
     const filterButtons = filters.map(f => `
@@ -737,28 +771,34 @@ var FighterPreview = (() => {
     `).join('');
 
     const cardsHTML = entries.map(({ card, category }) => {
-      const typeLabel = category === 'ultra' ? 'Ultra' : (category === 'special' ? 'Special' : (category === 'unique' ? 'Unique' : 'Normal'));
+      const typeLabel = category === 'ultra'
+        ? _fpT('card.type_ultra', {}, 'Ultra')
+        : (category === 'special'
+          ? _fpT('card.type_special', {}, 'Special')
+          : (category === 'unique' ? _fpT('card.type_unique', {}, 'Unique') : _fpT('card.type_normal', {}, 'Normal')));
       const boostSummary = card.boost
-        ? (typeof boostEffectSummary === 'function' ? boostEffectSummary(card) : (card.boostText || ''))
-        : 'No Boost';
-      const boostCost = (card.boost && card.boost.force) ? `[${card.boost.force}F] ` : '';
+        ? _fpCardBoostText(card, typeof boostEffectSummary === 'function' ? boostEffectSummary(card) : (card.boostText || ''))
+        : _fpT('card.no_boost', {}, 'No Boost');
+      const boostCost = (card.boost && card.boost.force) ? `[${card.boost.force}${_fpT('badge.force_short', {}, 'F')}] ` : '';
       const boostFlags = [
-        card.boost && card.boost.continuous ? 'Continuous' : '',
-        card.boost && card.boost.cancelable ? 'Cancelable' : '',
+        card.boost && card.boost.continuous ? _fpT('keyword.continuous', {}, 'Continuous') : '',
+        card.boost && card.boost.cancelable ? _fpT('keyword.cancelable', {}, 'Cancelable') : '',
       ].filter(Boolean).join(' · ');
+      const cardAttackTxt = _fpCardText(card, card.text || '') || _fpT('card.standard_strike', {}, 'Standard strike.');
+      const cardCritTxt = _fpCardCritText(card, card.criticalText || '');
       return `<button type="button" class="fp-deck-card type-${esc(category)}" onclick="FighterPreview.inspectCard('${esc(card.key)}', '${esc(filter)}')">
         <div class="fp-deck-card-head">
           <div class="fp-deck-card-title-wrap">
-            <span class="fp-deck-card-name">${esc(card.name)}</span>
-            <span class="fp-deck-card-meta">${typeLabel} · ${esc(cardCopyLabel(card))}${card.type === 'ultra' && card.gaugeCost != null ? ` · ${card.gaugeCost} Gauge` : ''}${card.forceCost ? ` · ${card.forceCost} Force` : ''}</span>
+            <span class="fp-deck-card-name">${esc(_fpCardName(card, card.name))}</span>
+            <span class="fp-deck-card-meta">${esc(typeLabel)} · ${esc(cardCopyLabel(card))}${card.type === 'ultra' && card.gaugeCost != null ? ` · ${esc(_fpT('badge.gauge_cost', { count: card.gaugeCost }, `${card.gaugeCost} Gauge`))}` : ''}${card.forceCost ? ` · ${esc(_fpT('badge.force_cost', { count: card.forceCost }, `${card.forceCost} Force`))}` : ''}</span>
           </div>
-          <span class="fp-deck-inspect-cue">Full card ›</span>
+          <span class="fp-deck-inspect-cue">${esc(_fpT('fp.full_card', {}, 'Full card ›'))}</span>
         </div>
         <div class="fp-deck-card-stats">${statLine(card)}</div>
-        <div class="fp-deck-card-text">${boldCardKeywords(esc(card.text || 'Standard strike.'))}</div>
-        ${card.criticalText ? `<div class="fp-deck-card-crit">${boldCardKeywords(esc(card.criticalText))}</div>` : ''}
+        <div class="fp-deck-card-text">${boldCardKeywords(esc(cardAttackTxt))}</div>
+        ${cardCritTxt ? `<div class="fp-deck-card-crit">${boldCardKeywords(esc(cardCritTxt))}</div>` : ''}
         <div class="fp-deck-card-boost">
-          <span class="fp-deck-boost-head">Boost${boostFlags ? ` (${boostFlags})` : ''}</span>
+          <span class="fp-deck-boost-head">${esc(_fpT('card.boost_headline', {}, 'Boost'))}${boostFlags ? ` (${esc(boostFlags)})` : ''}</span>
           <span class="fp-deck-boost-body">${esc(boostCost + boostSummary)}</span>
         </div>
       </button>`;
@@ -767,8 +807,8 @@ var FighterPreview = (() => {
     return `
       <section class="fp-section fp-deck-section">
         <div class="fp-deck-toolbar">
-          <div class="fp-filter-group" role="group" aria-label="Filter deck cards">${filterButtons}</div>
-          <span class="fp-deck-hint">Click any card for full Strike &amp; Boost text</span>
+          <div class="fp-filter-group" role="group" aria-label="${esc(_fpT('fp.filter_aria', {}, 'Filter deck cards'))}">${filterButtons}</div>
+          <span class="fp-deck-hint">${esc(_fpT('fp.deck_hint', {}, 'Click any card for full Strike & Boost text'))}</span>
         </div>
         <div class="fp-deck-grid">${cardsHTML}</div>
       </section>
@@ -784,54 +824,58 @@ var FighterPreview = (() => {
     const entry = entries[idx];
     const c = entry.card;
     const typeKey = c.type || entry.category || 'normal';
-    const typeLabel = typeKey.toUpperCase();
+    const typeLabel = _fpT(`card.type_${typeKey}`, {}, typeKey).toUpperCase();
     const charName = CHARACTERS[state.charKey] ? CHARACTERS[state.charKey].name : '';
     const hasPrev = entries.length > 1;
     const hasNext = entries.length > 1;
+    const dispName = _fpCardName(c, c.name);
+    const dispText = _fpCardText(c, c.text || '') || _fpT('card.standard_strike_full', {}, 'Standard strike (no additional effect text).');
+    const dispCrit = _fpCardCritText(c, c.criticalText || '');
+    const dispBoost = _fpCardBoostText(c, c.boostText || '') || _fpT('card.no_boost_effect', {}, 'No Boost effect.');
 
     return `<div class="fp-card-detail-backdrop" onclick="if(event.target===this) FighterPreview.closeCardDetail()">
-      <div class="full-card-modal ${esc(typeKey)}" role="dialog" aria-modal="true" aria-label="${esc(c.name)} full card details">
+      <div class="full-card-modal ${esc(typeKey)}" role="dialog" aria-modal="true" aria-label="${esc(_fpT('fp.full_card_aria', { name: dispName }, `${dispName} full card details`))}">
         <div class="full-card-top-bar">
           <div class="full-card-type-group">
-            <span class="full-card-type-pill ${esc(typeKey)}">${typeLabel}</span>
+            <span class="full-card-type-pill ${esc(typeKey)}">${esc(typeLabel)}</span>
             <span class="full-card-source">${esc(charName)} · ${esc(cardCopyLabel(c))}</span>
           </div>
-          <button type="button" class="full-card-close-x" onclick="FighterPreview.closeCardDetail()" aria-label="Close card detail">✕</button>
+          <button type="button" class="full-card-close-x" onclick="FighterPreview.closeCardDetail()" aria-label="${esc(_fpT('fp.close_card_detail', {}, 'Close card detail'))}">✕</button>
         </div>
 
         <div class="full-card-strike-half">
           <div class="full-card-title-row">
-            <h2 class="full-card-name">${esc(c.name)}</h2>
+            <h2 class="full-card-name">${esc(dispName)}</h2>
             ${gaugeCostBadge(c)}${typeof attackForceCostBadge === 'function' ? attackForceCostBadge(c) : ''}
           </div>
           <div class="full-card-stats-grid">${statLine(c, { showFullLabel: true, extraClass: 'stat-pill-lg' })}</div>
           <div class="full-card-strike-body">
-            ${boldCardKeywords(esc(c.text || 'Standard strike (no additional effect text).'))}
+            ${boldCardKeywords(esc(dispText))}
           </div>
-          ${c.criticalText ? `<div class="full-card-crit-box">${boldCardKeywords(esc(c.criticalText))}</div>` : ''}
+          ${dispCrit ? `<div class="full-card-crit-box">${boldCardKeywords(esc(dispCrit))}</div>` : ''}
         </div>
 
         <div class="full-card-split" aria-hidden="true">
           <span class="full-card-split-line"></span>
-          <span class="full-card-split-tag">BOOST HALF</span>
+          <span class="full-card-split-tag">${esc(_fpT('fp.boost_half', {}, 'BOOST HALF'))}</span>
           <span class="full-card-split-line"></span>
         </div>
 
         <div class="full-card-boost-half">
           ${boostHeadline(c)}
           <div class="full-card-boost-body">
-            ${forceCostBadge(c)}${boldCardKeywords(esc(c.boostText || 'No Boost effect.'))}
+            ${forceCostBadge(c)}${boldCardKeywords(esc(dispBoost))}
           </div>
         </div>
 
         <div class="full-card-footer">
           <div class="full-card-actions">
-            <button type="button" class="full-card-action-btn close-btn" onclick="FighterPreview.stepCardDetail(-1)" ${hasPrev ? '' : 'disabled'}>← Prev</button>
+            <button type="button" class="full-card-action-btn close-btn" onclick="FighterPreview.stepCardDetail(-1)" ${hasPrev ? '' : 'disabled'}>${esc(_fpT('fp.prev_card', {}, '← Prev'))}</button>
             <span class="fp-card-counter">${idx + 1} / ${entries.length}</span>
-            <button type="button" class="full-card-action-btn close-btn" onclick="FighterPreview.stepCardDetail(1)" ${hasNext ? '' : 'disabled'}>Next →</button>
-            <button type="button" class="full-card-action-btn strike-btn" onclick="FighterPreview.closeCardDetail()">Back to Fighter</button>
+            <button type="button" class="full-card-action-btn close-btn" onclick="FighterPreview.stepCardDetail(1)" ${hasNext ? '' : 'disabled'}>${esc(_fpT('fp.next_card', {}, 'Next →'))}</button>
+            <button type="button" class="full-card-action-btn strike-btn" onclick="FighterPreview.closeCardDetail()">${esc(_fpT('fp.back_to_fighter', {}, 'Back to Fighter'))}</button>
           </div>
-          <div class="full-card-hint">Use <b>←</b> / <b>→</b> to browse deck · <b>Esc</b> to return</div>
+          <div class="full-card-hint">${_fpT('fp.card_nav_hint', {}, 'Use <b>←</b> / <b>→</b> to browse deck · <b>Esc</b> to return')}</div>
         </div>
       </div>
     </div>`;
@@ -869,14 +913,14 @@ var FighterPreview = (() => {
     const isAi = state.role === 'ai';
     const isRecommended = typeof RECOMMENDED_BEGINNER_KEYS !== 'undefined' && RECOMMENDED_BEGINNER_KEYS.includes(c.key);
     const matchupText = isAi && typeof pendingChar !== 'undefined' && pendingChar && CHARACTERS[pendingChar]
-      ? `Opponent vs. ${CHARACTERS[pendingChar].name}`
-      : (isAi ? 'CPU Opponent' : 'Your Fighter');
+      ? _fpT('fp.opponent_vs', { name: CHARACTERS[pendingChar].name }, `Opponent vs. ${CHARACTERS[pendingChar].name}`)
+      : (isAi ? _fpT('fp.cpu_opponent', {}, 'CPU Opponent') : _fpT('fp.your_fighter', {}, 'Your Fighter'));
     const kickerParts = [
       matchupText,
       stats.season,
-      stats.seasonMechanic,
+      _fpT(`fp.mechanic.${stats.seasonKey}`, {}, stats.seasonMechanic),
     ];
-    if (isRecommended) kickerParts.push('Recommended');
+    if (isRecommended) kickerParts.push(_fpT('roster.recommended', {}, 'Recommended'));
 
     const rosterOrder = getOrderedRosterKeys();
     const rosterIdx = Math.max(0, rosterOrder.indexOf(c.key));
@@ -890,19 +934,19 @@ var FighterPreview = (() => {
     const nextFighterName = (CHARACTERS[nextKey] && CHARACTERS[nextKey].name) || nextKey;
 
     const confirmLabel = isAi
-      ? `Select ${c.name} as Opponent →`
-      : `Select ${c.name} →`;
-    const backLabel = isAi ? '← Back to Opponents' : '← Back to Roster';
+      ? _fpT('fp.select_opponent', { name: c.name }, `Select ${c.name} as Opponent →`)
+      : _fpT('fp.select_fighter', { name: c.name }, `Select ${c.name} →`);
+    const backLabel = isAi ? _fpT('fp.back_opponents', {}, '← Back to Opponents') : _fpT('fp.back_roster', {}, '← Back to Roster');
     const switchBtnLabel = state.activeTab === 'profile'
-      ? `Review Deck (${stats.totalCards})`
-      : '← Profile & Stats';
+      ? _fpT('fp.review_deck', { count: stats.totalCards }, `Review Deck (${stats.totalCards})`)
+      : _fpT('fp.back_profile', {}, '← Profile & Stats');
     const switchTarget = state.activeTab === 'profile' ? 'deck' : 'profile';
 
     const popout = resolvePopoutData(c.key);
     const popoutCls = popout ? ' has-popout' : '';
 
     overlay.innerHTML = `
-      <div class="fp-modal role-${isAi ? 'ai' : 'human'} season-${stats.seasonKey} cplx-level-${cplx.level}${popoutCls}" role="dialog" aria-modal="true" aria-label="${esc(c.name)} fighter card">
+      <div class="fp-modal role-${isAi ? 'ai' : 'human'} season-${stats.seasonKey} cplx-level-${cplx.level}${popoutCls}" role="dialog" aria-modal="true" aria-label="${esc(_fpT('fp.modal_aria', { name: c.name }, `${c.name} fighter card`))}">
         <div class="fp-top-energy-beam" aria-hidden="true"></div>
         <div class="fp-portrait-col${popoutCls}">
           ${portraitStageHTML(stats, popout)}
@@ -916,18 +960,18 @@ var FighterPreview = (() => {
               <h2 class="fp-name">${esc(c.name)}</h2>
             </div>
             <div class="fp-header-actions">
-              <div class="fp-fighter-stepper" role="group" aria-label="Browse fighters">
-                <button type="button" class="fp-step-fighter-btn fp-prev-fighter-btn" data-action="prev-fighter" onclick="FighterPreview.prevFighter()" aria-label="Previous Fighter: ${esc(prevFighterName)}" title="Previous Fighter: ${esc(prevFighterName)} (←)">← Previous Fighter</button>
-                <span class="fp-roster-counter" aria-label="Fighter ${rosterIdx + 1} of ${rosterOrder.length}">${rosterIdx + 1} / ${rosterOrder.length}</span>
-                <button type="button" class="fp-step-fighter-btn fp-next-fighter-btn" data-action="next-fighter" onclick="FighterPreview.nextFighter()" aria-label="Next Fighter: ${esc(nextFighterName)}" title="Next Fighter: ${esc(nextFighterName)} (→)">Next Fighter →</button>
+              <div class="fp-fighter-stepper" role="group" aria-label="${esc(_fpT('fp.browse_fighters', {}, 'Browse fighters'))}">
+                <button type="button" class="fp-step-fighter-btn fp-prev-fighter-btn" data-action="prev-fighter" onclick="FighterPreview.prevFighter()" aria-label="${esc(_fpT('fp.prev_fighter_aria', { name: prevFighterName }, `Previous Fighter: ${prevFighterName}`))}" title="${esc(_fpT('fp.prev_fighter_title', { name: prevFighterName }, `Previous Fighter: ${prevFighterName} (←)`))}">${esc(_fpT('fp.prev_fighter', {}, '← Previous Fighter'))}</button>
+                <span class="fp-roster-counter" aria-label="${esc(_fpT('fp.roster_counter_aria', { current: rosterIdx + 1, total: rosterOrder.length }, `Fighter ${rosterIdx + 1} of ${rosterOrder.length}`))}">${rosterIdx + 1} / ${rosterOrder.length}</span>
+                <button type="button" class="fp-step-fighter-btn fp-next-fighter-btn" data-action="next-fighter" onclick="FighterPreview.nextFighter()" aria-label="${esc(_fpT('fp.next_fighter_aria', { name: nextFighterName }, `Next Fighter: ${nextFighterName}`))}" title="${esc(_fpT('fp.next_fighter_title', { name: nextFighterName }, `Next Fighter: ${nextFighterName} (→)`))}">${esc(_fpT('fp.next_fighter', {}, 'Next Fighter →'))}</button>
               </div>
-              <button type="button" class="fp-close-btn" onclick="FighterPreview.close()" aria-label="Close fighter card">✕</button>
+              <button type="button" class="fp-close-btn" onclick="FighterPreview.close()" aria-label="${esc(_fpT('fp.close_modal', {}, 'Close fighter card'))}">✕</button>
             </div>
           </header>
 
-          <div class="fp-tabs" role="tablist" aria-label="Fighter card sections">
-            <button type="button" class="fp-tab-btn${state.activeTab === 'profile' ? ' active' : ''}" role="tab" aria-selected="${state.activeTab === 'profile' ? 'true' : 'false'}" onclick="FighterPreview.setTab('profile')">Profile &amp; Stats</button>
-            <button type="button" class="fp-tab-btn${state.activeTab === 'deck' ? ' active' : ''}" role="tab" aria-selected="${state.activeTab === 'deck' ? 'true' : 'false'}" onclick="FighterPreview.setTab('deck')">Deck Review (${stats.totalCards})</button>
+          <div class="fp-tabs" role="tablist" aria-label="${esc(_fpT('fp.tabs_aria', {}, 'Fighter card sections'))}">
+            <button type="button" class="fp-tab-btn${state.activeTab === 'profile' ? ' active' : ''}" role="tab" aria-selected="${state.activeTab === 'profile' ? 'true' : 'false'}" onclick="FighterPreview.setTab('profile')">${esc(_fpT('fp.tab_profile', {}, 'Profile & Stats'))}</button>
+            <button type="button" class="fp-tab-btn${state.activeTab === 'deck' ? ' active' : ''}" role="tab" aria-selected="${state.activeTab === 'deck' ? 'true' : 'false'}" onclick="FighterPreview.setTab('deck')">${esc(_fpT('fp.tab_deck', { count: stats.totalCards }, `Deck Review (${stats.totalCards})`))}</button>
           </div>
 
           <div class="fp-body" id="fpBodyScroll">
@@ -1066,6 +1110,7 @@ var FighterPreview = (() => {
 
   function isOpen() { return !!state.isOpen; }
   function isCardDetailOpen() { return !!(state.isOpen && state.inspectedCardKey); }
+  function rerenderIfOpen() { if (state.isOpen) renderPreview(); }
   function getState() { return { ...state }; }
 
   return {
@@ -1084,6 +1129,7 @@ var FighterPreview = (() => {
     stepCardDetail,
     isOpen,
     isCardDetailOpen,
+    rerenderIfOpen,
     getState,
     computeFighterStats,
     getDeckEntries,

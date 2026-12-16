@@ -407,6 +407,57 @@ export function resolveStrikeYield(
       return bestForce > 0 ? { uids: bestUids } : { uids: [] };
     }
 
+    case 'optional_kunai_spend': {
+      const maxSpend = req.max || 0;
+      if (maxSpend <= 0) return { amount: 0 };
+      if (req.timing === 'before') {
+        const dist = typeof req.dist === 'number' ? req.dist : Math.abs(player.pos - opp.pos);
+        const minR = Array.isArray(req.cardRange) ? req.cardRange[0] : 1;
+        const maxR = Array.isArray(req.cardRange) ? req.cardRange[1] : 1;
+        const rangePer = Number(req.rangeMaxPer) || 0;
+        if (dist < minR) return { amount: 0 };
+        let minForRange = 0;
+        if (dist > maxR) {
+          if (rangePer <= 0 || dist > maxR + maxSpend * rangePer) return { amount: 0 };
+          minForRange = Math.ceil((dist - maxR) / rangePer);
+        }
+        const powPer = Number(req.powPer) || 0;
+        if (powPer <= 0) return { amount: minForRange };
+        const curPow = Number(req.currentPow) || 0;
+        const defArm = Number(req.defenderArm) || 0;
+        const defGrd = Number(req.defenderGrd) || 0;
+        const defLife = Math.max(1, Number(req.defenderLife) || opp.life);
+        const stunImmune = !!req.defenderStunImmune;
+        const isFirst = !!req.isFirstActivation;
+        const oppHpSlope = 1.0 + 4.5 / (defLife + 4.0);
+        let best = minForRange;
+        let bestNet = -Infinity;
+        for (let k = minForRange; k <= maxSpend; k++) {
+          const dealt = Math.max(0, curPow + k * powPer - defArm);
+          const lethalBonus = dealt >= defLife ? 10_000 : 0;
+          const stunBonus = isFirst && !stunImmune && dealt > defGrd ? 2.6 : 0;
+          const net = lethalBonus + stunBonus + Math.min(dealt, defLife) * oppHpSlope - k * 0.55;
+          if (net > bestNet + 1e-9) {
+            bestNet = net;
+            best = k;
+          }
+        }
+        return { amount: best };
+      }
+      if (req.timing === 'hit') {
+        const defLife = Number(req.defenderLife ?? opp.life);
+        if (defLife <= 0) return { amount: 0 };
+        if (req.grantsAdvantage) return { amount: 1 };
+        const lifeLossPer = Number(req.lifeLossPer) || 0;
+        if (lifeLossPer > 0) {
+          const needLethal = Math.ceil(defLife / lifeLossPer);
+          if (needLethal <= maxSpend) return { amount: needLethal };
+          return { amount: maxSpend };
+        }
+      }
+      return { amount: 0 };
+    }
+
     case 'optional_force_spend_pow': {
       // C. Viper Temple Massage / Thunder Knuckle, Blanka Wild Fang, E. Honda Hundred Hand Slap
       if (req.timing === 'before' && req.inRange === false) return { uids: [], amount: 0 };
@@ -537,6 +588,35 @@ export function resolveStrikeYield(
     case 'may_exceed_choice': {
       // Free 0-Gauge Exceed (e.g., Leo Whitefang Innate on Stun)
       if (charDef && charDef.exceedIsPenalty) return false;
+      return true;
+    }
+
+    case 'wind_enhanced_choice': {
+      if (canClone) {
+        const phiKeep = scoreYieldOnForwardClone(engine, req.playerId, charactersMap, () => {});
+        const phiBurn = scoreYieldOnForwardClone(engine, req.playerId, charactersMap, (_s, simP) => {
+          simP.whirlwindPos = null;
+        });
+        if (phiKeep !== null && phiBurn !== null) {
+          return phiBurn + (req.hasCritical ? 1.5 : 0.65) >= phiKeep;
+        }
+      }
+      return !!req.hasCritical || (opp.life ?? 30) <= 6;
+    }
+
+    case 'place_whirlwind': {
+      const spaces = Array.isArray((req as Record<string, any>).validSpaces)
+        ? ((req as Record<string, any>).validSpaces as number[])
+        : [];
+      if (spaces.length === 0) return player.pos;
+      // Place 1 space ahead of Rashid so he can immediately surf it next action
+      const dir = opp.pos >= player.pos ? 1 : -1;
+      const preferred = player.pos + dir;
+      if (spaces.includes(preferred)) return preferred;
+      return spaces[0];
+    }
+
+    case 'altair_consume_whirlwind': {
       return true;
     }
 

@@ -180,12 +180,31 @@ export type TrainerMode =
   | 'mulligan_select'
   | 'mid_strike_choice';
 
+export interface TrainerI18nSpec {
+  readonly key: string;
+  readonly params?: Record<string, unknown>;
+}
+
+export interface TrainerStrikeActionSpec {
+  readonly kind: string;
+  readonly cardKey?: string | null;
+  readonly cardFallback?: string;
+  readonly fromChargedCard?: boolean;
+  readonly spendCrit?: boolean;
+  readonly faceUp?: boolean;
+  readonly spendSetTimeOption?: boolean;
+  readonly fuhaSpent?: number;
+  readonly kunaiMode?: 'none' | 'pow' | 'spd' | 'both';
+}
+
 export interface TrainerAlternative {
   readonly label: string;
   readonly ev: number;
   readonly winEstimate: number;
   readonly share?: number;
   readonly payload?: NeutralActionPayload | StrikeAction;
+  readonly actionSpec?: TrainerStrikeActionSpec;
+  readonly labelSpec?: TrainerI18nSpec;
 }
 
 export interface TrainerAdviceOptions {
@@ -227,7 +246,17 @@ export interface TrainerAdviceResult {
     readonly bestEv: number;
     readonly evDelta: number;
     readonly grade: 'Optimal' | 'Good' | 'Inaccuracy' | 'Blunder';
+    readonly gradeKey?: 'optimal' | 'good' | 'inaccuracy' | 'blunder';
+    readonly playedSpec?: TrainerStrikeActionSpec;
+    readonly optimalSpec?: TrainerStrikeActionSpec;
   } | null;
+  readonly contextSpec?: TrainerI18nSpec;
+  readonly headlineSpec?: TrainerI18nSpec;
+  readonly exactPlaySpec?: TrainerI18nSpec;
+  readonly whySpec?: TrainerI18nSpec;
+  readonly reasonSpecs?: readonly TrainerI18nSpec[];
+  readonly breakpointSpecs?: readonly TrainerI18nSpec[];
+  readonly actionSpec?: TrainerStrikeActionSpec;
 }
 
 export function resolveTierConfig(tier: DifficultyTier = 'champion'): DifficultyTierConfig {

@@ -44,6 +44,7 @@ export interface PublicPlayerSnapshot {
   readonly extraActionsRemaining?: number;
   readonly astralState?: 'none' | 'out_of_play' | 'pending' | 'in_hand' | 'public';
   readonly eddiePos?: number | null;
+  readonly whirlwindPos?: number | null;
   readonly hasChargedCard?: boolean;
   readonly chargedCardKey?: string | null;
   readonly fuhaKeys?: readonly string[];

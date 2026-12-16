@@ -49,6 +49,7 @@ export const ALLOWED_CARD_HOOK_KEYS = new Set([
   'before',
   'beforeInteractiveMove',
   'beforeOptionalForceSpendForPow',
+  'beforeOptionalKunaiSpend',
   'blocksOpponentPassThrough',
   'bonusIfSideSwapped',
   'doublePositivePowBonuses',
@@ -57,6 +58,7 @@ export const ALLOWED_CARD_HOOK_KEYS = new Set([
   'goesToGaugeEvenOnMiss',
   'hit',
   'hitImmuneToFasterAttacks',
+  'hitOptionalKunaiSpend',
   'ignoreArmor',
   'ignoreGuard',
   'interactiveAfter',
@@ -118,6 +120,7 @@ export const ALLOWED_BOOST_KEYS = new Set([
   'discardsOppBoost',
   'doublePositivePowBonuses',
   'drawIfOpponentStunnedThisStrike',
+  'drawOnPassThrough',
   'expireToGaugeAfterTurns',
   'expireToGaugeAtStartOfNextTurn',
   'force',
@@ -166,6 +169,40 @@ export const ALLOWED_BOOST_KEYS = new Set([
   'toGaugeIfWasHitThisStrike',
   'toGaugeInstead',
   'triggersStrike',
+  'wallJumpEdgeBonus',
+]);
+
+export const ALLOWED_FUHA_KEYS = new Set([
+  'statMods',
+  'rangeMaxBonus',
+  'ignoreArmor',
+  'after',
+]);
+
+export const ALLOWED_CHAR_KEYS = new Set([
+  'action', 'actionForceCost', 'actionStrikeHitHook', 'actionStrikePowBonus',
+  'attackAfterHook', 'attackBeforeHook', 'attackHitHook', 'attackRangeBonus',
+  'attackStatMods', 'blurb', 'canExceedAction', 'canGoFaceUp', 'cardCleanupFor',
+  'changeCardsForceBonus', 'chargedStatBonus', 'edgePushLifeLoss', 'exceedCost',
+  'exceedIsPenalty', 'exceedText', 'exceededSideSwapHit',
+  'extraCriticalStatsIfOpponentAtRange1', 'faceUpStatBonus', 'freeCriticalMinRange',
+  'freePassThroughMove', 'gaugeCostsFree', 'gaugeIsBoostArmory',
+  'grantsMutualCriticalPow', 'hasChargeZone', 'hasFuha', 'hasKunai', 'innateText',
+  'invalidStrikeCard', 'isCustom', 'isStreetFighter', 'key', 'lowHandThreshold',
+  'maxHandSize', 'maxKunai', 'mayRetreatAfterBoost', 'mayStrikeAfterChangeCards',
+  'mayStrikeAfterContinuousBoost', 'mayStrikeOnMovePassThrough', 'multiCancelBurst',
+  'name', 'normals', 'normalsAfterHook', 'normalsHitHook', 'normalsRangeBonus',
+  'normalsRangeMinBonus', 'normalsStatMods', 'onAfterStrike', 'onCancel',
+  'onEndOfTurnDraw', 'onExceed', 'onPassThroughOpponent', 'onReshuffle',
+  'onStartingHand', 'onStrikeCleanup', 'onWasHitAtRange1',
+  'optionalExceedLifeThreshold', 'overdrive', 'overdrivePreference', 'persona',
+  'powBonusIfCanceledThisTurn', 'preferredExceedReserveGauge',
+  'prefersRangeDiversity', 'rangeConditionalStatBonus', 'revertOnNonStrikeTurn',
+  'sealsUltras', 'selfMoveCap', 'setTimeOption', 'sideSwapRangeInclude',
+  'silhouettePose', 'specials', 'specialsRangeFromEddie',
+  'specialsUltrasStatModsIfAtEdge', 'startingKunai', 'stunGatedPayoff', 'ultraCostAdjust',
+  'usesEddie', 'usesWhirlwind', 'wildSwingCriticalStatMods', 'wildSwingDeckPurge',
+  'wildSwingStatMods',
 ]);
 
 export const ALLOWED_BOOST_CHOICE_KINDS = new Set([
@@ -185,6 +222,7 @@ export const ALLOWED_BOOST_CHOICE_KINDS = new Set([
   'teleport_space',
   'optional_hand_to_gauge',
   'opp_hand_discard',
+  'whirlwind_scouter',
 ]);
 
 const DEFERRED_CRITICAL_ALLOWLIST = new Set(['chunli:lightning_legs']);
@@ -246,6 +284,38 @@ function validateCard(card, loc, errors) {
         const ch = card.boost.choice;
         if (!ch || typeof ch !== 'object' || Array.isArray(ch) || !ALLOWED_BOOST_CHOICE_KINDS.has(ch.kind)) {
           errors.push(`${id}: boost.choice must be { kind } with a valid kind (got ${JSON.stringify(ch)})`);
+        } else {
+          if (ch.kind === 'deck_arrange') {
+            if (!Number.isInteger(ch.count) || ch.count < 1) {
+              errors.push(`${id}: boost.choice (deck_arrange) requires positive integer count`);
+            }
+            if (ch.pickToHand !== undefined && (!Number.isInteger(ch.pickToHand) || ch.pickToHand < 0)) {
+              errors.push(`${id}: boost.choice (deck_arrange) pickToHand must be a non-negative integer`);
+            }
+          } else if (ch.kind === 'teleport_space') {
+            if (!Number.isInteger(ch.maxDist) || ch.maxDist < 1) {
+              errors.push(`${id}: boost.choice (teleport_space) requires positive integer maxDist`);
+            }
+          } else if (ch.kind === 'self_move_up_to') {
+            if (!Number.isInteger(ch.max) || ch.max < 1) {
+              errors.push(`${id}: boost.choice (self_move_up_to) requires positive integer max`);
+            }
+          } else if (ch.kind === 'self_advance') {
+            if (!Number.isInteger(ch.min) || ch.min < 0 || !Number.isInteger(ch.max) || ch.max < ch.min) {
+              errors.push(`${id}: boost.choice (self_advance) requires integer min >= 0 and max >= min`);
+            }
+          }
+        }
+      }
+    }
+  }
+  if (card.fuha !== undefined) {
+    if (!card.fuha || typeof card.fuha !== 'object' || Array.isArray(card.fuha)) {
+      errors.push(`${id}: fuha must be a plain object`);
+    } else {
+      for (const key of Object.keys(card.fuha)) {
+        if (!ALLOWED_FUHA_KEYS.has(key)) {
+          errors.push(`${id}: disallowed fuha key "${key}"`);
         }
       }
     }
@@ -271,8 +341,8 @@ function validateCard(card, loc, errors) {
     if (!isCont && card.boostText.startsWith('[+]')) {
       errors.push(`${id}: non-continuous boostText must not start with "[+]"`);
     }
-    if (/â€”/.test(card.boostText)) {
-      errors.push(`${id}: boostText must not include flavor-name em-dash ("â€”")`);
+    if (/\u2014/.test(card.boostText)) {
+      errors.push(`${id}: boostText must not include flavor-name em-dash ("\u2014")`);
     }
   }
   for (const field of ['text', 'boostText', 'criticalText']) {
@@ -294,6 +364,14 @@ export function validateCardCatalog({ NORMALS, GG_NORMALS, CHARACTERS }) {
     errors.push('CHARACTERS must be an object');
   } else {
     for (const [charKey, charDef] of Object.entries(CHARACTERS)) {
+      for (const ck of Object.keys(charDef)) {
+        if (!ALLOWED_CHAR_KEYS.has(ck)) {
+          errors.push(`CHARACTERS.${charKey}: disallowed character key "${ck}"`);
+        }
+      }
+      if (charDef.key !== charKey) {
+        errors.push(`CHARACTERS.${charKey}.key must equal "${charKey}" (got ${JSON.stringify(charDef.key)})`);
+      }
       if (charDef.canGoFaceUp !== undefined && typeof charDef.canGoFaceUp !== 'function') {
         errors.push(`CHARACTERS.${charKey}.canGoFaceUp must be a function when present`);
       }
@@ -335,7 +413,17 @@ export function validateCardCatalog({ NORMALS, GG_NORMALS, CHARACTERS }) {
       if (!Array.isArray(charDef.specials)) {
         errors.push(`CHARACTERS.${charKey}.specials must be an array`);
       } else {
-        charDef.specials.forEach((c, i) => validateCard(c, `CHARACTERS.${charKey}.specials[${i}]`, errors));
+        charDef.specials.forEach((c, i) => {
+          validateCard(c, `CHARACTERS.${charKey}.specials[${i}]`, errors);
+          if (c && typeof c === 'object') {
+            if ((c.fuha || c.allowsExtraFuhaSpend || (c.boost && c.boost.toFuhaInstead)) && !charDef.hasFuha) {
+              errors.push(`CHARACTERS.${charKey}.specials[${i}] (${c.key}): uses Fuha mechanic without charDef.hasFuha`);
+            }
+            if (c.hooks && (c.hooks.fromChargedCardStatMods || c.hooks.conditionalTriggersStrikeIfCharged) && !charDef.hasChargeZone) {
+              errors.push(`CHARACTERS.${charKey}.specials[${i}] (${c.key}): uses Charge mechanic without charDef.hasChargeZone`);
+            }
+          }
+        });
       }
       for (const field of ['innateText', 'exceedText']) {
         const txt = charDef[field];

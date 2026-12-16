@@ -207,3 +207,7 @@ _Avoid_: Translation fork, inline bilingual card, runtime JSON pack
 **Structured Log Spec**:
 A language-neutral `{ key, params }` descriptor attached to a **Match Event** alongside canonical English fallback text so the Fight Log can re-render historical entries live when switching languages.
 _Avoid_: Formatted log string, translated event
+
+**Board Token**:
+An arena-bound non-fighter entity (such as Zato-1's Eddie or Rashid's Whirlwind) occupying an **Arena Space** that does not block movement, may share a space with either fighter, and is placed or moved solely by character or card rules.
+_Avoid_: Puppet slot, hazard tile

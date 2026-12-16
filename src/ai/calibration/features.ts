@@ -655,6 +655,9 @@ function hasTokenInPlay(
   if (charDef && charDef.hasFuha && Array.isArray(player.fuhaCards) && player.fuhaCards.length > 0) {
     return Math.min(1.0, 0.34 * player.fuhaCards.length);
   }
+  if (charDef && charDef.hasKunai && (player.kunai || 0) > 0) {
+    return Math.min(1.0, 0.18 * (player.kunai || 0));
+  }
   if (player.overdrive && player.overdrive.length > 0) return 1;
   if (player.sealedCards && player.sealedCards.length > 0) return 0.5;
   for (let i = 0; i < player.boostsInPlay.length; i++) {

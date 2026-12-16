@@ -80,23 +80,23 @@ function toggleCoach(key) {
 }
 
 const INTERACTION_MODES = new Set([
-  'action_charge_select', 'action_force_select', 'action_fuha_select', 'action_gauge_select', 'action_steps_choice', 'awaiting_action',
+  'action_charge_select', 'action_force_select', 'action_fuha_select', 'action_gauge_select', 'action_steps_choice', 'altair_consume_whirlwind_choice', 'awaiting_action',
   'block_force_choice', 'boost', 'boost_advance_choice', 'boost_bonus_force_select',
   'boost_force_select', 'boost_select', 'boost_self_move_up_to_choice', 'boost_target_choice',
   'cancel_choice', 'changecards_select', 'changecards_setup',
   'char_exceed_action_choice', 'char_exceed_strike_choice',
   'critical_choice', 'deck_arrange_choice', 'decklook_choice', 'defend_select',
-  'discard_to_seven', 'eddie_space_choice', 'exceed_discard_fuha_select', 'face_up_choice',
+  'discard_to_seven', 'eddie_space_choice', 'exceed_discard_fuha_select', 'exceed_whirlwind_choice', 'face_up_choice',
   'fuha_spend_choice', 'game_over', 'grasp_choice', 'hadoken_recycle_choice',
-  'may_exceed_choice', 'may_strike_choice', 'move_direction_choice',
+  'kunai_spend_choice', 'may_exceed_choice', 'may_strike_choice', 'move_direction_choice',
   'move_force_select', 'move_setup', 'mulligan_select',
   'name_choice', 'name_range_choice', 'named_choice_effect',
   'opp_hand_discard_choice', 'optional_force_spend_pow_choice', 'optional_gauge_spend_choice',
-  'optional_retreat_choice', 'overdrive_choice', 'place_eddie_choice',
+  'optional_kunai_spend_choice', 'optional_retreat_choice', 'overdrive_choice', 'place_eddie_choice', 'place_whirlwind_choice',
   'push_pull_choice', 'range_discard_choice', 'retreat_after_boost_choice',
   'self_move_choice', 'set_time_option_choice', 'set_time_option_force_select', 'special_move1', 'strike',
   'strike_result', 'strike_select', 'sustain_choice',
-  'sustain_choice_paid', 'teleport_space_choice',
+  'sustain_choice_paid', 'teleport_space_choice', 'whirlwind_scouter_choice', 'wind_draft_choice', 'wind_enhanced_choice',
 ]);
 
 class GameController {
@@ -1236,6 +1236,20 @@ class GameController {
         sel.fuhaSpent = this.aiDecideFuhaSpend(player, opp, sel.card, sel.fromWildSwing, isInitiator);
       }
     }
+    if (char && char.hasKunai && (player.kunai || 0) >= 1 && !sel.fromWildSwing && sel.card && !sel.card.alwaysMiss) {
+      if (chosen && chosen.kunaiMode) {
+        const valid = player.exceeded ? (chosen.kunaiMode === 'both' ? 'both' : 'none') : ((chosen.kunaiMode === 'pow' || chosen.kunaiMode === 'spd') ? chosen.kunaiMode : 'none');
+        if (valid !== 'none' && this.engine.spendSetTimeKunai(player)) {
+          sel.kunaiMode = valid;
+        } else {
+          sel.kunaiMode = 'none';
+        }
+      } else {
+        sel.kunaiMode = this.aiDecideKunaiSpend(player, opp, sel.card, sel.fromWildSwing, isInitiator);
+      }
+    } else {
+      sel.kunaiMode = 'none';
+    }
     return sel;
   }
 
@@ -1540,6 +1554,14 @@ class GameController {
     const player = this.human();
     this.engine.startRound();
     this.engine.draw(player, 1);
+    if (this.engine.usesWhirlwind(player) && !this.engine.gameOver) {
+      const wd = action.windDraft != null
+        ? action.windDraft
+        : (player.whirlwindPos != null && player.whirlwindPos !== opp.pos && Math.abs(player.whirlwindPos - player.pos) <= 2
+          ? (player.exceeded ? 'move_2' : 'move_1')
+          : 'place_ahead');
+      this.engine.applyWindDraft(player, opp, wd);
+    }
     this.engine.recordObservation(player, {
       type: 'prepare',
       handAfter: player.hand.length,
@@ -1549,8 +1571,19 @@ class GameController {
     if (typeof EventBus !== 'undefined') {
       EventBus.emit('OnNeutralAction', { playerId: player.id, kind: 'prepare' });
     }
-    this.finishNonStrikeAction();
     this.emitActionCallout(player.id, 'prepare', 'PREPARE!', '+1 CARD');
+    if (this.engine.usesWhirlwind(player) && !this.engine.gameOver) {
+      this.mode = 'wind_draft_choice';
+      this.sel = {};
+      render();
+      return;
+    }
+    this.finishNonStrikeAction();
+  }
+  pickWindDraft(choice) {
+    const player = this.human(), opp = this.ai();
+    this.engine.applyWindDraft(player, opp, choice);
+    this.finishNonStrikeAction();
   }
 
   actionReshuffle() {
@@ -1604,6 +1637,13 @@ class GameController {
         return;
       }
     }
+    if (this.engine.usesWhirlwind(player) && !this.engine.gameOver) {
+      this.mode = 'exceed_whirlwind_choice';
+      this.sel = {};
+      render();
+      this.emitActionCallout(this.humanId, 'exceed', 'EXCEED!', charName);
+      return;
+    }
     this.finishNonStrikeAction();
     this.emitActionCallout(this.humanId, 'exceed', 'EXCEED!', charName);
   }
@@ -1647,6 +1687,7 @@ class GameController {
     if (!char.action || (char.action.normalOnly && player.exceeded)) { this.finishNonStrikeAction(); return; }
     if (char.action.needsHandToChargeChoice) {
       if (player.chargedCard || player.hand.length === 0) { this.mode = 'awaiting_action'; render(); return; }
+      this.chargeSelectFromExceed = (this.mode === 'char_exceed_action_choice');
       this.mode = 'action_charge_select';
       this.sel = {};
       render();
@@ -1702,14 +1743,20 @@ class GameController {
     }
     this.runCharacterAction(null);
   }
+  cancelChargeSelect() {
+    this.mode = this.chargeSelectFromExceed ? 'char_exceed_action_choice' : 'awaiting_action';
+    this.chargeSelectFromExceed = false;
+    render();
+  }
   pickChargeCard(uid) {
     const player = this.human();
+    this.chargeSelectFromExceed = false;
     if (player.chargedCard) { this.mode = 'awaiting_action'; render(); return; }
     this.engine.startRound();
-    const card = this.engine.setCardAsCharge(player, uid, { drawAfter: true });
+    const card = this.engine.setCardAsCharge(player, uid);
     if (!card) { this.engine.cancelRound(); this.mode = 'awaiting_action'; render(); return; }
     this.finishNonStrikeAction();
-    this.emitActionCallout(player.id, 'special', 'CHARGE PUNCH!', '1 CHARGED · +1 CARD');
+    this.emitActionCallout(player.id, 'special', 'CHARGE PUNCH!', '1 CHARGED');
   }
   pickFuhaCard(uid) {
     const player = this.human();
@@ -1859,8 +1906,7 @@ class GameController {
     render();
   }
   forceForMove(player, opp, dir, spaces) {
-    if (dir === 'advance') return this.engine.simulateAdvance(player.pos, opp.pos, spaces, player).force;
-    return spaces;
+    return this.engine.paidMoveCostWithTailwind(player, opp, dir, spaces).force;
   }
   // Confirming direction+spaces moves into a force-payment picker (cards can come from
   // hand OR gauge, player's choice) rather than auto-discarding the first N hand cards.
@@ -2020,6 +2066,29 @@ class GameController {
     if (done) done(spendCount);
   }
 
+  // ----- Ibuki's Kunai Stockpile / Mastery prompt (set-time) -----
+  maybeAskKunaiSpend(player, card, hideCardName, onDone) {
+    if (!this.engine.canSpendKunai(player) || hideCardName || (card && card.alwaysMiss)) {
+      onDone('none');
+      return;
+    }
+    this.mode = 'kunai_spend_choice';
+    this.sel = { card, kunai: player.kunai || 0, maxKunai: this.engine.maxKunai(player), exceeded: !!player.exceeded };
+    this.pendingKunaiDone = onDone;
+    render();
+  }
+  resolveKunaiSpendChoice(mode) {
+    const done = this.pendingKunaiDone;
+    this.pendingKunaiDone = null;
+    const player = this.human();
+    const valid = player.exceeded ? (mode === 'both' ? 'both' : 'none') : ((mode === 'pow' || mode === 'spd') ? mode : 'none');
+    if (valid !== 'none' && this.engine.spendSetTimeKunai(player)) {
+      if (done) done(valid);
+      return;
+    }
+    if (done) done('none');
+  }
+
   // ----- Boost action (handles Block/Focus naming) -----
   startBoost() { this.selectedActionCardUid = null; this.mode = 'boost_select'; this.sel = {}; render(); }
   pickBoostCard(uid) {
@@ -2096,6 +2165,11 @@ class GameController {
     if (choiceKind === 'eddie_space') {
       this.mode = 'eddie_space_choice';
       this.sel = { ...this.sel, spaces: this.engine.eddiePlacementSpaces(player, card, true), promptText: `Place Eddie (${card.name}).` };
+      return render();
+    }
+    if (choiceKind === 'whirlwind_scouter') {
+      this.mode = 'whirlwind_scouter_choice';
+      this.sel = { ...this.sel, promptText: `Scouter Scan (${card.name}).` };
       return render();
     }
     // Directional boost choice ("Advance or Retreat N" / "Move N") — read exact
@@ -2314,6 +2388,17 @@ class GameController {
   }
   confirmBonusForce() { this.doBoost(this.sel.cardUid, this.sel.chosen, null, null, null, null, null, this.sel.bonusChosen); }
   pickEddieSpace(pos) { this.doBoost(this.sel.cardUid, this.sel.chosen, null, null, null, null, null, null, Number(pos)); }
+  pickWhirlwindScouter(mode, delta) {
+    this.doBoost(this.sel.cardUid, this.sel.chosen, null, null, null, null, null, null, null, undefined, {
+      whirlwindChoice: mode,
+      whirlwindDelta: Number(delta || 0),
+    });
+  }
+  pickExceedWhirlwind(choice) {
+    const player = this.human(), opp = this.ai();
+    this.engine.applyExceedWhirlwind(player, opp, choice);
+    this.finishNonStrikeAction();
+  }
   pickBoostAdvanceSteps(steps) {
     this.doBoost(this.sel.cardUid, this.sel.chosen, null, null, null, null, null, null, null, undefined, { advanceSteps: Number(steps) });
   }
@@ -2627,19 +2712,22 @@ class GameController {
         aSel.criticalPaid = paid;
         this.maybeAskFuhaSpend(human, aSel.card, hideCardName, (fuhaSpent) => {
           aSel.fuhaSpent = fuhaSpent;
-          const finishStrikeWithDefense = (dSel) => {
-            if (!dSel) { this.mode = 'game_over'; render(); return; }
-            const gaugePay = { [this.humanId]: !!aSel.criticalPaid, [this.aiId]: !!dSel.criticalPaid };
-            human.turnState.strikeThisTurn = true; // Leo's Exceed: track that player struck this turn (for "Revert when you end a turn without Striking")
-            const gen = this.engine.resolveStrikeSteps({ initiator: this.humanId, attackerSel: aSel, defenderSel: dSel, gaugePay });
-            this.driveStrikeGen(gen, undefined);
-          };
-          if (this._hasModernBridge()) {
-            this.aiChooseDefenseAsync(ai, human, aSel, finishStrikeWithDefense);
-            return;
-          }
-          const dSel = this.aiChooseDefense(ai, human, aSel);
-          finishStrikeWithDefense(dSel);
+          this.maybeAskKunaiSpend(human, aSel.card, hideCardName, (kunaiMode) => {
+            aSel.kunaiMode = kunaiMode;
+            const finishStrikeWithDefense = (dSel) => {
+              if (!dSel) { this.mode = 'game_over'; render(); return; }
+              const gaugePay = { [this.humanId]: !!aSel.criticalPaid, [this.aiId]: !!dSel.criticalPaid };
+              human.turnState.strikeThisTurn = true; // Leo's Exceed: track that player struck this turn (for "Revert when you end a turn without Striking")
+              const gen = this.engine.resolveStrikeSteps({ initiator: this.humanId, attackerSel: aSel, defenderSel: dSel, gaugePay });
+              this.driveStrikeGen(gen, undefined);
+            };
+            if (this._hasModernBridge()) {
+              this.aiChooseDefenseAsync(ai, human, aSel, finishStrikeWithDefense);
+              return;
+            }
+            const dSel = this.aiChooseDefense(ai, human, aSel);
+            finishStrikeWithDefense(dSel);
+          });
         });
       });
     };
@@ -2886,7 +2974,30 @@ class GameController {
     this.maybeAskSetTimeOption(aiPlayer, humanPlayer, dSel.card, false, () => {});
     dSel.criticalPaid = this.aiDecideCritical(aiPlayer, humanPlayer, dSel.card, dSel.fromWildSwing, false);
     dSel.fuhaSpent = this.aiDecideFuhaSpend(aiPlayer, humanPlayer, dSel.card, dSel.fromWildSwing, false);
+    dSel.kunaiMode = this.aiDecideKunaiSpend(aiPlayer, humanPlayer, dSel.card, dSel.fromWildSwing, false);
     return dSel;
+  }
+
+  aiDecideKunaiSpend(aiPlayer, opponent, card, fromWildSwing, iInitiated = true) {
+    if (!this.engine.canSpendKunai(aiPlayer) || fromWildSwing || !card || card.alwaysMiss) return 'none';
+    let mode = 'none';
+    if (typeof chooseKunaiMode === 'function') {
+      mode = chooseKunaiMode({
+        player: aiPlayer,
+        card,
+        isInitiator: iInitiated,
+        dist: this.engine.range(aiPlayer, opponent),
+        oppPublic: publicInfoOf(opponent),
+        myBoostMods: this.engine.activeBoostMods(aiPlayer),
+        rng: this.rng,
+        randomness: this.randomness,
+      });
+    } else {
+      mode = aiPlayer.exceeded ? 'both' : ((aiPlayer.kunai || 0) >= 2 ? 'spd' : 'none');
+    }
+    const valid = aiPlayer.exceeded ? (mode === 'both' ? 'both' : 'none') : ((mode === 'pow' || mode === 'spd') ? mode : 'none');
+    if (valid !== 'none' && this.engine.spendSetTimeKunai(aiPlayer)) return valid;
+    return 'none';
   }
 
   aiDecideFuhaSpend(aiPlayer, opponent, card, fromWildSwing, iInitiated = true) {
@@ -2971,10 +3082,14 @@ class GameController {
           : req.type === 'optional_gauge_spend' ? 'optional_gauge_spend_choice'
           : req.type === 'optional_retreat' ? 'optional_retreat_choice'
           : req.type === 'optional_force_spend_pow' ? 'optional_force_spend_pow_choice'
+          : req.type === 'optional_kunai_spend' ? 'optional_kunai_spend_choice'
           : req.type === 'block_force' ? 'block_force_choice'
           : req.type === 'named_choice_effect' ? 'named_choice_effect'
           : req.type === 'may_exceed_choice' ? 'may_exceed_choice'
           : req.type === 'place_eddie' ? 'place_eddie_choice'
+          : req.type === 'place_whirlwind' ? 'place_whirlwind_choice'
+          : req.type === 'wind_enhanced_choice' ? 'wind_enhanced_choice'
+          : req.type === 'altair_consume_whirlwind' ? 'altair_consume_whirlwind_choice'
           : req.type === 'self_move' ? 'self_move_choice'
           : (() => { throw new Error('driveStrikeGen: unhandled yield type ' + req.type); })();
         render();
@@ -3125,11 +3240,15 @@ class GameController {
   }
   confirmForcePow() { this.driveStrikeGen(this.pendingGen, { uids: this.sel.chosen || [] }); }
   resolveOptionalForceSpendPow(n) { this.driveStrikeGen(this.pendingGen, n); }
+  resolveOptionalKunaiSpend(n) { this.driveStrikeGen(this.pendingGen, Number(n) || 0); }
   resolveNamedChoiceEffect(key) { this.driveStrikeGen(this.pendingGen, key); }
   resolveMayExceedChoice(wantsExceed) { this.driveStrikeGen(this.pendingGen, wantsExceed); }
   // Zato-1's Normals: "After: You may place Eddie ..." — `pos` is a board space, or
   // null to decline (leaving Eddie exactly where he already was, in or out of play).
   resolvePlaceEddie(pos) { this.driveStrikeGen(this.pendingGen, pos == null ? null : Number(pos)); }
+  resolvePlaceWhirlwind(pos) { this.driveStrikeGen(this.pendingGen, pos == null ? null : Number(pos)); }
+  resolveWindEnhanced(wants) { this.driveStrikeGen(this.pendingGen, !!wants); }
+  resolveAltairConsumeWhirlwind(wants) { this.driveStrikeGen(this.pendingGen, !!wants); }
   resolveSelfMoveChoice(pos) { this.driveStrikeGen(this.pendingGen, pos == null ? null : Number(pos)); }
   aiChooseSelfMoveSpace(req, aiP, oppP) {
     const spaces = Array.isArray(req.spaces) ? req.spaces : [];
@@ -3316,9 +3435,9 @@ class GameController {
       : this.engine.chooseDefaultChargeCard(player, opp);
     if (!uid) { this.aiFinishNonStrike(); return; }
     this.engine.startRound();
-    this.engine.setCardAsCharge(player, uid, { drawAfter: true });
+    this.engine.setCardAsCharge(player, uid);
     this.aiFinishNonStrike();
-    this.emitActionCallout(player.id, 'special', 'CHARGE PUNCH!', '1 CHARGED · +1 CARD');
+    this.emitActionCallout(player.id, 'special', 'CHARGE PUNCH!', '1 CHARGED');
   }
 
   aiRunHandToFuhaAction(player, preferredUid = null) {
@@ -3399,6 +3518,10 @@ class GameController {
     if (action.type === 'exceed') {
       this.engine.startRound();
       const res = this.engine.doExceed(player, { deferHandToGauge: true });
+      if (this.engine.usesWhirlwind(player) && !this.engine.gameOver) {
+        const dir = opp.pos >= player.pos ? 1 : -1;
+        this.engine.applyExceedWhirlwind(player, opp, action.exceedWhirlwind || { kind: 'place', space: this.engine.clampPos(player.pos + dir) });
+      }
       const charName = (CHARACTERS[player.characterKey] && CHARACTERS[player.characterKey].name || '').toUpperCase();
       if (res.mayHandToGauge && (player.hand.length >= 4 || (player.hand.length >= 3 && (player.gauge || []).length === 0))) {
         const dist = this.engine.range(player, opp);
@@ -3876,6 +3999,14 @@ class GameController {
     }
     this.engine.startRound();
     this.engine.draw(player, 1);
+    if (this.engine.usesWhirlwind(player) && !this.engine.gameOver) {
+      const wd = action.windDraft != null
+        ? action.windDraft
+        : (player.whirlwindPos != null && player.whirlwindPos !== opp.pos && Math.abs(player.whirlwindPos - player.pos) <= 2
+          ? (player.exceeded ? 'move_2' : 'move_1')
+          : 'place_ahead');
+      this.engine.applyWindDraft(player, opp, wd);
+    }
     this.engine.recordObservation(player, {
       type: 'prepare',
       handAfter: player.hand.length,
@@ -4108,6 +4239,7 @@ class GameController {
     this.maybeAskSetTimeOption(player, human, aSel.card, true, () => {});
     aSel.criticalPaid = this.aiDecideCritical(player, human, aSel.card, aSel.fromWildSwing, true);
     aSel.fuhaSpent = this.aiDecideFuhaSpend(player, human, aSel.card, aSel.fromWildSwing, true);
+    aSel.kunaiMode = this.aiDecideKunaiSpend(player, human, aSel.card, aSel.fromWildSwing, true);
     // Sagat's Innate/Exceed: "may place your attack face up for +SPD[/+POW]" —
     // a real information-for-stats trade, so skip it on a Wild Swing (the
     // engine treats even the owner as not knowing that card yet — see
@@ -4199,10 +4331,13 @@ class GameController {
         dSel.criticalPaid = paid;
         this.maybeAskFuhaSpend(human, dSel.card, hideCardName, (fuhaSpent) => {
           dSel.fuhaSpent = fuhaSpent;
-          const gaugePay = { [this.aiId]: !!this.pendingAiAttack.criticalPaid, [this.humanId]: !!dSel.criticalPaid };
-          this.ai().turnState.strikeThisTurn = true; // Leo's Exceed: track that AI struck this turn
-          const gen = this.engine.resolveStrikeSteps({ initiator: this.aiId, attackerSel: this.pendingAiAttack, defenderSel: dSel, gaugePay });
-          this.driveStrikeGen(gen, undefined);
+          this.maybeAskKunaiSpend(human, dSel.card, hideCardName, (kunaiMode) => {
+            dSel.kunaiMode = kunaiMode;
+            const gaugePay = { [this.aiId]: !!this.pendingAiAttack.criticalPaid, [this.humanId]: !!dSel.criticalPaid };
+            this.ai().turnState.strikeThisTurn = true; // Leo's Exceed: track that AI struck this turn
+            const gen = this.engine.resolveStrikeSteps({ initiator: this.aiId, attackerSel: this.pendingAiAttack, defenderSel: dSel, gaugePay });
+            this.driveStrikeGen(gen, undefined);
+          });
         });
       });
     });

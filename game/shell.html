@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Exceed Fighting System</title>
+<title data-i18n="app.title">Exceed Fighting System</title>
 <meta name="description" content="Tactical 2D dueling card game inspired by Exceed Fighting System featuring 41 fighters, adaptive AI, strike previews, and animated standees.">
 <meta property="og:title" content="Exceed Fighting System">
 <meta property="og:description" content="Tactical 2D dueling card game inspired by Exceed Fighting System featuring 41 fighters, adaptive AI, strike previews, and animated standees.">
@@ -100,6 +100,7 @@
      a character, shares spaces freely, and only marks where Zato's Specials/Ultras
      are measured from. */
   .token.eddie{background:transparent;border:1px dashed #a78bfa;color:#c4b5fd;font-size:14px;line-height:1;padding:2px 3px;}
+  .token.whirlwind{background:transparent;border:1px dashed #38bdf8;color:#7dd3fc;font-size:14px;line-height:1;padding:2px 3px;}
   .range-readout{text-align:center;color:var(--text-dim);font-size:14px;margin-bottom:10px;font-weight:600;position:relative;}
   .range-readout b{color:var(--text);}
 
@@ -287,6 +288,12 @@
     padding:0 14px;height:34px;min-height:34px;display:inline-flex;align-items:center;color:#fff;font-weight:800;font-size:13px;cursor:pointer;
     box-shadow:0 3px 10px rgba(194,59,69,.4);transition:transform .15s,box-shadow .15s;}
   .rules-btn:hover{background:#d04d57;transform:scale(1.03);box-shadow:0 5px 14px rgba(194,59,69,.6);}
+  .lang-seg{display:inline-flex;align-items:center;background:#141a28;border:1.5px solid var(--line);border-radius:8px;padding:2px;gap:2px;height:34px;}
+  .lang-seg-btn{background:transparent;border:none;color:var(--text-dim);font-size:11.5px;font-weight:800;letter-spacing:.04em;padding:0 8px;height:28px;border-radius:5px;cursor:pointer;line-height:1;}
+  .lang-seg-btn:hover{color:var(--text);}
+  .lang-seg-btn.active{background:var(--you-dim);color:var(--you);border:1px solid var(--you);}
+  .rail-utility-strip .lang-seg{height:24px;padding:1px;border-radius:6px;}
+  .rail-utility-strip .lang-seg-btn{height:20px;padding:0 6px;font-size:10px;}
   @media (max-width:420px){ .top-util-bar{padding:8px 10px 0;gap:6px;} .rules-btn{padding:0 10px;height:32px;min-height:32px;font-size:11.5px;} .settings-btn,.fullscreen-btn{padding:0 9px;height:32px;min-height:32px;font-size:11.5px;} }
 
   /* ---- Title-screen onboarding additions ---- */
@@ -1485,6 +1492,11 @@
     background:rgba(16,12,32,.86);border:1.5px dashed #a78bfa;border-radius:6px;
     box-shadow:0 3px 8px rgba(0,0,0,.6);padding:2px 4px;
   }
+  .arena-board-frame .token.whirlwind{
+    position:absolute;bottom:14px;left:4px;z-index:6;
+    background:rgba(12,26,38,.86);border:1.5px dashed #38bdf8;border-radius:6px;
+    box-shadow:0 3px 8px rgba(0,0,0,.6);padding:2px 4px;
+  }
   .cell.shared-space .token.you .standee-anchor,
   .cell.shared-space .token.you .plaque-anchor{transform:translateX(-24%);}
   .cell.shared-space .token.cpu .standee-anchor,
@@ -1509,6 +1521,7 @@
   }
   .arena-range-core{white-space:nowrap;flex-shrink:0;color:var(--text);}
   .arena-eddie-readout{white-space:nowrap;flex-shrink:0;color:#c4b5fd;font-size:11px;}
+  .arena-whirlwind-readout{white-space:nowrap;flex-shrink:0;color:#7dd3fc;font-size:11px;}
   .arena-move-hint{white-space:nowrap;flex-shrink:0;color:#c2cbe0;font-size:10.5px;font-weight:600;margin-left:2px;}
 
   .stage-prompt-bar{min-height:0;}
@@ -4303,21 +4316,26 @@
 <body>
 <div class="top-util-bar">
   <button type="button" class="tester-btn" id="portraitTesterBtn" onclick="openPortraitTester()" aria-label="Open Portrait Creation Guide Tester">Tester</button>
-  <button type="button" class="fullscreen-btn" data-fullscreen-btn="true" data-fullscreen-label="full" onclick="toggleFullscreen()" aria-pressed="false" aria-label="Toggle Fullscreen (F)" title="Toggle Fullscreen (F)">⛶ Fullscreen</button>
-  <button type="button" class="settings-btn" onclick="toggleSettingsPopover()">⚙ Settings</button>
-  <button type="button" class="rules-btn" aria-label="Open How to Play Command Manual" onclick="openHowToPlay()">How to Play</button>
+  <button type="button" class="fullscreen-btn" data-fullscreen-btn="true" data-fullscreen-label="full" onclick="toggleFullscreen()" aria-pressed="false" aria-label="Toggle Fullscreen (F)" title="Toggle Fullscreen (F)" data-i18n-aria="btn.fullscreen_aria" data-i18n-title="btn.fullscreen_aria" data-i18n="btn.fullscreen">⛶ Fullscreen</button>
+  <button type="button" class="settings-btn" onclick="toggleSettingsPopover()" data-i18n="btn.settings">⚙ Settings</button>
+  <button type="button" class="rules-btn" aria-label="Open How to Play Command Manual" data-i18n-aria="btn.howtoplay_aria" onclick="openHowToPlay()" data-i18n="btn.howtoplay">How to Play</button>
+  <div class="lang-seg" role="group" aria-label="Language" data-i18n-aria="label.language">
+    <button type="button" class="lang-seg-btn" data-lang-btn="en" onclick="setGameLang('en')" aria-pressed="true">EN</button>
+    <button type="button" class="lang-seg-btn" data-lang-btn="cs" onclick="setGameLang('cs')" aria-pressed="false">CS</button>
+  </div>
 </div>
 <div id="settings-popover" style="display:none;">
-  <h4>UX &amp; Accessibility <button type="button" class="nm-close" onclick="toggleSettingsPopover()">✕</button></h4>
-  <div class="set-row"><label for="set-muted">Mute Audio</label><input id="set-muted" type="checkbox" onchange="UXSettings.set('muted', this.checked)"></div>
-  <div class="set-row"><label for="set-vol">Volume</label><input id="set-vol" type="range" min="0" max="1" step="0.05" oninput="UXSettings.set('volume', parseFloat(this.value))"></div>
-  <div class="set-row"><label for="set-reduced">Reduced Hit-Stop / Flash</label><input id="set-reduced" type="checkbox" onchange="UXSettings.set('reducedHitStop', this.checked)"></div>
-  <div class="set-row"><label for="set-cb">Colorblind-Safe Patterns</label><input id="set-cb" type="checkbox" onchange="UXSettings.set('colorblindPatterns', this.checked)"></div>
-  <div class="set-row"><label for="set-qc">Quick-Commit (Skip Confirm)</label><input id="set-qc" type="checkbox" onchange="UXSettings.set('quickCommit', this.checked); if(typeof G!=='undefined'&&G){ if(this.checked) G.selectedActionCardUid=null; if(typeof render==='function') render(); }"></div>
-  <div class="set-row"><label for="set-pause-strike">Pause after Strike</label><input id="set-pause-strike" type="checkbox" onchange="UXSettings.set('pauseAfterStrike', this.checked); if(typeof G!=='undefined'&&G&&typeof render==='function') render();"></div>
-  <div class="set-row"><label for="set-cardview">Hand Card Display</label><select id="set-cardview" class="set-select" onchange="if(typeof G!=='undefined'&&G&&G.setCardViewMode) G.setCardViewMode(this.value); else UXSettings.set('cardViewMode', this.value);"><option value="auto">Auto (Responsive)</option><option value="full">Full Cards</option><option value="compact">Compact Tiles</option></select></div>
-  <div class="set-row"><label for="set-headshots">Zoomed Headshots</label><input id="set-headshots" type="checkbox" onchange="setHeadshotPortraits(this.checked)"></div>
-  <div class="set-row"><label for="set-hide-custom">Hide Custom Fighters</label><input id="set-hide-custom" type="checkbox" onchange="setHideCustomFighters(this.checked)"></div>
+  <h4><span data-i18n="settings.title">UX &amp; Accessibility</span> <button type="button" class="nm-close" onclick="toggleSettingsPopover()">✕</button></h4>
+  <div class="set-row"><label data-i18n="settings.language">Language</label><div class="lang-seg" role="group" aria-label="Language" data-i18n-aria="label.language"><button type="button" class="lang-seg-btn" data-lang-btn="en" onclick="setGameLang('en')" aria-pressed="true">EN</button><button type="button" class="lang-seg-btn" data-lang-btn="cs" onclick="setGameLang('cs')" aria-pressed="false">CS</button></div></div>
+  <div class="set-row"><label for="set-muted" data-i18n="settings.mute">Mute Audio</label><input id="set-muted" type="checkbox" onchange="UXSettings.set('muted', this.checked)"></div>
+  <div class="set-row"><label for="set-vol" data-i18n="settings.volume">Volume</label><input id="set-vol" type="range" min="0" max="1" step="0.05" oninput="UXSettings.set('volume', parseFloat(this.value))"></div>
+  <div class="set-row"><label for="set-reduced" data-i18n="settings.reduced_fx">Reduced Hit-Stop / Flash</label><input id="set-reduced" type="checkbox" onchange="UXSettings.set('reducedHitStop', this.checked)"></div>
+  <div class="set-row"><label for="set-cb" data-i18n="settings.colorblind">Colorblind-Safe Patterns</label><input id="set-cb" type="checkbox" onchange="UXSettings.set('colorblindPatterns', this.checked)"></div>
+  <div class="set-row"><label for="set-qc" data-i18n="settings.quick_commit">Quick-Commit (Skip Confirm)</label><input id="set-qc" type="checkbox" onchange="UXSettings.set('quickCommit', this.checked); if(typeof G!=='undefined'&&G){ if(this.checked) G.selectedActionCardUid=null; if(typeof render==='function') render(); }"></div>
+  <div class="set-row"><label for="set-pause-strike" data-i18n="settings.pause_strike">Pause after Strike</label><input id="set-pause-strike" type="checkbox" onchange="UXSettings.set('pauseAfterStrike', this.checked); if(typeof G!=='undefined'&&G&&typeof render==='function') render();"></div>
+  <div class="set-row"><label for="set-cardview" data-i18n="settings.card_view">Hand Card Display</label><select id="set-cardview" class="set-select" onchange="if(typeof G!=='undefined'&&G&&G.setCardViewMode) G.setCardViewMode(this.value); else UXSettings.set('cardViewMode', this.value);"><option value="auto" data-i18n="settings.card_view_auto">Auto (Responsive)</option><option value="full" data-i18n="settings.card_view_full">Full Cards</option><option value="compact" data-i18n="settings.card_view_compact">Compact Tiles</option></select></div>
+  <div class="set-row"><label for="set-headshots" data-i18n="settings.headshots">Zoomed Headshots</label><input id="set-headshots" type="checkbox" onchange="setHeadshotPortraits(this.checked)"></div>
+  <div class="set-row"><label for="set-hide-custom" data-i18n="settings.hide_custom">Hide Custom Fighters</label><input id="set-hide-custom" type="checkbox" onchange="setHideCustomFighters(this.checked)"></div>
 </div>
 <div id="app">
   <div class="char-select" id="charSelect">
@@ -4328,100 +4346,100 @@
          discarding) is the single mechanic the rest of the UI assumes the player
          already knows and never states outright anywhere else. -->
     <div class="economy-note">
-      <p>A card that <b>hits</b> goes to your Gauge, ready to fuel Ultras and Exceed.</p>
-      <p>A card that <b>misses</b> goes to your discard pile instead — gone until you draw or Reshuffle it back.</p>
-      <p>Force (the cost of Moving or Boosting) is paid by throwing cards away, too — your hand, Gauge, position, and Life are all one resource loop.</p>
+      <p data-i18n="title.econ_hit">A card that hits goes to your Gauge, ready to fuel Ultras and Exceed.</p>
+      <p data-i18n="title.econ_miss">A card that misses goes to your discard pile instead — gone until you draw or Reshuffle it back.</p>
+      <p data-i18n="title.econ_force">Force (the cost of Moving or Boosting) is paid by throwing cards away, too — your hand, Gauge, position, and Life are all one resource loop.</p>
     </div>
-    <button class="quickstart-btn" data-start="true" onclick="quickStart()">First time playing? Quick Start — Ryu vs Ken, easiest CPU</button>
+    <button class="quickstart-btn" data-start="true" onclick="quickStart()" data-i18n="title.quickstart">First time playing? Quick Start — Ryu vs Ken, easiest CPU</button>
     <div class="roster-controls-bar">
       <div class="portrait-style-bar">
-        <span class="portrait-style-label">Order</span>
-        <div class="portrait-seg" role="radiogroup" aria-label="Fighter ordering">
-          <button type="button" class="portrait-seg-btn active" role="radio" aria-checked="true" data-roster-sort="default" onclick="setRosterSort('default')">Default</button>
-          <button type="button" class="portrait-seg-btn" role="radio" aria-checked="false" data-roster-sort="set" onclick="setRosterSort('set')">Set</button>
-          <button type="button" class="portrait-seg-btn" role="radio" aria-checked="false" data-roster-sort="difficulty" onclick="setRosterSort('difficulty')">Difficulty</button>
-          <button type="button" class="portrait-seg-btn" role="radio" aria-checked="false" data-roster-sort="complexity" onclick="setRosterSort('complexity')">Complexity</button>
+        <span class="portrait-style-label" data-i18n="roster.order">Order</span>
+        <div class="portrait-seg" role="radiogroup" aria-label="Fighter ordering" data-i18n-aria="roster.order_aria">
+          <button type="button" class="portrait-seg-btn active" role="radio" aria-checked="true" data-roster-sort="default" onclick="setRosterSort('default')" data-i18n="roster.sort_default">Default</button>
+          <button type="button" class="portrait-seg-btn" role="radio" aria-checked="false" data-roster-sort="set" onclick="setRosterSort('set')" data-i18n="roster.sort_set">Set</button>
+          <button type="button" class="portrait-seg-btn" role="radio" aria-checked="false" data-roster-sort="difficulty" onclick="setRosterSort('difficulty')" data-i18n="roster.sort_difficulty">Difficulty</button>
+          <button type="button" class="portrait-seg-btn" role="radio" aria-checked="false" data-roster-sort="complexity" onclick="setRosterSort('complexity')" data-i18n="roster.sort_complexity">Complexity</button>
         </div>
-        <button type="button" class="roster-dir-btn" data-roster-dir style="display:none;" onclick="toggleRosterSortDir()" title="Toggle sort direction">↑ Low→High</button>
-        <button type="button" class="roster-hide-btn" data-hide-custom-btn role="switch" aria-checked="false" onclick="toggleHideCustomFighters()" title="Hide community/custom fighters">Hide Custom</button>
+        <button type="button" class="roster-dir-btn" data-roster-dir style="display:none;" onclick="toggleRosterSortDir()" title="Toggle sort direction" data-i18n-title="roster.sort_dir_title">↑ Low→High</button>
+        <button type="button" class="roster-hide-btn" data-hide-custom-btn role="switch" aria-checked="false" onclick="toggleHideCustomFighters()" title="Hide community/custom fighters" data-i18n-title="roster.hide_custom_title">Hide Custom</button>
       </div>
       <div class="portrait-style-bar">
-        <span class="portrait-style-label">Portraits</span>
-        <div class="portrait-seg" role="radiogroup" aria-label="Portrait framing">
-          <button type="button" class="portrait-seg-btn active" role="radio" aria-checked="true" data-portrait-choice="full" onclick="setHeadshotPortraits(false)">Full Portraits</button>
-          <button type="button" class="portrait-seg-btn" role="radio" aria-checked="false" data-portrait-choice="headshot" onclick="setHeadshotPortraits(true)">Zoomed Headshots</button>
+        <span class="portrait-style-label" data-i18n="roster.portraits">Portraits</span>
+        <div class="portrait-seg" role="radiogroup" aria-label="Portrait framing" data-i18n-aria="roster.portraits_aria">
+          <button type="button" class="portrait-seg-btn active" role="radio" aria-checked="true" data-portrait-choice="full" onclick="setHeadshotPortraits(false)" data-i18n="roster.full_portraits">Full Portraits</button>
+          <button type="button" class="portrait-seg-btn" role="radio" aria-checked="false" data-portrait-choice="headshot" onclick="setHeadshotPortraits(true)" data-i18n="roster.headshots">Zoomed Headshots</button>
         </div>
       </div>
     </div>
     <div id="charCards"><!-- populated by renderCharSelect() once CHARACTERS is loaded --></div>
   </div>
   <div class="char-select" id="aiCharSelect" style="display:none;">
-    <h1>Choose Your Opponent</h1>
+    <h1 data-i18n="opponent.title">Choose Your Opponent</h1>
     <p class="opponent-line" id="yourPickLine"></p>
-    <p style="max-width:520px;color:var(--text-dim);font-size:13px;">
+    <p style="max-width:520px;color:var(--text-dim);font-size:13px;" data-i18n="opponent.subtitle">
       Pick who the CPU plays. Mirror matches (same fighter on both sides) are allowed.
     </p>
     <div class="roster-controls-bar">
       <div class="portrait-style-bar">
-        <span class="portrait-style-label">Order</span>
-        <div class="portrait-seg" role="radiogroup" aria-label="Opponent ordering">
-          <button type="button" class="portrait-seg-btn active" role="radio" aria-checked="true" data-roster-sort="default" onclick="setRosterSort('default')">Default</button>
-          <button type="button" class="portrait-seg-btn" role="radio" aria-checked="false" data-roster-sort="set" onclick="setRosterSort('set')">Set</button>
-          <button type="button" class="portrait-seg-btn" role="radio" aria-checked="false" data-roster-sort="difficulty" onclick="setRosterSort('difficulty')">Difficulty</button>
-          <button type="button" class="portrait-seg-btn" role="radio" aria-checked="false" data-roster-sort="complexity" onclick="setRosterSort('complexity')">Complexity</button>
+        <span class="portrait-style-label" data-i18n="roster.order">Order</span>
+        <div class="portrait-seg" role="radiogroup" aria-label="Opponent ordering" data-i18n-aria="opponent.order_aria">
+          <button type="button" class="portrait-seg-btn active" role="radio" aria-checked="true" data-roster-sort="default" onclick="setRosterSort('default')" data-i18n="roster.sort_default">Default</button>
+          <button type="button" class="portrait-seg-btn" role="radio" aria-checked="false" data-roster-sort="set" onclick="setRosterSort('set')" data-i18n="roster.sort_set">Set</button>
+          <button type="button" class="portrait-seg-btn" role="radio" aria-checked="false" data-roster-sort="difficulty" onclick="setRosterSort('difficulty')" data-i18n="roster.sort_difficulty">Difficulty</button>
+          <button type="button" class="portrait-seg-btn" role="radio" aria-checked="false" data-roster-sort="complexity" onclick="setRosterSort('complexity')" data-i18n="roster.sort_complexity">Complexity</button>
         </div>
-        <button type="button" class="roster-dir-btn" data-roster-dir style="display:none;" onclick="toggleRosterSortDir()" title="Toggle sort direction">↑ Low→High</button>
-        <button type="button" class="roster-hide-btn" data-hide-custom-btn role="switch" aria-checked="false" onclick="toggleHideCustomFighters()" title="Hide community/custom fighters">Hide Custom</button>
+        <button type="button" class="roster-dir-btn" data-roster-dir style="display:none;" onclick="toggleRosterSortDir()" title="Toggle sort direction" data-i18n-title="roster.sort_dir_title">↑ Low→High</button>
+        <button type="button" class="roster-hide-btn" data-hide-custom-btn role="switch" aria-checked="false" onclick="toggleHideCustomFighters()" title="Hide community/custom fighters" data-i18n-title="roster.hide_custom_title">Hide Custom</button>
       </div>
       <div class="portrait-style-bar">
-        <span class="portrait-style-label">Portraits</span>
-        <div class="portrait-seg" role="radiogroup" aria-label="Portrait framing">
-          <button type="button" class="portrait-seg-btn active" role="radio" aria-checked="true" data-portrait-choice="full" onclick="setHeadshotPortraits(false)">Full Portraits</button>
-          <button type="button" class="portrait-seg-btn" role="radio" aria-checked="false" data-portrait-choice="headshot" onclick="setHeadshotPortraits(true)">Zoomed Headshots</button>
+        <span class="portrait-style-label" data-i18n="roster.portraits">Portraits</span>
+        <div class="portrait-seg" role="radiogroup" aria-label="Portrait framing" data-i18n-aria="roster.portraits_aria">
+          <button type="button" class="portrait-seg-btn active" role="radio" aria-checked="true" data-portrait-choice="full" onclick="setHeadshotPortraits(false)" data-i18n="roster.full_portraits">Full Portraits</button>
+          <button type="button" class="portrait-seg-btn" role="radio" aria-checked="false" data-portrait-choice="headshot" onclick="setHeadshotPortraits(true)" data-i18n="roster.headshots">Zoomed Headshots</button>
         </div>
       </div>
     </div>
     <div id="aiCharCards"><!-- populated by renderAiCharSelect() --></div>
-    <button class="cancel-btn" style="max-width:230px;" onclick="backToOwnCharSelect()">← Back</button>
+    <button class="cancel-btn" style="max-width:230px;" onclick="backToOwnCharSelect()" data-i18n="btn.back">← Back</button>
   </div>
   <div class="char-select" id="diffSelect" style="display:none;">
-    <h1>Choose CPU Difficulty</h1>
+    <h1 data-i18n="diff.title">Choose CPU Difficulty</h1>
     <p class="opponent-line" id="opponentLine"></p>
     <!-- Ordered easiest-first (Student, Warrior, Champion) rather than the AI_DIFFICULTIES
          key order (champion:0, warrior:0.20, student:0.40) — a first-time player scanning
          top-to-bottom should land on the recommended tier first, not last. The keys passed
          to startGame() are untouched; only this presentation order changed. -->
     <div class="char-cards">
-      <div class="char-card" role="button" tabindex="0" aria-label="Student CPU difficulty (Recommended)" onclick="startGame('student')">
-        <span class="diff-badge student">Student</span>
-        <h2>Student</h2>
-        <span class="diff-rec-tag">Recommended for your first game</span>
-        <p>Makes plenty of ordinary mistakes: bad trades, missed punishes, wasted turns. A relaxed opponent for learning what a Strike feels like before the stakes go up.</p>
+      <div class="char-card" role="button" tabindex="0" aria-label="Student CPU difficulty (Recommended)" data-i18n-aria="diff.student_aria" onclick="startGame('student')">
+        <span class="diff-badge student" data-i18n="diff.student">Student</span>
+        <h2 data-i18n="diff.student">Student</h2>
+        <span class="diff-rec-tag" data-i18n="diff.student_rec">Recommended for your first game</span>
+        <p data-i18n="diff.student_desc">Makes plenty of ordinary mistakes: bad trades, missed punishes, wasted turns. A relaxed opponent for learning what a Strike feels like before the stakes go up.</p>
       </div>
-      <div class="char-card" role="button" tabindex="0" aria-label="Warrior CPU difficulty" onclick="startGame('warrior')">
-        <span class="diff-badge warrior">Warrior</span>
-        <h2>Warrior</h2>
-        <p>Plays soundly most of the time but still slips up sometimes. A fair fight once Strikes and positioning start to feel comfortable.</p>
+      <div class="char-card" role="button" tabindex="0" aria-label="Warrior CPU difficulty" data-i18n-aria="diff.warrior_aria" onclick="startGame('warrior')">
+        <span class="diff-badge warrior" data-i18n="diff.warrior">Warrior</span>
+        <h2 data-i18n="diff.warrior">Warrior</h2>
+        <p data-i18n="diff.warrior_desc">Plays soundly most of the time but still slips up sometimes. A fair fight once Strikes and positioning start to feel comfortable.</p>
       </div>
-      <div class="char-card" role="button" tabindex="0" aria-label="Champion CPU difficulty" onclick="startGame('champion')">
-        <span class="diff-badge champion">Champion</span>
-        <h2>Champion</h2>
-        <p>Always plays its strongest move: punishes bad spacing, never wastes Gauge, never misses a lethal Strike. A real test once you know what you're doing.</p>
+      <div class="char-card" role="button" tabindex="0" aria-label="Champion CPU difficulty" data-i18n-aria="diff.champion_aria" onclick="startGame('champion')">
+        <span class="diff-badge champion" data-i18n="diff.champion">Champion</span>
+        <h2 data-i18n="diff.champion">Champion</h2>
+        <p data-i18n="diff.champion_desc">Always plays its strongest move: punishes bad spacing, never wastes Gauge, never misses a lethal Strike. A real test once you know what you're doing.</p>
       </div>
     </div>
     <!-- Native <details>: the CPU-internals explanation used to be the FIRST thing a
          newcomer read on this screen (implementation trivia like "Monte Carlo strike
          selection"), which is backwards — it's now opt-in and after the actual choice. -->
     <details style="max-width:520px;margin:12px auto 0;text-align:left;color:var(--text-dim);">
-      <summary style="cursor:pointer;font-weight:700;font-size:13px;">How the CPU works</summary>
-      <p style="font-size:12.5px;line-height:1.5;margin-top:8px;">
+      <summary style="cursor:pointer;font-weight:700;font-size:13px;" data-i18n="diff.how_summary">How the CPU works</summary>
+      <p style="font-size:12.5px;line-height:1.5;margin-top:8px;" data-i18n="diff.how_body">
         All three tiers share the same underlying decision-maker (Monte Carlo strike
         selection, lethal detection, life-aware Exceed timing, evaluated Boosts). The only
         difference between tiers is how often that decision gets thrown away in favor of a
         random legal one instead: 40% of the time for Student, 20% for Warrior, never for Champion.
       </p>
     </details>
-    <button class="cancel-btn" style="max-width:230px;" onclick="backToAiCharSelect()">← Back</button>
+    <button class="cancel-btn" style="max-width:230px;" onclick="backToAiCharSelect()" data-i18n="btn.back">← Back</button>
   </div>
 </div>
 <div id="vignette-overlay"></div>
@@ -4517,7 +4535,8 @@ const FullscreenController = (() => {
     setClass(document.documentElement, 'is-fullscreen', active);
     setClass(document.documentElement, 'viewport-fullscreen', fallback);
     if (typeof document.querySelectorAll === 'function') {
-      const label = active ? 'Exit Fullscreen (F)' : 'Toggle Fullscreen (F)';
+      const _t = (k, p, fb) => (typeof I18n !== 'undefined' ? I18n.t(k, p, fb) : fb);
+      const label = active ? _t('btn.fullscreen_exit_aria', {}, 'Exit Fullscreen (F)') : _t('btn.fullscreen_aria', {}, 'Toggle Fullscreen (F)');
       document.querySelectorAll('[data-fullscreen-btn]').forEach((btn) => {
         if (btn.setAttribute) {
           btn.setAttribute('aria-pressed', active ? 'true' : 'false');
@@ -4526,7 +4545,7 @@ const FullscreenController = (() => {
         }
         setClass(btn, 'active', active);
         if (btn.dataset && btn.dataset.fullscreenLabel === 'full') {
-          btn.textContent = active ? '⤢ Exit Fullscreen' : '⛶ Fullscreen';
+          btn.textContent = active ? _t('btn.fullscreen_exit', {}, '⤢ Exit Fullscreen') : _t('btn.fullscreen', {}, '⛶ Fullscreen');
         } else {
           btn.textContent = active ? '⤢' : '⛶';
         }
@@ -4677,15 +4696,20 @@ function syncRosterControlsUI(){
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-checked', active ? 'true' : 'false');
     });
+    const _t = (k, p, fb) => (typeof I18n !== 'undefined' ? I18n.t(k, p, fb) : fb);
     const showDir = rosterSort === 'difficulty' || rosterSort === 'complexity';
     document.querySelectorAll('[data-roster-dir]').forEach(btn => {
       btn.style.display = showDir ? 'inline-flex' : 'none';
-      btn.textContent = rosterSortDir === 'asc' ? '↑ Low→High' : '↓ High→Low';
+      btn.textContent = rosterSortDir === 'asc'
+        ? _t('roster.sort_asc', {}, '↑ Low→High')
+        : _t('roster.sort_desc', {}, '↓ High→Low');
     });
     document.querySelectorAll('[data-hide-custom-btn]').forEach(btn => {
       btn.classList.toggle('active', hideCustom);
       btn.setAttribute('aria-checked', hideCustom ? 'true' : 'false');
-      btn.textContent = hideCustom && customCount > 0 ? `Custom Hidden (${customCount})` : 'Hide Custom';
+      btn.textContent = hideCustom && customCount > 0
+        ? _t('roster.custom_hidden_n', { count: customCount }, `Custom Hidden (${customCount})`)
+        : _t('roster.hide_custom', {}, 'Hide Custom');
     });
   }
 }
@@ -4711,6 +4735,17 @@ function setHideCustomFighters(enabled){
   const next = !!enabled;
   if (typeof UXSettings !== 'undefined' && typeof UXSettings.set === 'function') {
     UXSettings.set('hideCustomFighters', next);
+  }
+  if (next) {
+    const visible = visibleRosterChars();
+    if (visible.length > 0) {
+      if (typeof selectedChar === 'string' && CHARACTERS[selectedChar] && CHARACTERS[selectedChar].isCustom) {
+        selectedChar = visible[0].key;
+      }
+      if (typeof selectedAiChar === 'string' && selectedAiChar !== 'random' && CHARACTERS[selectedAiChar] && CHARACTERS[selectedAiChar].isCustom) {
+        selectedAiChar = visible[0].key;
+      }
+    }
   }
   syncRosterControlsUI();
   if (typeof document !== 'undefined') {
@@ -4752,16 +4787,23 @@ function setHeadshotPortraits(enabled){
     render();
   }
 }
+function _tUi(k, p, fb){
+  return typeof I18n !== 'undefined' ? I18n.t(k, p, fb) : fb;
+}
+function _tierLabel(tier){
+  if (!tier) return '';
+  return _tUi(`tier.${String(tier).toLowerCase()}`, {}, tier);
+}
 function fighterCardSubtitle(c){
   const st = fighterMeta(c);
   if (rosterSort === 'complexity' && st.complexity) {
-    return `${st.complexity.scoreFormatted} ${st.complexity.tier} Cplx • ${st.season}`;
+    return `${st.complexity.scoreFormatted} ${_tierLabel(st.complexity.tier)} ${_tUi('roster.cplx_short', {}, 'Cplx')} • ${st.season}`;
   }
   if (rosterSort === 'difficulty' && st.difficulty) {
-    return `${st.difficulty.scoreFormatted} ${st.difficulty.tier} Diff • ${st.season}`;
+    return `${st.difficulty.scoreFormatted} ${_tierLabel(st.difficulty.tier)} ${_tUi('roster.diff_short', {}, 'Diff')} • ${st.season}`;
   }
   if (st && st.difficulty) {
-    return `${st.difficulty.tier} Diff • ${st.season}`;
+    return `${_tierLabel(st.difficulty.tier)} ${_tUi('roster.diff_short', {}, 'Diff')} • ${st.season}`;
   }
   return '';
 }
@@ -4775,16 +4817,17 @@ function fighterCardHTML(c, onclick, isRecommended, opts){
   const sub = fighterCardSubtitle(c);
   const customCls = c.isCustom ? ' is-custom' : '';
   const imgOpts = opts ? { loading: opts.lazy ? 'lazy' : undefined, fetchPriority: opts.priority || undefined } : undefined;
+  const blurb = typeof I18n !== 'undefined' ? I18n.charField(c.key, 'blurb', c.blurb || '') : (c.blurb || '');
   return `
     <div class="fighter-card${customCls}" role="button" tabindex="0" aria-label="${esc(c.name)}" onclick="${onclick}" onmouseenter="preloadFighterPreview('${c.key}')" onfocus="preloadFighterPreview('${c.key}')" onpointerdown="preloadFighterPreview('${c.key}')">
       <div class="fighter-card-bg${hasPhoto ? '' : ' pictogram-bg'}">${fighterSilhouette(c.key, '', imgOpts)}</div>
       <div class="fighter-card-scrim"></div>
-      ${isRecommended ? `<div class="fighter-card-rec-badge">Recommended</div>` : ''}
-      ${c.isCustom ? `<div class="fighter-card-custom-badge" title="Custom Fighter">CUSTOM</div>` : ''}
+      ${isRecommended ? `<div class="fighter-card-rec-badge">${esc(_tUi('roster.recommended', {}, 'Recommended'))}</div>` : ''}
+      ${c.isCustom ? `<div class="fighter-card-custom-badge" title="${esc(_tUi('roster.custom_fighter', {}, 'Custom Fighter'))}">${esc(_tUi('roster.custom_badge', {}, 'CUSTOM'))}</div>` : ''}
       <div class="fighter-card-text">
         <h2 class="fighter-card-name" style="color:#f87171;">${esc(c.name)}</h2>
         ${sub ? `<div class="fighter-card-subtitle">${esc(sub)}</div>` : ''}
-        <p class="fighter-card-blurb">${esc(c.blurb || '')}</p>
+        <p class="fighter-card-blurb">${esc(blurb)}</p>
       </div>
     </div>`;
 }
@@ -4847,9 +4890,9 @@ function renderCharSelect(){
   // explicit click so a first-time player's first decision is "pick one of
   // these six", not "parse the entire roster".
   container.innerHTML = `
-    <div class="section-label">Recommended for beginners</div>
+    <div class="section-label">${esc(_tUi('roster.rec_section', {}, 'Recommended for beginners'))}</div>
     <div class="char-cards char-cards-recommended">${recommendedHTML}</div>
-    <button class="roster-toggle-btn" onclick="toggleRosterExpanded()">${rosterExpanded ? 'Hide the rest' : `Show all ${chars.length} fighters`}</button>
+    <button class="roster-toggle-btn" onclick="toggleRosterExpanded()">${esc(rosterExpanded ? _tUi('roster.hide_rest', {}, 'Hide the rest') : _tUi('roster.show_all_n', { count: chars.length }, `Show all ${chars.length} fighters`))}</button>
     ${rosterExpanded ? `<div class="char-cards">${restHTML}</div>` : ''}
   `;
 }
@@ -4884,7 +4927,7 @@ function commitCharacterSelection(charKey){
   if (!CHARACTERS[charKey]) return;
   pendingChar = charKey;
   if (typeof StandeeAssets !== 'undefined' && StandeeAssets.ensureLoaded) StandeeAssets.ensureLoaded(charKey);
-  document.getElementById('yourPickLine').textContent = `You picked: ${CHARACTERS[charKey].name}`;
+  document.getElementById('yourPickLine').textContent = _tUi('opponent.your_pick', { name: CHARACTERS[charKey].name }, `You picked: ${CHARACTERS[charKey].name}`);
   renderAiCharSelect();
   document.getElementById('charSelect').style.display = 'none';
   document.getElementById('aiCharSelect').style.display = 'flex';
@@ -4902,7 +4945,7 @@ function commitAiCharacterSelection(charKey){
   pendingAiChar = charKey;
   if (typeof StandeeAssets !== 'undefined' && StandeeAssets.ensureLoaded) StandeeAssets.ensureLoaded(charKey);
   const oppLine = document.getElementById('opponentLine');
-  oppLine.textContent = `Your opponent: ${CHARACTERS[pendingAiChar].name}`;
+  oppLine.textContent = _tUi('diff.your_opponent', { name: CHARACTERS[pendingAiChar].name }, `Your opponent: ${CHARACTERS[pendingAiChar].name}`);
   document.getElementById('aiCharSelect').style.display = 'none';
   document.getElementById('diffSelect').style.display = 'flex';
 }
@@ -4956,9 +4999,52 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
     }
   }, { once: true });
 }
+function setGameLang(lang){
+  if (typeof I18n !== 'undefined' && typeof I18n.setLang === 'function') {
+    I18n.setLang(lang, { persist: true });
+  }
+}
+function refreshLocalizedUI(){
+  if (typeof I18n !== 'undefined' && typeof I18n.applyDomTranslations === 'function') {
+    I18n.applyDomTranslations(document);
+  }
+  if (typeof FullscreenController !== 'undefined' && FullscreenController.syncUI) {
+    FullscreenController.syncUI();
+  }
+  syncRosterControlsUI();
+  if (pendingChar && CHARACTERS[pendingChar]) {
+    const yp = document.getElementById('yourPickLine');
+    if (yp) yp.textContent = _tUi('opponent.your_pick', { name: CHARACTERS[pendingChar].name }, `You picked: ${CHARACTERS[pendingChar].name}`);
+  }
+  if (pendingAiChar && CHARACTERS[pendingAiChar]) {
+    const ol = document.getElementById('opponentLine');
+    if (ol) ol.textContent = _tUi('diff.your_opponent', { name: CHARACTERS[pendingAiChar].name }, `Your opponent: ${CHARACTERS[pendingAiChar].name}`);
+  }
+  if (document.getElementById('charCards')) renderCharSelect();
+  if (document.getElementById('aiCharCards')) renderAiCharSelect();
+  if (typeof G !== 'undefined' && G && typeof render === 'function') {
+    render();
+  }
+  if (typeof FighterPreview !== 'undefined' && FighterPreview.rerenderIfOpen) {
+    FighterPreview.rerenderIfOpen();
+  }
+  if (typeof renderHowToPlayModal === 'function') {
+    const htp = document.getElementById('howToPlayOverlay');
+    if (htp && htp.style.display === 'flex') renderHowToPlayModal();
+  }
+}
+if (typeof I18n !== 'undefined' && typeof I18n.onChange === 'function') {
+  I18n.onChange(() => refreshLocalizedUI());
+}
 renderCharSelect();
 syncPortraitToggleUI();
 syncRosterControlsUI();
+if (typeof I18n !== 'undefined' && typeof I18n.applyDomTranslations === 'function') {
+  I18n.applyDomTranslations(document);
+}
+if (typeof FullscreenController !== 'undefined' && FullscreenController.syncUI) {
+  FullscreenController.syncUI();
+}
 if (typeof window !== 'undefined' && window.location && typeof URLSearchParams !== 'undefined') {
   try {
     const params = new URLSearchParams(window.location.search || '');

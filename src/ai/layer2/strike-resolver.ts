@@ -113,7 +113,8 @@ export function makeStrikeActionId(a: Omit<StrikeAction, 'id'>): string {
     (a.spendCrit ? '+c' : '') +
     (a.faceUp ? '+f' : '') +
     (a.spendSetTimeOption ? '+o' : '') +
-    (a.fuhaSpent && a.fuhaSpent > 0 ? `+fu${a.fuhaSpent}` : '');
+    (a.fuhaSpent && a.fuhaSpent > 0 ? `+fu${a.fuhaSpent}` : '') +
+    (a.kunaiMode && a.kunaiMode !== 'none' ? `+ku_${a.kunaiMode}` : '');
   return base + flags;
 }
 
@@ -166,6 +167,8 @@ function buildCombatPrefix(
     opp.pos,
     me.eddiePos ?? -1,
     opp.eddiePos ?? -1,
+    me.whirlwindPos ?? -1,
+    opp.whirlwindPos ?? -1,
     me.exceeded ? 1 : 0,
     opp.exceeded ? 1 : 0,
     boostModSignature(me),
@@ -299,6 +302,13 @@ export function enumerateActorStrikeActions(
       }
     }
 
+    const hasKunaiChar = !!(charDef && charDef.hasKunai);
+    const kunaiAvail = hasKunaiChar ? (player.kunai || 0) : 0;
+    const kunaiOptions: readonly ('none' | 'pow' | 'spd' | 'both')[] =
+      hasKunaiChar && kunaiAvail > 0 && !card.alwaysMiss
+        ? (player.exceeded ? ['none', 'both'] : ['none', 'pow', 'spd'])
+        : ['none'];
+
     for (const spendCrit of critOptions) {
       const critCost = spendCrit && !freeCrit ? 1 : 0;
       for (const faceUp of faceUpOptions) {
@@ -306,19 +316,22 @@ export function enumerateActorStrikeActions(
           const optGauge = spendSetTimeOption && setOptOffer?.cost?.gauge ? setOptOffer.cost.gauge : 0;
           if (!fromChargedCard && baseGauge + critCost + optGauge > gaugeCount) continue;
           for (const fuhaSpent of fuhaOptions) {
-            actions.push(
-              makeAction({
-                kind,
-                cardKey: card.key,
-                gaugeCost: Math.min(gaugeCount, baseGauge + critCost + optGauge),
-                cardsCommitted,
-                spendCrit,
-                faceUp,
-                spendSetTimeOption,
-                ...(fromChargedCard ? { fromChargedCard: true } : {}),
-                ...(hasFuhaChar ? { fuhaSpent } : {}),
-              }),
-            );
+            for (const kunaiMode of kunaiOptions) {
+              actions.push(
+                makeAction({
+                  kind,
+                  cardKey: card.key,
+                  gaugeCost: Math.min(gaugeCount, baseGauge + critCost + optGauge),
+                  cardsCommitted,
+                  spendCrit,
+                  faceUp,
+                  spendSetTimeOption,
+                  ...(fromChargedCard ? { fromChargedCard: true } : {}),
+                  ...(hasFuhaChar ? { fuhaSpent } : {}),
+                  ...(hasKunaiChar ? { kunaiMode } : {}),
+                }),
+              );
+            }
           }
         }
       }
@@ -523,7 +536,11 @@ function enumerateOpponentCandidates(
     if (opts.mode === 'waterfill' && breakdown.probAtLeastOne < 0.02 && candidates.length > 0) continue;
 
     const famIdx = registerFamily(desc.key, breakdown.probAtLeastOne);
+    const freeCrit =
+      typeof (engine as Record<string, any>).hasFreeCriticalBoost === 'function' &&
+      !!(engine as Record<string, any>).hasFreeCriticalBoost(opp, probeCard);
     const hasCrit =
+      !freeCrit &&
       canPayCrit &&
       gaugeCount >= desc.gaugeCost + 1 &&
       cardHasMechanicalCritical(probeCard, oppChar, actorChar, false);
@@ -555,6 +572,13 @@ function enumerateOpponentCandidates(
       }
     }
 
+    const oppHasKunaiChar = !!(oppChar && oppChar.hasKunai);
+    const oppKunaiAvail = oppHasKunaiChar ? (opp.kunai || 0) : 0;
+    const oppKunaiOptions: readonly ('none' | 'pow' | 'spd' | 'both')[] =
+      oppHasKunaiChar && oppKunaiAvail > 0 && !probeCard.alwaysMiss
+        ? (opp.exceeded ? ['none', 'both'] : ['none', 'pow', 'spd'])
+        : ['none'];
+
     const exGaugeNeeded = desc.gaugeCost + (Number((probeCard as Record<string, any>).exExtraGaugeCost) || 0);
 
     for (const spendCrit of critFlags) {
@@ -564,49 +588,53 @@ function enumerateOpponentCandidates(
           const oCost = spendSetTimeOption ? setOptGauge : 0;
           if (!oppHasCharged && desc.gaugeCost + cCost + oCost > gaugeCount) continue;
           for (const fuhaSpent of oppFuhaOptions) {
-            // Single-card column (or mandatory Charged Card column for opponent Balrog)
-            candidates.push({
-              action: makeAction({
-                kind: 'single',
-                cardKey: desc.key,
-                gaugeCost: Math.min(gaugeCount, desc.gaugeCost + cCost + oCost),
-                cardsCommitted: oppHasCharged ? 0 : 1,
-                spendCrit,
-                faceUp,
-                spendSetTimeOption,
-                ...(oppHasCharged ? { fromChargedCard: true } : {}),
-                ...(oppHasFuhaChar ? { fuhaSpent } : {}),
-              }),
-              cap: oppHasCharged
-                ? (breakdown.probAtLeastOne / Math.max(1, opp.hand.length + 1)) *
-                  getChargedCardPriorWeight(desc.key, oppSpecMap.get(desc.key), gaugeCount, oppChargeDist)
-                : breakdown.probAtLeastOne,
-              familyKey: desc.key,
-            });
-            familyIds.push(famIdx);
-
-            // EX column when P(H_c >= 2) > 0 (and EX gauge cost is affordable)
-            if (
-              breakdown.probExReady > 1e-9 &&
-              (opts.mode !== 'waterfill' || breakdown.probExReady >= 0.02) &&
-              exGaugeNeeded + cCost + oCost <= gaugeCount
-            ) {
+            for (const kunaiMode of oppKunaiOptions) {
+              // Single-card column (or mandatory Charged Card column for opponent Balrog)
               candidates.push({
                 action: makeAction({
-                  kind: 'ex',
+                  kind: 'single',
                   cardKey: desc.key,
-                  gaugeCost: exGaugeNeeded + cCost + oCost,
-                  cardsCommitted: oppHasCharged ? 1 : 2,
+                  gaugeCost: Math.min(gaugeCount, desc.gaugeCost + cCost + oCost),
+                  cardsCommitted: oppHasCharged ? 0 : 1,
                   spendCrit,
                   faceUp,
                   spendSetTimeOption,
                   ...(oppHasCharged ? { fromChargedCard: true } : {}),
                   ...(oppHasFuhaChar ? { fuhaSpent } : {}),
+                  ...(oppHasKunaiChar ? { kunaiMode } : {}),
                 }),
-                cap: breakdown.probExReady,
+                cap: oppHasCharged
+                  ? (breakdown.probAtLeastOne / Math.max(1, opp.hand.length + 1)) *
+                    getChargedCardPriorWeight(desc.key, oppSpecMap.get(desc.key), gaugeCount, oppChargeDist)
+                  : breakdown.probAtLeastOne,
                 familyKey: desc.key,
               });
               familyIds.push(famIdx);
+
+              // EX column when P(H_c >= 2) > 0 (and EX gauge cost is affordable)
+              if (
+                breakdown.probExReady > 1e-9 &&
+                (opts.mode !== 'waterfill' || breakdown.probExReady >= 0.02) &&
+                exGaugeNeeded + cCost + oCost <= gaugeCount
+              ) {
+                candidates.push({
+                  action: makeAction({
+                    kind: 'ex',
+                    cardKey: desc.key,
+                    gaugeCost: exGaugeNeeded + cCost + oCost,
+                    cardsCommitted: oppHasCharged ? 1 : 2,
+                    spendCrit,
+                    faceUp,
+                    spendSetTimeOption,
+                    ...(oppHasCharged ? { fromChargedCard: true } : {}),
+                    ...(oppHasFuhaChar ? { fuhaSpent } : {}),
+                    ...(oppHasKunaiChar ? { kunaiMode } : {}),
+                  }),
+                  cap: breakdown.probExReady,
+                  familyKey: desc.key,
+                });
+                familyIds.push(famIdx);
+              }
             }
           }
         }
@@ -632,7 +660,9 @@ function enumerateOpponentCandidates(
         }
       }
       for (let f = 0; f < familyCaps.length; f++) {
-        familyCaps[f] = Math.min(1.0, familyCaps[f] * scale);
+        const weightedSingle = singleCapByFam.get(f);
+        const scaledWeighted = weightedSingle !== undefined ? weightedSingle * scale : 0;
+        familyCaps[f] = Math.min(1.0, Math.max(familyCaps[f] * scale, scaledWeighted));
       }
     }
   }
@@ -711,7 +741,7 @@ function commitConcreteAction(
   const opp = sim.P(sim.other(playerId));
   if (!action.cardKey) return null;
 
-  let sel: { card: Layer2CardInstance; fromWildSwing: boolean; exSecondCard?: Layer2CardInstance; faceUp?: boolean; criticalPaid?: boolean; fromChargedCard?: boolean; fuhaSpent?: number } | null;
+  let sel: { card: Layer2CardInstance; fromWildSwing: boolean; exSecondCard?: Layer2CardInstance; faceUp?: boolean; criticalPaid?: boolean; fromChargedCard?: boolean; fuhaSpent?: number; kunaiMode?: string } | null;
   if (fromWildSwing) {
     const deckIdx = player.deck.findIndex((c) => c.key === action.cardKey);
     let card: Layer2CardInstance;
@@ -795,6 +825,11 @@ function commitConcreteAction(
     if (actual > 0) {
       sim.spendFuha(player, actual);
       sel.fuhaSpent = actual;
+    }
+  }
+  if (!fromWildSwing && action.kunaiMode && action.kunaiMode !== 'none' && typeof sim.spendSetTimeKunai === 'function') {
+    if (sim.spendSetTimeKunai(player)) {
+      sel.kunaiMode = action.kunaiMode;
     }
   }
   return sel;
@@ -1405,7 +1440,7 @@ export function solveStrike(
     const oppColIdxBySingleKey = new Map<string, number>();
     for (let j = 0; j < M; j++) {
       const oa = oppActions[j];
-      if (oa.kind === 'single' && !oa.spendCrit && oa.cardKey) {
+      if (oa.kind === 'single' && !oa.spendCrit && !oa.faceUp && !oa.spendSetTimeOption && !oa.fuhaSpent && (!oa.kunaiMode || oa.kunaiMode === 'none') && oa.cardKey) {
         oppColIdxBySingleKey.set(oa.cardKey, j);
       }
     }

@@ -3557,6 +3557,38 @@
       "sourcePath": "assets/portraits/raw/ehonda.jpg",
       "status": "approved",
       "locked": true
+    },
+    "ibuki": {
+      "backdrop": {
+        "mode": "auto",
+        "removeInteriorPockets": true,
+        "edgeDecontam": true,
+        "protectRects": []
+      },
+      "fullCrop": null,
+      "crop": null,
+      "popout": {
+        "enabled": true,
+        "panX": "0%",
+        "zoomHeight": "114%",
+        "overhangMask": {
+          "maxY": 0.87,
+          "featherPx": 18,
+          "edgeFeather": {
+            "leftPx": 8,
+            "rightPx": 8,
+            "topPx": 0
+          }
+        },
+        "baseHash": "39513ab0be4d1fdedae2af9a7a12b91a1cd2d40ae77055f701e7dd246da48b8c",
+        "overhangHash": "c23ab1651d625571a8a31315dacaa45bdd3fdd75fa16338d416cce2f31326e4c"
+      },
+      "fullHash": "4caadf7422cde7446b0f9207980eb5031d32316e7777974fa52579e3c2c1d5ed",
+      "headshotHash": "5027dc96f8ccbb42c753765d156bfd78d17e66f042d524cc12026dc9d25a4791",
+      "notes": "",
+      "sourcePath": "assets/portraits/raw/ibuki.jpg",
+      "status": "approved",
+      "locked": true
     }
   }
 }

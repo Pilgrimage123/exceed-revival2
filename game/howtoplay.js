@@ -537,6 +537,15 @@ const HowToPlayLogic = (() => {
 
 // ---------------- Command Manual Interactive UI ----------------
 const HowToPlayUI = (() => {
+  function _htp(key, fallback) {
+    return typeof I18n !== 'undefined' ? I18n.howToPlay(key, fallback) : (fallback || key);
+  }
+  function _htpT(key, params, fallback) {
+    if (typeof I18n === 'undefined') return fallback || key;
+    const raw = I18n.howToPlay(key, '');
+    if (raw) return I18n.interpolate(raw, params, I18n.getLang());
+    return I18n.t(key, params, fallback);
+  }
   const TABS = [
     { id: 'basics', num: '01', label: 'Fight Basics', short: 'Basics' },
     { id: 'cards', num: '02', label: 'Card Anatomy', short: 'Cards' },
@@ -1351,7 +1360,7 @@ const HowToPlayUI = (() => {
         class="htp-rail-btn ${state.activeTab === t.id ? 'active' : ''}"
         onclick="HowToPlayUI.setTab('${t.id}')">
         <span class="htp-rail-num">${t.num}</span>
-        <span class="htp-rail-label">${t.label}</span>
+        <span class="htp-rail-label">${safeEsc(_htp(`tab.${t.id}.label`, t.label))}</span>
       </button>
     `).join('');
 
@@ -1360,16 +1369,16 @@ const HowToPlayUI = (() => {
         <div class="htp-topbar">
           <div class="htp-brand">
             <span class="htp-brand-mark">EXCEED</span>
-            <h2 id="htp-dialog-title" class="htp-brand-title">Command Manual</h2>
+            <h2 id="htp-dialog-title" class="htp-brand-title">${safeEsc(_htp('ui.title', 'Command Manual'))}</h2>
           </div>
           <div class="htp-topbar-actions">
-            ${!inActiveMatch ? '<button type="button" class="htp-quick-cta" onclick="HowToPlayUI.launchQuickStart()">Quick Start</button>' : '<button type="button" class="htp-quick-cta" onclick="closeHowToPlay()">Resume</button>'}
-            <button type="button" class="htp-close-btn" aria-label="Close Command Manual" onclick="closeHowToPlay()">\u2715</button>
+            ${!inActiveMatch ? `<button type="button" class="htp-quick-cta" onclick="HowToPlayUI.launchQuickStart()">${safeEsc(_htp('ui.quick_start', 'Quick Start'))}</button>` : `<button type="button" class="htp-quick-cta" onclick="closeHowToPlay()">${safeEsc(_htp('ui.resume', 'Resume'))}</button>`}
+            <button type="button" class="htp-close-btn" aria-label="${safeEsc(_htp('ui.close_aria', 'Close Command Manual'))}" onclick="closeHowToPlay()">\u2715</button>
           </div>
         </div>
 
         <div class="htp-workspace">
-          <nav class="htp-rail" role="tablist" aria-label="Command manual sections">
+          <nav class="htp-rail" role="tablist" aria-label="${safeEsc(_htp('ui.sections_aria', 'Command manual sections'))}">
             ${navHTML}
           </nav>
           <div class="htp-stage" id="htp-stage-scroll" tabindex="0">
@@ -1379,17 +1388,17 @@ const HowToPlayUI = (() => {
 
         <div class="htp-footer">
           <div class="htp-keyhints">
-            <span>ESC Close</span>
+            <span>${safeEsc(_htp('ui.hint_esc', 'ESC Close'))}</span>
             <span aria-hidden="true">\u00b7</span>
-            <span>\u2190 / \u2192 Switch Section</span>
+            <span>${safeEsc(_htp('ui.hint_arrows', '\u2190 / \u2192 Switch Section'))}</span>
             <span aria-hidden="true">\u00b7</span>
-            <span>1\u20135 Jump</span>
+            <span>${safeEsc(_htp('ui.hint_jump', '1\u20135 Jump'))}</span>
             <span aria-hidden="true">\u00b7</span>
-            <span>F Fullscreen</span>
+            <span>${safeEsc(_htp('ui.hint_fs', 'F Fullscreen'))}</span>
           </div>
           <div class="htp-footer-nav">
-            <button type="button" class="htp-mini-btn" ${prevTab ? `onclick="HowToPlayUI.setTab('${prevTab.id}')"` : 'disabled'}>${prevTab ? `\u2190 ${prevTab.num}. ${prevTab.short}` : '\u2190 Start'}</button>
-            <button type="button" class="htp-mini-btn primary" ${nextTab ? `onclick="HowToPlayUI.setTab('${nextTab.id}')"` : 'onclick="closeHowToPlay()"'}>${nextTab ? `${nextTab.num}. ${nextTab.short} \u2192` : 'Done \u2713'}</button>
+            <button type="button" class="htp-mini-btn" ${prevTab ? `onclick="HowToPlayUI.setTab('${prevTab.id}')"` : 'disabled'}>${prevTab ? `\u2190 ${prevTab.num}. ${safeEsc(_htp(`tab.${prevTab.id}.short`, prevTab.short))}` : `\u2190 ${safeEsc(_htp('ui.start', 'Start'))}`}</button>
+            <button type="button" class="htp-mini-btn primary" ${nextTab ? `onclick="HowToPlayUI.setTab('${nextTab.id}')"` : 'onclick="closeHowToPlay()"'}>${nextTab ? `${nextTab.num}. ${safeEsc(_htp(`tab.${nextTab.id}.short`, nextTab.short))} \u2192` : `${safeEsc(_htp('ui.done', 'Done'))} \u2713`}</button>
           </div>
         </div>
       </div>
@@ -1647,6 +1656,7 @@ const HowToPlayUI = (() => {
     clearGlossaryFilters,
     launchQuickStart,
     renderBasicsSection,
+    renderModal,
   };
 })();
 
@@ -1655,4 +1665,5 @@ function openHowToPlay(tab) { HowToPlayUI.open(tab || 'basics'); }
 function closeHowToPlay() { HowToPlayUI.close(); }
 function showHowToPlayTab(tab) { HowToPlayUI.setTab(tab); }
 function isHowToPlayOpen() { return HowToPlayUI.isOpen(); }
+function renderHowToPlayModal() { HowToPlayUI.renderModal(); }
 const HOWTOPLAY_INTRO = HowToPlayUI.renderBasicsSection();

@@ -24,6 +24,7 @@ export interface StrikeAction {
   readonly spendSetTimeOption: boolean;
   readonly fromChargedCard?: boolean;
   readonly fuhaSpent?: number;
+  readonly kunaiMode?: 'none' | 'pow' | 'spd' | 'both';
 }
 
 export type StrikeSolveMode = 'harsanyi' | 'waterfill';
@@ -122,11 +123,15 @@ export interface StrikeYieldRequest {
     | 'grasp_move'
     | 'block_force'
     | 'optional_force_spend_pow'
+    | 'optional_kunai_spend'
     | 'optional_gauge_spend'
     | 'hadoken_recycle'
     | 'sustain_choice'
     | 'sustain_choice_paid'
     | 'place_eddie'
+    | 'place_whirlwind'
+    | 'wind_enhanced_choice'
+    | 'altair_consume_whirlwind'
     | 'may_exceed_choice'
     | 'named_choice_effect'
     | 'self_move'
@@ -162,7 +167,11 @@ export interface StrikeYieldRequest {
   readonly anySpace?: boolean;
   readonly selfPos?: number;
   readonly opponentPos?: number;
-  readonly timing?: 'before' | 'after';
+  readonly timing?: 'before' | 'hit' | 'after';
+  readonly powPer?: number;
+  readonly rangeMaxPer?: number;
+  readonly lifeLossPer?: number;
+  readonly hasCritical?: boolean;
   readonly inRange?: boolean;
   readonly dist?: number;
   readonly mode?: 'advance' | 'teleport' | 'move';
@@ -225,8 +234,10 @@ export interface Layer2EnginePlayer {
   advantage: boolean;
   extraActionsRemaining?: number;
   eddiePos: number | null;
+  whirlwindPos?: number | null;
   chargedCard?: Layer2CardInstance | null;
   fuhaCards?: Layer2CardInstance[];
+  kunai?: number;
   knownDeckTop: string[];
   knownDeckBottom: string[];
   turnState: {
@@ -313,7 +324,8 @@ export interface Layer2EngineInstance {
   applySetTimeOption(player: Layer2EnginePlayer, opponent: Layer2EnginePlayer, card: Layer2CardInstance, chosenForceUids?: string[] | null): boolean;
   setFaceUpThisStrike(player: Layer2EnginePlayer, val: boolean): void;
   spendFuha?(player: Layer2EnginePlayer, count?: number): number;
-  resolveStrikeCardSelection(player: Layer2EnginePlayer, choice: Record<string, unknown>): { card: Layer2CardInstance; fromWildSwing: boolean; exSecondCard?: Layer2CardInstance; faceUp?: boolean; criticalPaid?: boolean; fromChargedCard?: boolean; fuhaSpent?: number } | null;
+  spendSetTimeKunai?(player: Layer2EnginePlayer): boolean;
+  resolveStrikeCardSelection(player: Layer2EnginePlayer, choice: Record<string, unknown>): { card: Layer2CardInstance; fromWildSwing: boolean; exSecondCard?: Layer2CardInstance; faceUp?: boolean; criticalPaid?: boolean; fromChargedCard?: boolean; fuhaSpent?: number; kunaiMode?: string } | null;
   runStrikeAuto(
     params: {
       initiator: 'p1' | 'p2';

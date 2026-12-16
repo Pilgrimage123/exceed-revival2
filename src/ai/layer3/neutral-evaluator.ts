@@ -250,6 +250,9 @@ export function evaluateSinglePlayerNeutralEquity(
   if (player.fuhaCards && player.fuhaCards.length > 0) {
     resourceZoneTerm += 0.72 * Math.min(3, player.fuhaCards.length);
   }
+  if ((player.kunai || 0) > 0) {
+    resourceZoneTerm += 0.42 * Math.min(6, player.kunai || 0);
+  }
 
   const phiTempo = initTerm + boostTerm + gaugeTerm + exceedTerm + resourceZoneTerm;
 

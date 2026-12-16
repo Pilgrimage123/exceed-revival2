@@ -2,6 +2,51 @@
 // RENDER — pure DOM rendering, no game logic
 // ============================================================
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function _t(key, params, fallback) {
+  return typeof I18n !== 'undefined' ? I18n.t(key, params, fallback) : (fallback || key);
+}
+function _cardName(cardOrKey, fallback) {
+  return typeof I18n !== 'undefined' ? I18n.cardName(cardOrKey, fallback) : (fallback || (cardOrKey && cardOrKey.name) || '');
+}
+function _cardText(cardOrKey, fallback) {
+  return typeof I18n !== 'undefined' ? I18n.cardText(cardOrKey, fallback) : (fallback || (cardOrKey && cardOrKey.text) || '');
+}
+function _cardBoostText(cardOrKey, fallback) {
+  return typeof I18n !== 'undefined' ? I18n.cardBoostText(cardOrKey, fallback) : (fallback || (cardOrKey && cardOrKey.boostText) || '');
+}
+function _cardCritText(cardOrKey, fallback) {
+  return typeof I18n !== 'undefined' ? I18n.cardCritText(cardOrKey, fallback) : (fallback || (cardOrKey && cardOrKey.criticalText) || '');
+}
+function _charField(charKey, field, fallback) {
+  return typeof I18n !== 'undefined' ? I18n.charField(charKey, field, fallback) : (fallback || '');
+}
+function _termHelp(helpKey) {
+  if (!helpKey) return '';
+  const fallback = TERM_HELP[helpKey] || '';
+  const map = {
+    'Range': 'term.range',
+    'Power': 'term.power',
+    'Speed': 'term.speed',
+    'Armor': 'term.armor',
+    'Guard': 'term.guard',
+    'Gauge cost': 'term.gauge_cost',
+    'Force cost': 'term.force_cost',
+    'Cancelable': 'term.cancelable',
+    'Hand': 'term.hand',
+    'Deck': 'term.deck',
+    'Gauge': 'term.gauge',
+    'Discard': 'term.discard',
+    'Overdrive': 'term.overdrive',
+    'Actions': 'term.actions',
+    'Before': 'term.before',
+    'Hit': 'term.hit',
+    'After': 'term.after',
+    'Now': 'term.now',
+    'Cleanup': 'term.cleanup',
+    'Critical': 'term.critical',
+  };
+  return map[helpKey] ? _t(map[helpKey], {}, fallback) : fallback;
+}
 
 // ---------------- Beginner onboarding copy (MODE_HELP / TERM_HELP) ----------------
 // Every human decision in this game is a named G.mode (see ui.js). MODE_HELP gives
@@ -90,6 +135,30 @@ const MODE_HELP = {
     title: 'Place Eddie',
     body: 'This Boost places Eddie anywhere on the board. He is where your Specials and Ultras measure their Range from, so the space next to the opponent is usually the strongest choice — it keeps your short-range cards live even if they step away.',
   },
+  wind_draft_choice: {
+    title: 'Wind Draft — Place or move Whirlwind?',
+    body: 'After Preparing, place your Whirlwind 1 space ahead of you or drift it toward your opponent. Surfing through it grants +1 movement, and you can burn it on Reveal when it sits ahead of you for a free Critical.',
+  },
+  exceed_whirlwind_choice: {
+    title: 'Easifa — Position Whirlwind',
+    body: 'On Exceed, place your Whirlwind in any space within Range 2 of you, or move it up to 2 spaces in either direction.',
+  },
+  wind_enhanced_choice: {
+    title: 'Wind-Enhanced — Burn Whirlwind on Reveal?',
+    body: 'Your Whirlwind is between you and your opponent (or on them). Remove it now to trigger Critical without spending Gauge (or +1 POW if this attack has no Critical).',
+  },
+  place_whirlwind_choice: {
+    title: 'Whirlwind Shot — Place Whirlwind',
+    body: 'Choose an Arena Space strictly between you and your opponent to place your Whirlwind.',
+  },
+  altair_consume_whirlwind_choice: {
+    title: 'Altair — Consume Whirlwind?',
+    body: 'Your Whirlwind is in your space or your opponent’s space. Remove it to gain +2 POW and Ignore Guard.',
+  },
+  whirlwind_scouter_choice: {
+    title: 'Scouter Scan — Position Whirlwind',
+    body: 'Look at your opponent’s hand, then place your Whirlwind in your space or move it up to 2 spaces.',
+  },
   face_up_choice: {
     title: 'Set your attack face up?',
     body: 'Setting face up reveals your card to the CPU BEFORE it chooses its defense — a real information disadvantage — in exchange for a stat bonus from your character’s Innate. Only take it if that bonus is worth giving away the surprise.',
@@ -148,12 +217,14 @@ function coachPanelHTML(modeKey) {
   const help = MODE_HELP[modeKey];
   if (!help) return '';
   const expanded = typeof isCoachExpanded === 'function' ? isCoachExpanded(modeKey) : coachExpanded(modeKey);
+  const title = _t(`mode_help.${modeKey}.title`, {}, help.title);
+  const body = _t(`mode_help.${modeKey}.body`, {}, help.body);
   return `<div class="coach-panel${expanded ? '' : ' collapsed'}">
     <div class="coach-head" onclick="toggleCoach('${modeKey}')">
-      <span class="coach-title">${esc(help.title)}</span>
+      <span class="coach-title">${esc(title)}</span>
       <span class="coach-toggle">${expanded ? '▾' : '?'}</span>
     </div>
-    ${expanded ? `<div class="coach-body">${esc(help.body)}</div>` : ''}
+    ${expanded ? `<div class="coach-body">${esc(body)}</div>` : ''}
   </div>`;
 }
 
@@ -188,21 +259,21 @@ function boardReadHTML(read) {
 
 function coachPrimaryButtonLabel(mode) {
   switch (mode) {
-    case 'mulligan_select': return 'Ask Coach (Mulligan)';
-    case 'awaiting_action': return 'Suggest a move';
-    case 'strike_select': return 'Ask Coach (Attack)';
-    case 'defend_select': return 'Ask Coach (Defense)';
-    case 'move_setup': return 'Ask Coach (Move)';
+    case 'mulligan_select': return _t('coach.btn.mulligan', {}, 'Ask Coach (Mulligan)');
+    case 'awaiting_action': return _t('coach.btn.neutral', {}, 'Suggest a move');
+    case 'strike_select': return _t('coach.btn.strike', {}, 'Ask Coach (Attack)');
+    case 'defend_select': return _t('coach.btn.defend', {}, 'Ask Coach (Defense)');
+    case 'move_setup': return _t('coach.btn.move', {}, 'Ask Coach (Move)');
     case 'move_force_select':
     case 'boost_force_select':
     case 'action_force_select':
     case 'set_time_option_force_select':
     case 'boost_bonus_force_select':
-      return 'Ask Coach (Force)';
-    case 'boost_select': return 'Ask Coach (Boost)';
+      return _t('coach.btn.force', {}, 'Ask Coach (Force)');
+    case 'boost_select': return _t('coach.btn.boost', {}, 'Ask Coach (Boost)');
     case 'changecards_setup':
     case 'changecards_select':
-      return 'Ask Coach (Change)';
+      return _t('coach.btn.change', {}, 'Ask Coach (Change)');
     case 'discard_to_seven':
     case 'range_discard_choice':
       return 'Ask Coach (Discard)';
@@ -221,7 +292,8 @@ function trainerPanelHTML(G) {
   if (!G || (!G.hintText && !G.trainerReport)) return '';
   const report = G.trainerReport;
   const text = G.hintText || (report && report.text) || '';
-  const coach = report && report.coach;
+  const rawCoach = report && report.coach;
+  const coach = (rawCoach && typeof I18n !== 'undefined') ? I18n.formatCoachAdvice(rawCoach) : rawCoach;
   let out = '';
 
   if (coach && coach.headline) {
@@ -259,16 +331,16 @@ function trainerPanelHTML(G) {
       if (expanded) {
         const parts = [];
         if (math && math.statsLine) {
-          parts.push(`<div class="coach-math-row"><span class="coach-sublabel">Card:</span> <span class="coach-subtext">${esc(math.statsLine)}</span></div>`);
+          parts.push(`<div class="coach-math-row"><span class="coach-sublabel">${esc(_t('coach.ui.card', {}, 'Card:'))}</span> <span class="coach-subtext">${esc(math.statsLine)}</span></div>`);
         }
         if (math && math.expectedSummary) {
           parts.push(`<div class="coach-math-row coach-math-summary">${esc(math.expectedSummary)}</div>`);
         }
         if (math && math.planSummary) {
-          parts.push(`<div class="coach-math-row"><span class="coach-sublabel">Plan:</span> <span class="coach-subtext">${esc(math.planSummary)}</span></div>`);
+          parts.push(`<div class="coach-math-row"><span class="coach-sublabel">${esc(_t('coach.ui.plan', {}, 'Plan:'))}</span> <span class="coach-subtext">${esc(math.planSummary)}</span></div>`);
         }
         if (breakpointsArr.length) {
-          parts.push(`<div class="coach-math-row"><span class="coach-sublabel">Breakpoints:</span> <span class="coach-subtext">${breakpointsArr.map(b => esc(b)).join(' · ')}</span></div>`);
+          parts.push(`<div class="coach-math-row"><span class="coach-sublabel">${esc(_t('coach.ui.breakpoints', {}, 'Breakpoints:'))}</span> <span class="coach-subtext">${breakpointsArr.map(b => esc(b)).join(' · ')}</span></div>`);
         }
         if (threatArr.length) {
           const rows = threatArr.map(m => {
@@ -282,25 +354,25 @@ function trainerPanelHTML(G) {
               <span class="coach-matchup-stat${cls}">${dmg ? `${dmg} · ` : ''}${esc(m.outcome || '')}</span>
             </div>`;
           }).join('');
-          parts.push(`<div class="coach-math-block"><div class="coach-math-heading">Key Matchups</div><div class="coach-matchup-list">${rows}</div></div>`);
+          parts.push(`<div class="coach-math-block"><div class="coach-math-heading">${esc(_t('coach.ui.key_matchups', {}, 'Key Matchups'))}</div><div class="coach-matchup-list">${rows}</div></div>`);
         }
         if (costArr.length) {
           const rows = costArr.map(c => `<div class="coach-cost-row"><span>${esc(c.label || '')}</span><span class="coach-dim">${esc(c.note || '')}</span></div>`).join('');
-          parts.push(`<div class="coach-math-block"><div class="coach-math-heading">Card Retention / Cost</div><div class="coach-cost-list">${rows}</div></div>`);
+          parts.push(`<div class="coach-math-block"><div class="coach-math-heading">${esc(_t('coach.ui.card_retention', {}, 'Card Retention / Cost'))}</div><div class="coach-cost-list">${rows}</div></div>`);
         }
         if (altsArr.length > 1) {
           const altRows = altsArr.map(a => {
             const deltaNum = Number.isFinite(a.delta) ? a.delta : 0;
-            const scoreLabel = a.isBest ? 'Best' : (deltaNum > 0 ? `+${deltaNum.toFixed(2)}` : deltaNum.toFixed(2));
-            return `<div class="coach-alt-row${a.isBest ? ' best' : ''}"><span>${esc(a.label || '')}</span><span class="coach-alt-score">${scoreLabel}</span></div>`;
+            const scoreLabel = a.isBest ? _t('coach.ui.best', {}, 'Best') : (deltaNum > 0 ? `+${deltaNum.toFixed(2)}` : deltaNum.toFixed(2));
+            return `<div class="coach-alt-row${a.isBest ? ' best' : ''}"><span>${esc(a.label || '')}</span><span class="coach-alt-score">${esc(scoreLabel)}</span></div>`;
           }).join('');
-          parts.push(`<div class="coach-math-block"><div class="coach-math-heading">Ranked Alternatives</div><div class="coach-alt-list">${altRows}</div></div>`);
+          parts.push(`<div class="coach-math-block"><div class="coach-math-heading">${esc(_t('coach.ui.ranked_alts', {}, 'Ranked Alternatives'))}</div><div class="coach-alt-list">${altRows}</div></div>`);
         }
         drawerInner = `<div class="coach-math-drawer">${parts.join('')}</div>`;
       }
       mathSectionHtml = `<div class="coach-math-section">
         <button type="button" class="coach-math-toggle" onclick="G.toggleCoachMath()" aria-expanded="${expanded ? 'true' : 'false'}">
-          <span>Matchup Math</span><span class="coach-math-caret">${expanded ? '▾' : '▸'}</span>
+          <span>${esc(_t('coach.ui.matchup_math', {}, 'Matchup Math'))}</span><span class="coach-math-caret">${expanded ? '▾' : '▸'}</span>
         </button>
         ${drawerInner}
       </div>`;
@@ -308,7 +380,7 @@ function trainerPanelHTML(G) {
 
     const canExec = typeof G.canExecuteCoachAdvice === 'function' && G.canExecuteCoachAdvice();
     const execBtnHtml = canExec
-      ? `<div class="coach-exec-row"><button type="button" class="coach-exec-btn" onclick="G.executeCoachAdvice()">Follow Coach &amp; Execute</button></div>`
+      ? `<div class="coach-exec-row"><button type="button" class="coach-exec-btn" onclick="G.executeCoachAdvice()">${esc(_t('coach.ui.follow_execute', {}, 'Follow Coach & Execute'))}</button></div>`
       : '';
 
     out += `<div class="coach-advice-card">
@@ -321,7 +393,7 @@ function trainerPanelHTML(G) {
       ${mathSectionHtml}
     </div>`;
   } else if (text) {
-    out += `<div class="hint-panel"><b>Recommendation:</b> ${esc(text)}</div>`;
+    out += `<div class="hint-panel"><b>${esc(_t('coach.ui.recommendation', {}, 'Recommendation:'))}</b> ${esc(text)}</div>`;
   }
 
   if (G.studyMode && report) {
@@ -462,10 +534,12 @@ function statIconSVG(key) {
 
 function statPillHTML(key, val, opts = {}) {
   const meta = STAT_META[key] || { short: key.toUpperCase(), label: key.toUpperCase(), full: key, helpKey: '' };
-  const label = opts.showFullLabel ? meta.label : meta.short;
-  const helpTitle = opts.title || (meta.helpKey && TERM_HELP[meta.helpKey]) || meta.full;
+  const label = opts.showFullLabel
+    ? _t(`stat.label.${key}`, {}, meta.label)
+    : _t(`stat.short.${key}`, {}, meta.short);
+  const helpTitle = opts.title || (meta.helpKey && _termHelp(meta.helpKey)) || _t(`stat.full.${key}`, {}, meta.full);
   const extra = opts.extraClass ? ` ${opts.extraClass}` : '';
-  return `<span class="stat stat-pill stat-${key} ${key}${extra}" data-stat="${key}" title="${esc(helpTitle)}">${statIconSVG(key)}<span class="stat-k">${label}</span><span class="stat-v">${esc(String(val))}</span></span>`;
+  return `<span class="stat stat-pill stat-${key} ${key}${extra}" data-stat="${key}" title="${esc(helpTitle)}">${statIconSVG(key)}<span class="stat-k">${esc(label)}</span><span class="stat-v">${esc(String(val))}</span></span>`;
 }
 
 function statLine(c, opts = {}) {
@@ -489,76 +563,61 @@ function statLine(c, opts = {}) {
 // number since both badges can appear close together and a bare "[1]" wouldn't say
 // which currency it's in.
 function gaugeCostBadge(c) {
-  return c.type === 'ultra' ? ` <span class="gauge-cost" title="${esc(TERM_HELP['Gauge cost'])}">[${c.gaugeCost} Gauge]</span>` : '';
+  return c.type === 'ultra' ? ` <span class="gauge-cost" title="${esc(_termHelp('Gauge cost'))}">[${esc(_t('badge.gauge_cost', { count: c.gaugeCost }, `${c.gaugeCost} Gauge`))}]</span>` : '';
 }
 function attackForceCostBadge(c) {
   const f = (c && c.forceCost) || 0;
-  return f > 0 ? ` <span class="force-cost" title="Force cost to Strike">[${f} Force]</span>` : '';
+  return f > 0 ? ` <span class="force-cost" title="${esc(_t('term.strike_force_cost', {}, 'Force cost to Strike'))}">[${esc(_t('badge.force_cost', { count: f }, `${f} Force`))}]</span>` : '';
 }
 function forceCostBadge(c) {
   const force = (c.boost && c.boost.force) || 0;
-  return force > 0 ? `<span class="force-cost" title="${esc(TERM_HELP['Force cost'])}">[${force} Force]</span> ` : '';
+  return force > 0 ? `<span class="force-cost" title="${esc(_termHelp('Force cost'))}">[${esc(_t('badge.force_cost', { count: force }, `${force} Force`))}]</span> ` : '';
 }
 
-// Bolds the inline "keyword:" clauses a card's own text uses as mini-headers —
-// Before:/Hit:/After:/Now:/Cleanup:/Critical: (plus the compound "Critical, Before:"/
-// "Critical, After:" forms) — so a card's structure is easier to scan at a glance.
-// Runs on the ALREADY-esc()'d string, so it only needs to match plain keyword text,
-// never touches attribute/tag content, and can't introduce any new unescaped input.
-const CARD_KEYWORD_RE = /\b((?:Critical,\s*)?(?:Before|Hit|After|Now|Cleanup|Critical)\s*:)/g;
+const CARD_KEYWORD_RE = /(?:^|(?<=[\s\n.(]))((?:(?:Critical|Kritický),\s*)?(?:Before|Hit|After|Now|Cleanup|Critical|Před|Zásah|Po|Ihned|Úklid|Kritický)\s*:)/g;
+const CARD_KEYWORD_BASE_MAP = {
+  Before: 'Before', 'Před': 'Before',
+  Hit: 'Hit', 'Zásah': 'Hit',
+  After: 'After', 'Po': 'After',
+  Now: 'Now', 'Ihned': 'Now',
+  Cleanup: 'Cleanup', 'Úklid': 'Cleanup',
+  Critical: 'Critical', 'Kritický': 'Critical',
+};
 function boldCardKeywords(escapedText) {
   return escapedText.replace(CARD_KEYWORD_RE, (whole) => {
-    // Strip the compound "Critical, " prefix and the trailing colon to get the
-    // base keyword ("Before"/"Hit"/.../"Critical") that TERM_HELP is keyed on —
-    // the compound form ("Critical, Before:") is still explained by the Before
-    // definition, since that's the clause actually being introduced.
-    const base = whole.replace(/^Critical,\s*/, '').replace(/:$/, '');
-    const def = TERM_HELP[base];
+    const rawBase = whole.replace(/^(?:Critical|Kritický),\s*/, '').replace(/:$/, '').trim();
+    const base = CARD_KEYWORD_BASE_MAP[rawBase] || rawBase;
+    const def = _termHelp(base);
     return def ? `<b class="term" title="${esc(def)}">${whole}</b>` : `<b>${whole}</b>`;
   });
 }
 
-// The two section headlines that sit atop a card's Strike side (the card's own
-// name — e.g. "Block" — doubles as that headline, since every card only has one
-// name) and Boost side ("Boost", styled to nearly the same size/weight as the
-// name so the two halves read as equally real sections rather than one being an
-// afterthought — see the "Reading a card" diagram in shell.html, which mirrors
-// this same treatment). "(continuous)" is driven off c.boost.continuous, not
-// baked into boostText, so it can't drift out of sync with the actual game rule.
 function boostHeadline(c) {
-  const tag = (c.boost && c.boost.continuous) ? ' <span class="boost-continuous-tag">(continuous)</span>' : '';
-  // Cancel (GGST-set mechanic — see cards.js's GG_NORMALS/AXL header comments):
-  // a small clock badge on any Boost marked `cancelable`, per the real game's
-  // own "Cancelable icon (a clock-like symbol, often shown with a '1')" —
-  // matches the source game's own information design rather than inventing a
-  // new visual language for this one flag.
+  const tag = (c.boost && c.boost.continuous) ? ` <span class="boost-continuous-tag">${esc(_t('card.continuous_tag', {}, '(continuous)'))}</span>` : '';
   const cancelTag = (c.boost && c.boost.cancelable)
-    ? ` <span class="cancelable-tag" title="${esc(TERM_HELP['Cancelable'])}">\u23F1 1</span>`
+    ? ` <span class="cancelable-tag" title="${esc(_termHelp('Cancelable'))}">\u23F1 1</span>`
     : '';
-  return `<div class="card-headline boost-headline">Boost${tag}${cancelTag}</div>`;
+  return `<div class="card-headline boost-headline">${esc(_t('card.boost_headline', {}, 'Boost'))}${tag}${cancelTag}</div>`;
 }
 
-// Renders the `.range-chip` (✓/✗) reflecting projected hit/miss from SimulateStrikePreview
-// (accounting for Before-movement, cross-ups, Eddie origin, character/boost range bonuses,
-// and visible opponent range immunities). Accepts boolean or semantic state strings.
 function rangeChipHTML(inRange) {
   if (inRange == null) return '';
   if (inRange === true || inRange === 'hit') {
-    return '<span class="range-chip in">in range \u2713</span>';
+    return `<span class="range-chip in">${esc(_t('range.in', {}, 'in range \u2713'))}</span>`;
   }
   if (inRange === 'after_move') {
-    return '<span class="range-chip in move-hit" title="Connects after Before movement or Cross-Up">hits after move \u2713</span>';
+    return `<span class="range-chip in move-hit" title="${esc(_t('range.after_move_title', {}, 'Connects after Before movement or Cross-Up'))}">${esc(_t('range.after_move', {}, 'hits after move \u2713'))}</span>`;
   }
   if (inRange === 'immune') {
-    return '<span class="range-chip out" title="Opponent has visible Range Immunity at projected distance">immune \u2717</span>';
+    return `<span class="range-chip out" title="${esc(_t('range.immune_title', {}, 'Opponent has visible Range Immunity at projected distance'))}">${esc(_t('range.immune', {}, 'immune \u2717'))}</span>`;
   }
   if (inRange === 'no_boost') {
-    return '<span class="range-chip out" title="Requires a Continuous Boost in play to hit">no boost \u2717</span>';
+    return `<span class="range-chip out" title="${esc(_t('range.no_boost_title', {}, 'Requires a Continuous Boost in play to hit'))}">${esc(_t('range.no_boost', {}, 'no boost \u2717'))}</span>`;
   }
   if (inRange === 'always_miss') {
-    return '<span class="range-chip out" title="Defense/utility card cannot hit">utility</span>';
+    return `<span class="range-chip out" title="${esc(_t('range.utility_title', {}, 'Defense/utility card cannot hit'))}">${esc(_t('range.utility', {}, 'utility'))}</span>`;
   }
-  return '<span class="range-chip out">out of range \u2717</span>';
+  return `<span class="range-chip out">${esc(_t('range.out', {}, 'out of range \u2717'))}</span>`;
 }
 
 function previewToRangeChip(preview, fallbackCard, dist) {
@@ -599,13 +658,13 @@ function rangeHoverAttrs(band, uid, isEX) {
 }
 
 function compactBoostTagHTML(c) {
-  if (!c || !c.boost) return '<span class="boost-tag-summary">No Boost</span>';
+  if (!c || !c.boost) return `<span class="boost-tag-summary">${esc(_t('card.no_boost', {}, 'No Boost'))}</span>`;
   const force = (c.boost && c.boost.force) || 0;
-  const contTag = c.boost.continuous ? '<span class="boost-continuous-tag">[Cont]</span>' : '';
-  const cancelTag = c.boost.cancelable ? `<span class="cancelable-tag" title="${esc(TERM_HELP['Cancelable'])}">\u23F11</span>` : '';
-  const summary = boostEffectSummary(c);
+  const contTag = c.boost.continuous ? `<span class="boost-continuous-tag">${esc(_t('card.cont_short', {}, '[Cont]'))}</span>` : '';
+  const cancelTag = c.boost.cancelable ? `<span class="cancelable-tag" title="${esc(_termHelp('Cancelable'))}">\u23F11</span>` : '';
+  const summary = _cardBoostText(c, c.boostText || '') || boostEffectSummary(c);
   const shortSummary = summary.length > 48 ? summary.slice(0, 46) + '\u2026' : summary;
-  return `<div class="boost-tag-line">${force > 0 ? `<span class="force-cost">[${force}F]</span>` : ''}${contTag}${cancelTag} <span class="boost-tag-summary">${esc(shortSummary)}</span></div>`;
+  return `<div class="boost-tag-line">${force > 0 ? `<span class="force-cost">[${force}${esc(_t('badge.force_short', {}, 'F'))}]</span>` : ''}${contTag}${cancelTag} <span class="boost-tag-summary">${esc(shortSummary)}</span></div>`;
 }
 
 function cardTile(c, opts = {}) {
@@ -622,12 +681,13 @@ function cardTile(c, opts = {}) {
   const inspectId = c.uid || c.key;
   const escInspectId = esc(inspectId);
   const escUid = esc(c.uid || '');
+  const displayName = _cardName(c, c.name);
   const exBadge = isEX ? '<span class="ex-chip">EX</span>' : '';
   const exClickHandler = opts.exOnClick || `G.quickCommitEx('${escUid}', '${esc(opts.exOtherUid)}')`;
   const exActionBtn = ((opts.quickCommit || opts.exOnClick) && opts.exOtherUid && !isEX && !opts.disabled)
-    ? `<button type="button" class="card-ex-btn" title="Pair duplicate cards for EX Strike (+1 All Stats)" aria-label="EX Strike with ${esc(c.name)}" onmouseenter="event.stopPropagation(); G && G.onCardHover('${escUid}', true)" onmouseleave="G && G.onCardHover('${escUid}', false)" onclick="event.stopPropagation(); ${exClickHandler}">EX</button>`
+    ? `<button type="button" class="card-ex-btn" title="${esc(_t('card.ex_pair_title', {}, 'Pair duplicate cards for EX Strike (+1 All Stats)'))}" aria-label="${esc(_t('card.ex_aria', { name: displayName }, `EX Strike with ${displayName}`))}" onmouseenter="event.stopPropagation(); G && G.onCardHover('${escUid}', true)" onmouseleave="G && G.onCardHover('${escUid}', false)" onclick="event.stopPropagation(); ${exClickHandler}">EX</button>`
     : '';
-  const gaugeBadge = opts.fromSource === 'gauge' ? '<span class="card-source-badge gauge-source-badge">GAUGE</span>' : '';
+  const gaugeBadge = opts.fromSource === 'gauge' ? `<span class="card-source-badge gauge-source-badge">${esc(_t('badge.gauge_upper', {}, 'GAUGE'))}</span>` : '';
   const dragAttrs = opts.draggable
     ? `draggable="true" ondragstart="G.onCardDragStart(event, '${escUid}')" ondragend="G.onCardDragEnd()"`
     : '';
@@ -636,27 +696,30 @@ function cardTile(c, opts = {}) {
   const inspectGestures = inspectId
     ? ` oncontextmenu="return G ? G.onCardContextMenu(event, '${escInspectId}', ${isEX}) : false" ondblclick="return G ? G.onCardDoubleClick(event, '${escInspectId}', ${isEX}) : false" onpointerup="G && G.onCardPointerUp(event, '${escInspectId}', ${isEX})" ontouchstart="G && G.onCardTouchStart(event, '${escInspectId}', ${isEX})" ontouchend="G && G.onCardTouchEnd()" ontouchcancel="G && G.onCardTouchEnd()" ontouchmove="G && G.onCardTouchEnd()"`
     : '';
-  const attackTextHTML = `<div class="card-face-attack">${boldCardKeywords(esc(c.text || 'Standard strike.'))}</div>`;
-  const critTextHTML = c.criticalText
-    ? `<div class="card-face-crit">${boldCardKeywords(esc(c.criticalText))}</div>`
+  const cardAttackTxt = _cardText(c, c.text || '') || _t('card.standard_strike', {}, 'Standard strike.');
+  const cardCritTxt = _cardCritText(c, c.criticalText || '');
+  const cardBoostTxt = _cardBoostText(c, c.boostText || '') || _t('card.no_boost_effect', {}, 'No Boost effect.');
+  const attackTextHTML = `<div class="card-face-attack">${boldCardKeywords(esc(cardAttackTxt))}</div>`;
+  const critTextHTML = cardCritTxt
+    ? `<div class="card-face-crit">${boldCardKeywords(esc(cardCritTxt))}</div>`
     : '';
-  const fullBoostHTML = `<div class="card-face-boost-full">${boostHeadline(c)}<div class="card-face-boost-body">${forceCostBadge(c)}${boldCardKeywords(esc(c.boostText || 'No Boost effect.'))}</div></div>`;
+  const fullBoostHTML = `<div class="card-face-boost-full">${boostHeadline(c)}<div class="card-face-boost-body">${forceCostBadge(c)}${boldCardKeywords(esc(cardBoostTxt))}</div></div>`;
   const strikeClickAttrs = opts.quickCommit
-    ? ` onclick="G.quickCommitCard('${escUid}', 'strike')" title="Click to Strike with ${esc(c.name)}"`
+    ? ` onclick="G.quickCommitCard('${escUid}', 'strike')" title="${esc(_t('card.click_strike', { name: displayName }, `Click to Strike with ${displayName}`))}"`
     : '';
   const strikePartRoleAttrs = opts.quickCommit
-    ? ` role="button" tabindex="0" aria-label="Strike with ${esc(c.name)}" onclick="G.quickCommitCard('${escUid}', 'strike')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();G.quickCommitCard('${escUid}','strike');}" title="Click upper half to Strike with ${esc(c.name)}"`
+    ? ` role="button" tabindex="0" aria-label="${esc(_t('card.aria_strike', { name: displayName }, `Strike with ${displayName}`))}" onclick="G.quickCommitCard('${escUid}', 'strike')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();G.quickCommitCard('${escUid}','strike');}" title="${esc(_t('card.click_upper_strike', { name: displayName }, `Click upper half to Strike with ${displayName}`))}"`
     : '';
   const hasBoost = !!c.boost;
   const boostCls = opts.quickCommit
     ? (hasBoost ? ' boost-clickable' : ' boost-empty')
     : '';
   const boostAttrs = (opts.quickCommit && hasBoost)
-    ? ` role="button" tabindex="0" aria-label="Boost with ${esc(c.name)}" title="Click bottom half to Boost with ${esc(c.name)}" onclick="event.stopPropagation(); G.quickCommitCard('${escUid}', 'boost')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();G.quickCommitCard('${escUid}','boost');}"`
+    ? ` role="button" tabindex="0" aria-label="${esc(_t('card.aria_boost', { name: displayName }, `Boost with ${displayName}`))}" title="${esc(_t('card.click_lower_boost', { name: displayName }, `Click bottom half to Boost with ${displayName}`))}" onclick="event.stopPropagation(); G.quickCommitCard('${escUid}', 'boost')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();G.quickCommitCard('${escUid}','boost');}"`
     : (opts.quickCommit ? ' onclick="event.stopPropagation();"' : '');
   return `<div class="${cls.join(' ')}" data-uid="${escUid}" ${dragAttrs}${tabAttr}${rootClickAttr}${inspectGestures}${rangeHoverAttrs(opts.band, inspectId, isEX)}>
     <div class="card-header-row">
-      <span class="card-name${opts.quickCommit ? ' strike-clickable' : ''}"${strikeClickAttrs}>${esc(c.name)}${c.isEX ? ' (EX)' : ''}</span>
+      <span class="card-name${opts.quickCommit ? ' strike-clickable' : ''}"${strikeClickAttrs}>${esc(displayName)}${c.isEX ? ' (EX)' : ''}</span>
       <span class="card-chips">${gaugeBadge}${exActionBtn}${exBadge}${gaugeCostBadge(c)}${attackForceCostBadge(c)}${rangeChipHTML(opts.rangeChip)}</span>
     </div>
     <div class="strike-part${opts.quickCommit ? ' strike-clickable' : ''}"${strikePartRoleAttrs}>
@@ -806,6 +869,7 @@ function boardHTML(engine) {
     // as a marker layered alongside whoever else is in the space.
     for (const p of [p1, p2]) {
       if (p.eddiePos === i) occupant += `<div class="token eddie" data-pid="${p.id}" title="Eddie (${p.name})">👁</div>`;
+      if (p.whirlwindPos === i) occupant += `<div class="token whirlwind" data-pid="${p.id}" title="Whirlwind (${p.name})">🌀</div>`;
     }
     const dist = Math.abs(i - humanPos);
     const selfCls = i === humanPos ? ' band-self' : '';
@@ -826,7 +890,9 @@ function boardHTML(engine) {
   const eddieReadout = eddieOwner
     ? `<span class="arena-eddie-readout">· Eddie (${eddieOwner.id === humanId ? 'yours' : 'CPU'}): Sp ${eddieOwner.eddiePos + 1} ${statPillHTML('rng', eddieDist, { showFullLabel: true, extraClass: 'stat-inline' })}</span>`
     : '';
-  const moveHint = canTapMoveNow && !eddieOwner && !skipBtn
+  const whirlwindOwners = [p1, p2].filter(p => p.whirlwindPos != null);
+  const whirlwindReadout = whirlwindOwners.map(wo => `<span class="arena-whirlwind-readout">· 🌀 (${wo.id === humanId ? 'yours' : 'CPU'}): Sp ${wo.whirlwindPos + 1}</span>`).join('');
+  const moveHint = canTapMoveNow && !eddieOwner && whirlwindOwners.length === 0 && !skipBtn
     ? '<span class="arena-move-hint">Tap open space to Move</span>'
     : '';
   return `<div class="arena-board-frame" style="--arena-focus-x:${midPct}%">
@@ -850,7 +916,7 @@ function boardHTML(engine) {
       <span class="arena-range-core">${statPillHTML('rng', distBetween, { showFullLabel: true, extraClass: 'stat-inline' })}</span>
       <span class="arena-range-track" aria-hidden="true"></span>
       <span class="arena-coord cpu-coord">CPU · Sp ${p2.pos + 1}</span>
-      ${eddieReadout}${moveHint}${skipBtn}
+      ${eddieReadout}${whirlwindReadout}${moveHint}${skipBtn}
     </div>
   </div>`;
 }
@@ -970,7 +1036,10 @@ function normalMatrixHTML(opp) {
 
 function lifeBar(g, who) {
   const player = who === 'human' ? g.human() : g.ai();
-  const label = (CHARACTERS[player.characterKey].name) + (who === 'human' ? ' (You)' : ` (CPU \u2014 ${g.difficulty.label})`);
+  const diffLabel = _t(`diff.${g.difficulty.key || String(g.difficulty.label || '').toLowerCase()}`, {}, g.difficulty.label);
+  const label = (CHARACTERS[player.characterKey].name) + (who === 'human'
+    ? ` (${_t('hud.you', {}, 'You')})`
+    : ` (${_t('hud.cpu', {}, 'CPU')} \u2014 ${diffLabel})`);
   const accentClass = who === 'human' ? 'you-accent' : 'cpu-accent';
   const silhouetteAccent = who === 'human' ? 'accent-you' : 'accent-cpu';
   const pct = Math.max(0, Math.round((player.life / player.maxLife) * 100));
@@ -978,44 +1047,48 @@ function lifeBar(g, who) {
   const exceedAuraCls = who === 'human' && g.engine.canExceed(player) ? ' exceed-ready-aura' : '';
   const deckState = deckWarningState(player);
   const isStriker = g.engine.active === player.id;
-  const strikerBadge = isStriker ? '<span class="striker-hud-badge" title="Active turn / Wins Speed Ties">STRIKER</span>' : '';
-  const innateLabel = player.exceeded ? '★ Exceed' : '✦ Innate';
-  const activeInnateText = charInnateLine(player) || '';
+  const strikerBadge = isStriker ? `<span class="striker-hud-badge" title="${esc(_t('hud.striker_title', {}, 'Active turn / Wins Speed Ties'))}">${esc(_t('hud.striker_badge', {}, 'STRIKER'))}</span>` : '';
+  const innateLabel = player.exceeded ? `★ ${_t('hud.exceed', {}, 'Exceed')}` : `✦ ${_t('hud.innate', {}, 'Innate')}`;
+  const activeInnateText = _charField(player.characterKey, player.exceeded ? 'exceedText' : 'innateText', charInnateLine(player) || '');
   const hasBoosts = player.boostsInPlay && player.boostsInPlay.length > 0;
   const boostPills = player.boostsInPlay.map(b => {
     const bId = esc(b.card.uid || b.card.key);
-    const exp = b.turnsUntilExpire != null ? ` <em class="pill-expiry">${b.turnsUntilExpire}T</em>` : '';
-    const effectText = boostEffectSummary(b.card) || b.card.name;
-    const fullEffectText = boostEffectSummary(b.card, { full: true }) || effectText;
-    const pillTitle = `${b.card.name}: ${fullEffectText}`;
+    const exp = b.turnsUntilExpire != null ? ` <em class="pill-expiry">${b.turnsUntilExpire}${esc(_t('hud.turn_short', {}, 'T'))}</em>` : '';
+    const bCardName = _cardName(b.card, b.card.name);
+    const effectText = _cardBoostText(b.card, boostEffectSummary(b.card) || bCardName);
+    const fullEffectText = _cardBoostText(b.card, boostEffectSummary(b.card, { full: true }) || effectText);
+    const pillTitle = `${bCardName}: ${fullEffectText}`;
     return `<span class="hud-pill boost-pill" role="button" tabindex="0" data-boost-uid="${bId}" title="${esc(pillTitle)}" onmouseenter="G.onHudPillHover('boost','${who}','${bId}')" onmouseleave="G.onHudPillHoverEnd()" onfocus="G.onHudPillHover('boost','${who}','${bId}')" onblur="G.onHudPillHoverEnd()" oncontextmenu="return G ? G.onCardContextMenu(event,'${bId}',false) : false" ondblclick="return G ? G.onCardDoubleClick(event,'${bId}',false) : false" onclick="event.stopPropagation(); (G.onHudPillClick ? G.onHudPillClick('boost','${who}','${bId}') : G.onHudPillHover('boost','${who}','${bId}'))">⚡ ${esc(effectText)}${exp}</span>`;
   }).join('');
-  return `<div class="life-panel slim-hud-bar ${accentClass}${lowHpCls}${exceedAuraCls}" onclick="G.openInfo('${who}')" role="button" tabindex="0" aria-label="${esc(label)} details">
+  return `<div class="life-panel slim-hud-bar ${accentClass}${lowHpCls}${exceedAuraCls}" onclick="G.openInfo('${who}')" role="button" tabindex="0" aria-label="${esc(_t('hud.details_aria', { label }, `${label} details`))}">
     <div class="life-top-row">
       ${fighterSilhouette(player.characterKey, silhouetteAccent)}
       <div class="life-main">
         <div class="life-header">
-          <span class="pname">${esc(label)} ${strikerBadge} ${player.exceeded ? '<span class="exceeded-badge">EXCEEDED</span>' : ''}</span>
-          <span class="life-num">${player.life}/${player.maxLife}${who === 'ai' ? '<span class="opp-projected-life"></span><span class="opp-public-lethal-skull" title="Lethal vs. current board state">☠ Public Lethal</span>' : '<span class="you-projected-life"></span>'}</span>
+          <span class="pname">${esc(label)} ${strikerBadge} ${player.exceeded ? `<span class="exceeded-badge">${esc(_t('hud.exceeded_badge', {}, 'EXCEEDED'))}</span>` : ''}</span>
+          <span class="life-num">${player.life}/${player.maxLife}${who === 'ai' ? `<span class="opp-projected-life"></span><span class="opp-public-lethal-skull" title="${esc(_t('hud.public_lethal_title', {}, 'Lethal vs. current board state'))}">☠ ${esc(_t('hud.public_lethal', {}, 'Public Lethal'))}</span>` : '<span class="you-projected-life"></span>'}</span>
         </div>
         <div class="life-bar-track"><div class="life-bar-fill" style="width:${pct}%"></div>${who === 'ai' ? '<div class="opp-projected-dmg"></div>' : ''}</div>
       </div>
     </div>
     <div class="resource-row">
-      <span title="${esc(TERM_HELP['Hand'])}">Hand ${player.hand.length}</span>
-      <span class="deck-pill ${deckState.cls}" title="${esc(deckState.title)}">${deckState.icon}Deck ${player.deck.length}</span>
-      <span title="${esc(TERM_HELP['Gauge'])}">Gauge ${player.gauge.length}</span>
-      <span title="${esc(TERM_HELP['Discard'])}">Discard ${player.discard.length}</span>
+      <span title="${esc(_termHelp('Hand'))}">${esc(_t('badge.hand', {}, 'Hand'))} ${player.hand.length}</span>
+      <span class="deck-pill ${deckState.cls}" title="${esc(deckState.title)}">${deckState.icon}${esc(_t('badge.deck', {}, 'Deck'))} ${player.deck.length}</span>
+      <span title="${esc(_termHelp('Gauge'))}">${esc(_t('badge.gauge', {}, 'Gauge'))} ${player.gauge.length}</span>
+      <span title="${esc(_termHelp('Discard'))}">${esc(_t('badge.discard', {}, 'Discard'))} ${player.discard.length}</span>
       ${player.chargedCard
-        ? `<span class="hud-charge-badge" title="${esc(who === 'human' ? `Charged face-down: ${player.chargedCard.name} (must be used on next Strike)` : '1 card charged face-down on Character Card (must be used on next Strike)')}">⚡ Charged${who === 'human' ? `: ${esc(player.chargedCard.name)}` : ': 1'}</span>`
+        ? `<span class="hud-charge-badge" title="${esc(who === 'human' ? _t('hud.charged_you_title', { name: _cardName(player.chargedCard, player.chargedCard.name) }, `Charged face-down: ${player.chargedCard.name} (must be used on next Strike)`) : _t('hud.charged_cpu_title', {}, '1 card charged face-down on Character Card (must be used on next Strike)'))}">⚡ ${esc(_t('badge.charged', {}, 'Charged'))}${who === 'human' ? `: ${esc(_cardName(player.chargedCard, player.chargedCard.name))}` : ': 1'}</span>`
         : ''}
       ${((CHARACTERS[player.characterKey] && CHARACTERS[player.characterKey].hasFuha) || (player.fuhaCards && player.fuhaCards.length > 0))
-        ? `<span class="hud-fuha-badge" title="${esc(player.fuhaCards && player.fuhaCards.length ? `Stored Fuha (face-up): ${player.fuhaCards.map(c => c.name).join(', ')}` : 'Fuha zone empty (max 3)')}">✦ Fuha ${(player.fuhaCards || []).length}/3</span>`
+        ? `<span class="hud-fuha-badge" title="${esc(player.fuhaCards && player.fuhaCards.length ? _t('hud.fuha_stored', { list: player.fuhaCards.map(c => _cardName(c, c.name)).join(', ') }, `Stored Fuha (face-up): ${player.fuhaCards.map(c => c.name).join(', ')}`) : _t('hud.fuha_empty', {}, 'Fuha zone empty (max 3)'))}">✦ Fuha ${(player.fuhaCards || []).length}/3</span>`
+        : ''}
+      ${(CHARACTERS[player.characterKey] && CHARACTERS[player.characterKey].hasKunai)
+        ? `<span class="hud-kunai-badge" title="${esc(_t('hud.kunai_stock', { count: player.kunai || 0, max: (CHARACTERS[player.characterKey].maxKunai || 6) }, `Kunai stockpile: ${player.kunai || 0}/${CHARACTERS[player.characterKey].maxKunai || 6}`))}">❖ Kunai ${player.kunai || 0}/${CHARACTERS[player.characterKey].maxKunai || 6}</span>`
         : ''}
       ${player.overdrive && player.overdrive.length
-        ? `<span title="${esc(TERM_HELP['Overdrive'])}">OD ${player.overdrive.length}</span>`
+        ? `<span title="${esc(_termHelp('Overdrive'))}">${esc(_t('badge.overdrive_short', {}, 'OD'))} ${player.overdrive.length}</span>`
         : ''}
-      ${player.extraActionsRemaining > 0 ? `<span title="${esc(TERM_HELP['Actions'])}">Act ${player.extraActionsRemaining}</span>` : ''}
+      ${player.extraActionsRemaining > 0 ? `<span title="${esc(_termHelp('Actions'))}">${esc(_t('badge.actions_short', {}, 'Act'))} ${player.extraActionsRemaining}</span>` : ''}
     </div>
     <div class="hud-innate-inline${player.exceeded ? ' is-exceeded' : ''}" role="button" tabindex="0" title="${esc(activeInnateText)}" onmouseenter="G.onHudPillHover('innate','${who}')" onmouseleave="G.onHudPillHoverEnd()" onfocus="G.onHudPillHover('innate','${who}')" onblur="G.onHudPillHoverEnd()" onclick="event.stopPropagation(); (G.onHudPillClick ? G.onHudPillClick('innate','${who}') : G.onHudPillHover('innate','${who}'))"><span class="hud-innate-badge">${player.exceeded ? '★' : '✦'}</span><span class="hud-innate-text">${esc(activeInnateText)}</span></div>
     <div class="hud-pills-row${hasBoosts ? ' has-boosts' : ''}">
@@ -1030,15 +1103,19 @@ function actionButtons(g) {
   const canExceed = g.engine.canExceed(p);
   const char = CHARACTERS[p.characterKey];
   const actions = [
-    { fn: 'G.startStrike()', icon: '\u2694', label: 'Strike', sub: p.chargedCard ? `Charged: ${p.chargedCard.name}` : 'Set a card face down', disabled: false, primary: true },
-    { fn: 'G.startBoost()', icon: '\u2B06', label: 'Boost', sub: 'Play card face up', disabled: p.hand.length === 0 },
-    { fn: 'G.startMove()', icon: '\u21C4', label: 'Move', sub: 'Spend Force', disabled: false },
-    { fn: 'G.actionPrepare()', icon: '\u{1F0CF}', label: 'Prepare', sub: 'Draw a card', disabled: false },
-    { fn: 'G.startChangeCards()', icon: '\u{1F504}', label: 'Change', sub: 'Spend Force \u2192 Draw', disabled: false },
+    { fn: 'G.startStrike()', icon: '\u2694', label: _t('action.strike', {}, 'Strike'), sub: p.chargedCard ? _t('action.strike_sub_charged', { name: _cardName(p.chargedCard, p.chargedCard.name) }, `Charged: ${p.chargedCard.name}`) : _t('action.strike_sub', {}, 'Set a card face down'), disabled: false, primary: true },
+    { fn: 'G.startBoost()', icon: '\u2B06', label: _t('action.boost', {}, 'Boost'), sub: _t('action.boost_sub', {}, 'Play card face up'), disabled: p.hand.length === 0 },
+    { fn: 'G.startMove()', icon: '\u21C4', label: _t('action.move', {}, 'Move'), sub: _t('action.move_sub', {}, 'Spend Force'), disabled: false },
+    { fn: 'G.actionPrepare()', icon: '\u{1F0CF}', label: _t('action.prepare', {}, 'Prepare'), sub: _t('action.prepare_sub', {}, 'Draw a card'), disabled: false },
+    { fn: 'G.startChangeCards()', icon: '\u{1F504}', label: _t('action.change_short', {}, 'Change'), sub: _t('action.change_sub', {}, 'Spend Force \u2192 Draw'), disabled: false },
     {
       fn: 'G.actionExceed()', icon: '\u{1F525}',
-      label: char.canExceedAction === false ? 'Exceed [\u2014]' : `Exceed [${g.engine.exceedCostFor(p)}]`,
-      sub: p.exceeded ? 'Already Exceeded' : (char.canExceedAction === false ? (char.exceedIsPenalty ? 'Via Reshuffle only' : 'Via ability / card effect') : (canExceed ? 'Flip your character' : 'Not enough Gauge')),
+      label: char.canExceedAction === false ? `${_t('action.exceed', {}, 'Exceed')} [\u2014]` : `${_t('action.exceed', {}, 'Exceed')} [${g.engine.exceedCostFor(p)}]`,
+      sub: p.exceeded
+        ? _t('action.exceed_already', {}, 'Already Exceeded')
+        : (char.canExceedAction === false
+          ? (char.exceedIsPenalty ? _t('action.exceed_reshuffle', {}, 'Via Reshuffle only') : _t('action.exceed_ability', {}, 'Via ability / card effect'))
+          : (canExceed ? _t('action.exceed_flip', {}, 'Flip your character') : _t('action.exceed_no_gauge', {}, 'Not enough Gauge'))),
       disabled: !canExceed,
       extraCls: canExceed ? 'exceed-btn-ready' : '',
     },
@@ -1050,27 +1127,27 @@ function actionButtons(g) {
       const canAfford = actionCost === 0 || availForce >= actionCost;
       let blockedReason = null;
       if (char.action.needsHandToChargeChoice) {
-        if (p.chargedCard) blockedReason = 'Card already charged';
-        else if (p.hand.length === 0) blockedReason = 'No cards in hand';
+        if (p.chargedCard) blockedReason = _t('action.blocked_charged', {}, 'Card already charged');
+        else if (p.hand.length === 0) blockedReason = _t('action.blocked_no_hand', {}, 'No cards in hand');
       } else if (char.action.needsHandToFuhaChoice) {
-        if ((p.fuhaCards || []).length >= 3) blockedReason = 'Fuha full (3/3)';
-        else if (p.hand.length === 0) blockedReason = 'No cards in hand';
+        if ((p.fuhaCards || []).length >= 3) blockedReason = _t('action.blocked_fuha_full', {}, 'Fuha full (3/3)');
+        else if (p.hand.length === 0) blockedReason = _t('action.blocked_no_hand', {}, 'No cards in hand');
       }
-      const baseSub = p.exceeded ? 'Exceeded action' : 'Innate action';
+      const baseSub = p.exceeded ? _t('action.char_exceeded_sub', {}, 'Exceeded action') : _t('action.char_innate_sub', {}, 'Innate action');
       const sub = blockedReason
         ? blockedReason
         : (!canAfford
-          ? `Needs ${actionCost} Force`
-          : (actionCost > 0 ? `${actionCost} Force \u00B7 ${baseSub}` : baseSub));
-      return [{ fn: 'G.actionSpecial()', icon: '\u2605', label: charActionLabel(p), sub, disabled: !canAfford || !!blockedReason }];
+          ? _t('action.needs_force', { count: actionCost }, `Needs ${actionCost} Force`)
+          : (actionCost > 0 ? `${_t('badge.force_cost', { count: actionCost }, `${actionCost} Force`)} \u00B7 ${baseSub}` : baseSub));
+      return [{ fn: 'G.actionSpecial()', icon: '\u2605', label: _charField(p.characterKey, 'actionLabel', charActionLabel(p)), sub, disabled: !canAfford || !!blockedReason }];
     })() : []),
     ...p.boostsInPlay.filter(b => b.card.boost && b.card.boost.grantsBurstAction).map(b => ({
       fn: `G.actionBurst('${b.card.uid}')`, icon: '\u{1F4A5}',
-      label: `Burst: ${b.card.name}`,
-      sub: `Discard \u2192 ${b.card.boost.grantsBurstAction.extraActions} actions`, disabled: false,
+      label: _t('action.burst_label', { name: _cardName(b.card, b.card.name) }, `Burst: ${b.card.name}`),
+      sub: _t('action.burst_sub', { count: b.card.boost.grantsBurstAction.extraActions }, `Discard \u2192 ${b.card.boost.grantsBurstAction.extraActions} actions`), disabled: false,
     })),
-    { fn: 'G.actionReshuffle()', icon: '\u267B', label: 'Reshuffle', sub: p.reshuffleUsed ? 'Already used' : 'Once per game', disabled: p.reshuffleUsed },
-    { fn: 'G.suggestMove()', icon: '\u{1F4A1}', label: 'Coach', sub: 'Suggest a move', disabled: false, extraCls: 'coach-suggest-btn' },
+    { fn: 'G.actionReshuffle()', icon: '\u267B', label: _t('action.reshuffle', {}, 'Reshuffle'), sub: p.reshuffleUsed ? _t('action.reshuffle_used', {}, 'Already used') : _t('action.reshuffle_once', {}, 'Once per game'), disabled: p.reshuffleUsed },
+    { fn: 'G.suggestMove()', icon: '\u{1F4A1}', label: _t('action.coach', {}, 'Coach'), sub: _t('action.coach_sub', {}, 'Suggest a move'), disabled: false, extraCls: 'coach-suggest-btn' },
   ];
   return `<div class="action-grid action-bar-row">${actions.map(a => `
     <button class="action-btn ${a.primary ? 'action-primary' : ''} ${a.extraCls || ''}" onclick="${a.fn}" ${a.disabled ? 'disabled' : ''} title="${esc(a.sub)}">
@@ -1098,28 +1175,30 @@ function handHTML(g, opts = {}) {
 
 // ---------------- Fight log: rounds grouped, HP shown, newest first ----------------
 function buildLogEntries(engine, maxEntries = 10) {
-  const lines = engine.log;
+  const useEvents = Array.isArray(engine.events) && engine.events.length > 0 && typeof I18n !== 'undefined';
+  const rawLines = engine.log || [];
+  const items = useEvents
+    ? engine.events.filter(ev => ev && typeof ev.text === 'string').map(ev => ({ raw: ev.text, display: I18n.formatLogEvent(ev) }))
+    : rawLines.map(line => ({ raw: line, display: line }));
   const entries = [];
-  // Scan backward from the tail so logHTML only parses the most recent rounds/lines.
-  let end = lines.length;
+  let end = items.length;
   while (end > 0 && entries.length < maxEntries) {
     let idx = end - 1;
-    // Walk back to the start of the current round block if we're inside one, or emit a plain line
     let scan = idx;
-    while (scan >= 0 && !/^\u2014{3} Round \d+/.test(lines[scan])) {
-      if (scan < idx && /^HP \u2014/.test(lines[scan])) break;
+    while (scan >= 0 && !/^\u2014{3} Round \d+/.test(items[scan].raw)) {
+      if (scan < idx && /^HP \u2014/.test(items[scan].raw)) break;
       scan--;
     }
-    if (scan >= 0 && /^\u2014{3} Round \d+/.test(lines[scan])) {
-      const block = { type: 'round', header: lines[scan], body: [], hp: null };
+    if (scan >= 0 && /^\u2014{3} Round \d+/.test(items[scan].raw)) {
+      const block = { type: 'round', header: items[scan].display, body: [], hp: null };
       for (let j = scan + 1; j < end; j++) {
-        if (/^HP \u2014/.test(lines[j])) block.hp = lines[j];
-        else block.body.push(lines[j]);
+        if (/^HP \u2014/.test(items[j].raw)) block.hp = items[j].display;
+        else block.body.push(items[j].display);
       }
       entries.push(block);
       end = scan;
     } else {
-      entries.push({ type: 'line', text: lines[idx] });
+      entries.push({ type: 'line', text: items[idx].display });
       end = idx;
     }
   }
@@ -1355,7 +1434,7 @@ function paintWithFlip() {
 // not a paraphrase, a narration of exactly what resolveStrikeSteps actually did.
 // `label()` reads G directly rather than taking a param since every beat builder
 // below is already only ever called from inside this file with G already set.
-function sideLabel(pid) { return pid === G.humanId ? 'You' : 'CPU'; }
+function sideLabel(pid) { return pid === G.humanId ? _t('hud.you', {}, 'You') : _t('hud.cpu', {}, 'CPU'); }
 
 // Markers shown next to a revealed card name (beat 1) — EX/Wild Swing/Critical/
 // Face Up — each driven off the exact flags the contract's `sides[pid]` shape
@@ -1840,13 +1919,17 @@ function rightRailHTML(g) {
   return `<div class="rail-drawer-backdrop" onclick="G.toggleRightRail()"></div>
   <aside class="right-rail drawer-open" data-mobile-tab="${mobileTab}" aria-label="Tactical Right Rail">
     <div class="rail-utility-strip">
-      <button type="button" class="util-mini-btn${isMuted ? ' muted' : ''}" onclick="G.toggleMute()" title="Toggle Audio">${isMuted ? '🔇' : '🔊'}</button>
-      <button type="button" class="settings-btn" onclick="toggleSettingsPopover()" title="Settings">⚙</button>
+      <button type="button" class="util-mini-btn${isMuted ? ' muted' : ''}" onclick="G.toggleMute()" title="${esc(_t('btn.toggle_audio', {}, 'Toggle Audio'))}">${isMuted ? '🔇' : '🔊'}</button>
+      <button type="button" class="settings-btn" onclick="toggleSettingsPopover()" title="${esc(_t('btn.settings_title', {}, 'Settings'))}">⚙</button>
       ${fsBtnHTML}
       ${cardViewBtnHTML}
-      <button type="button" class="study-toggle-btn${g.studyMode ? ' active' : ''}" onclick="G.toggleStudyMode()">Study: ${g.studyMode ? 'ON' : 'OFF'}</button>
-      <button type="button" class="rules-btn" aria-label="Open How to Play Command Manual" onclick="openHowToPlay()">Rules</button>
-      <button type="button" class="rail-collapse-btn" onclick="G.toggleRightRail()" title="Collapse Right Rail" aria-label="Collapse Right Rail" aria-expanded="true">▶</button>
+      <button type="button" class="study-toggle-btn${g.studyMode ? ' active' : ''}" onclick="G.toggleStudyMode()">${esc(_t('btn.study_mode', {}, 'Study'))}: ${esc(g.studyMode ? _t('state.on', {}, 'ON') : _t('state.off', {}, 'OFF'))}</button>
+      <button type="button" class="rules-btn" aria-label="${esc(_t('btn.howtoplay_aria', {}, 'Open How to Play Command Manual'))}" onclick="openHowToPlay()">${esc(_t('btn.rules', {}, 'Rules'))}</button>
+      <div class="lang-seg" role="group" aria-label="${esc(_t('label.language', {}, 'Language'))}">
+        <button type="button" class="lang-seg-btn${typeof I18n !== 'undefined' && I18n.getLang() === 'en' ? ' active' : ''}" data-lang-btn="en" onclick="setGameLang('en')" aria-pressed="${typeof I18n === 'undefined' || I18n.getLang() === 'en' ? 'true' : 'false'}">EN</button>
+        <button type="button" class="lang-seg-btn${typeof I18n !== 'undefined' && I18n.getLang() === 'cs' ? ' active' : ''}" data-lang-btn="cs" onclick="setGameLang('cs')" aria-pressed="${typeof I18n !== 'undefined' && I18n.getLang() === 'cs' ? 'true' : 'false'}">CS</button>
+      </div>
+      <button type="button" class="rail-collapse-btn" onclick="G.toggleRightRail()" title="${esc(_t('btn.collapse_rail', {}, 'Collapse Right Rail'))}" aria-label="${esc(_t('btn.collapse_rail', {}, 'Collapse Right Rail'))}" aria-expanded="true">▶</button>
     </div>
     <div id="universal-inspector-slot" class="universal-inspector${g.inspectorMinimized ? ' minimized' : ''}">
       ${universalInspectorContentHTML(g)}
@@ -1970,6 +2053,15 @@ function promptCardModPreviewHTML(g) {
       tags.push('+1 POW per extra Fuha');
     }
     if (card.text) bodyNoteHTML = `<div class="prompt-mod-note">${boldCardKeywords(esc(card.text))}</div>`;
+  } else if (mode === 'kunai_spend_choice' && card) {
+    titleText = card.name + (card.isEX ? ' (EX)' : '');
+    if (p.exceeded) {
+      deltas.pow += 1;
+      deltas.spd += 1;
+    } else {
+      tags.push('+1 POW or +1 SPD');
+    }
+    if (card.text) bodyNoteHTML = `<div class="prompt-mod-note">${boldCardKeywords(esc(card.text))}</div>`;
   } else if (mode === 'face_up_choice' && card) {
     titleText = card.name + (card.isEX ? ' (EX)' : '');
     const bonus = (char.faceUpStatBonus && char.faceUpStatBonus(p)) || {};
@@ -1978,6 +2070,15 @@ function promptCardModPreviewHTML(g) {
     deltas.arm += bonus.arm || 0;
     deltas.grd += bonus.grd || 0;
     if (bonus.ignoreArmor) tags.push('Ignores Armor');
+    if (card.text) bodyNoteHTML = `<div class="prompt-mod-note">${boldCardKeywords(esc(card.text))}</div>`;
+  } else if (mode === 'kunai_spend_choice' && card) {
+    titleText = card.name + (card.isEX ? ' (EX)' : '');
+    if (p.exceeded) {
+      deltas.pow += 1;
+      deltas.spd += 1;
+    } else {
+      tags.push('+1 POW or +1 SPD');
+    }
     if (card.text) bodyNoteHTML = `<div class="prompt-mod-note">${boldCardKeywords(esc(card.text))}</div>`;
   } else if (mode === 'set_time_option_choice' && card) {
     titleText = card.name + (card.isEX ? ' (EX)' : '');
@@ -1999,6 +2100,15 @@ function promptCardModPreviewHTML(g) {
       tags.push('Before: Pull 2');
     } else if (g.sel && g.sel.text) {
       tags.push(g.sel.text);
+    }
+    if (card.text) bodyNoteHTML = `<div class="prompt-mod-note">${boldCardKeywords(esc(card.text))}</div>`;
+  } else if (mode === 'kunai_spend_choice' && card) {
+    titleText = card.name + (card.isEX ? ' (EX)' : '');
+    if (p.exceeded) {
+      deltas.pow += 1;
+      deltas.spd += 1;
+    } else {
+      tags.push('+1 POW or +1 SPD');
     }
     if (card.text) bodyNoteHTML = `<div class="prompt-mod-note">${boldCardKeywords(esc(card.text))}</div>`;
   } else if (mode === 'block_force_choice' && req) {
@@ -2038,6 +2148,9 @@ function promptCardModPreviewHTML(g) {
      mode === 'hadoken_recycle_choice' ||
      mode === 'grasp_choice' ||
      mode === 'place_eddie_choice' ||
+     mode === 'place_whirlwind_choice' ||
+     mode === 'wind_enhanced_choice' ||
+     mode === 'altair_consume_whirlwind_choice' ||
      mode === 'may_exceed_choice' ||
      mode === 'named_choice_effect') && card
   ) {
@@ -2056,10 +2169,25 @@ function promptCardModPreviewHTML(g) {
       tags.push(`Optional: Retreat ${req.amount}`);
     } else if (mode === 'place_eddie_choice') {
       tags.push('After: Place Eddie');
+    } else if (mode === 'place_whirlwind_choice') {
+      tags.push('Before: Place Whirlwind');
+    } else if (mode === 'wind_enhanced_choice' && req) {
+      tags.push(req.hasCritical ? 'Wind-Enhanced: Free Critical' : 'Wind-Enhanced: +1 POW');
+    } else if (mode === 'altair_consume_whirlwind_choice') {
+      tags.push('Before: Remove Whirlwind (+2 POW, Ignore Guard)');
     } else if (mode === 'may_exceed_choice') {
       tags.push('After: Free Exceed');
     } else if (mode === 'named_choice_effect' && req && req.promptText) {
       tags.push(req.promptText);
+    }
+    if (card.text) bodyNoteHTML = `<div class="prompt-mod-note">${boldCardKeywords(esc(card.text))}</div>`;
+  } else if (mode === 'kunai_spend_choice' && card) {
+    titleText = card.name + (card.isEX ? ' (EX)' : '');
+    if (p.exceeded) {
+      deltas.pow += 1;
+      deltas.spd += 1;
+    } else {
+      tags.push('+1 POW or +1 SPD');
     }
     if (card.text) bodyNoteHTML = `<div class="prompt-mod-note">${boldCardKeywords(esc(card.text))}</div>`;
   } else {
@@ -2235,6 +2363,41 @@ function stagePromptBarHTML(g) {
         <button type="button" class="cancel-btn" onclick="G.resolveFuhaSpendChoice(0)">Don't spend (0)</button>
       </div>
     </div>`;
+  } else if (g.mode === 'kunai_spend_choice') {
+    const card = g.sel && g.sel.card;
+    const kunai = (g.sel && g.sel.kunai) || 0;
+    const maxKunai = (g.sel && g.sel.maxKunai) || 6;
+    const exceeded = !!(g.sel && g.sel.exceeded);
+    const btns = exceeded
+      ? `<button type="button" class="big-btn" onclick="G.resolveKunaiSpendChoice('both')">Spend 1 Kunai (+1 POW &amp; +1 SPD)</button>`
+      : `<button type="button" class="big-btn" onclick="G.resolveKunaiSpendChoice('pow')">Spend 1 Kunai (+1 POW)</button>
+         <button type="button" class="big-btn" onclick="G.resolveKunaiSpendChoice('spd')">Spend 1 Kunai (+1 SPD)</button>`;
+    content = `<div class="stage-prompt-inline">
+      <span class="stage-prompt-title">Spend 1 Kunai on ${esc(card ? card.name : 'attack')}? (Kunai: ${kunai}/${maxKunai})</span>
+      <div class="btn-row">
+        ${btns}
+        <button type="button" class="cancel-btn" onclick="G.resolveKunaiSpendChoice('none')">Don't spend (0)</button>
+      </div>
+    </div>`;
+  } else if (g.mode === 'optional_kunai_spend_choice') {
+    const req = g.sel.request;
+    const max = req.max || 0;
+    const btns = [];
+    for (let k = 1; k <= max; k++) {
+      const parts = [];
+      if (req.powPer) parts.push(`+${k * req.powPer} POW`);
+      if (req.rangeMaxPer) parts.push(`+${k * req.rangeMaxPer} Max RNG`);
+      if (req.grantsAdvantage) parts.push('Advantage');
+      if (req.lifeLossPer) parts.push(`${k * req.lifeLossPer} Life Loss`);
+      btns.push(`<button type="button" class="big-btn" onclick="G.resolveOptionalKunaiSpend(${k})">Spend ${k} (${parts.join(', ')})</button>`);
+    }
+    content = `<div class="stage-prompt-inline">
+      <span class="stage-prompt-title">${esc(req.cardName)} — Spend Kunai?</span>
+      <div class="btn-row">
+        ${btns.join('')}
+        <button type="button" class="cancel-btn" onclick="G.resolveOptionalKunaiSpend(0)">Skip (0)</button>
+      </div>
+    </div>`;
   } else if (g.mode === 'boost_self_move_up_to_choice') {
     const opts = (g.sel && g.sel.options) || [];
     content = `<div class="stage-prompt-inline">
@@ -2250,8 +2413,15 @@ function stagePromptBarHTML(g) {
     const max = req.max != null ? req.max : 2;
     const graspAmount = (g._graspAmount == null) ? max : Math.max(min, Math.min(max, g._graspAmount));
     const graspDir = req.forceDirection || g._graspDir || 'retreat';
+    const graspDirLabel = req.forceDirection === 'advance' ? 'Pull opponent'
+      : req.forceDirection === 'retreat' ? 'Push opponent'
+      : 'Move opponent';
+    const thenPushSuffix = req.thenPush ? ` (then Push ${req.thenPush})` : '';
+    const graspTitle = min === max
+      ? `${req.forceDirection ? graspDirLabel : 'Grasp'} (${min})${thenPushSuffix}`
+      : `${graspDirLabel}${thenPushSuffix}`;
     content = `<div class="stage-prompt-inline">
-      <span class="stage-prompt-title">${min === max ? `Grasp (${min})` : 'Move opponent'}</span>
+      <span class="stage-prompt-title">${graspTitle}</span>
       ${min === max ? '' : `<div class="stepper-row">
         <button type="button" onclick="G.setGraspAmount(Math.max(${min},${graspAmount}-1));">\u2212</button>
         <span class="stepper-val">${graspAmount} space(s)</span>
@@ -2395,6 +2565,76 @@ function stagePromptBarHTML(g) {
       <div class="btn-row">
         ${(req.spaces || []).map(s => `<button type="button" onclick="G.resolvePlaceEddie(${s})">Sp ${s + 1}${s === o.pos ? ' (CPU)' : (s === p.pos ? ' (You)' : '')}</button>`).join('')}
         <button type="button" class="cancel-btn" onclick="G.resolvePlaceEddie(null)">Leave Eddie</button>
+      </div>
+    </div>`;
+  } else if (g.mode === 'wind_draft_choice') {
+    const p = g.human(), o = g.ai();
+    const canMove = p.whirlwindPos != null && p.whirlwindPos !== o.pos;
+    content = `<div class="stage-prompt-inline">
+      <span class="stage-prompt-title">Wind Draft — Position Whirlwind</span>
+      <div class="btn-row">
+        <button type="button" class="big-btn" onclick="G.pickWindDraft('place_ahead')">Place 1 ahead</button>
+        ${canMove ? `<button type="button" onclick="G.pickWindDraft('move_1')">Move 1 toward CPU</button>` : ''}
+        ${canMove && p.exceeded ? `<button type="button" onclick="G.pickWindDraft('move_2')">Move 2 toward CPU</button>` : ''}
+        <button type="button" class="cancel-btn" onclick="G.pickWindDraft('skip')">Leave as-is</button>
+      </div>
+    </div>`;
+  } else if (g.mode === 'exceed_whirlwind_choice') {
+    const p = g.human(), o = g.ai();
+    const placeSpaces = [];
+    for (let s = 0; s < BOARD_SIZE; s++) {
+      if (Math.abs(s - p.pos) <= 2) placeSpaces.push(s);
+    }
+    content = `<div class="stage-prompt-inline">
+      <span class="stage-prompt-title">Easifa — Place Whirlwind within Range 2 or move up to 2</span>
+      <div class="btn-row">
+        ${placeSpaces.map(s => `<button type="button" onclick="G.pickExceedWhirlwind({kind:'place',space:${s}})">Place Sp ${s + 1}${s === o.pos ? ' (CPU)' : (s === p.pos ? ' (You)' : '')}</button>`).join('')}
+        ${p.whirlwindPos != null ? [-2, -1, 1, 2].map(d => {
+          const ns = Math.max(0, Math.min(BOARD_SIZE - 1, p.whirlwindPos + d));
+          if (ns === p.whirlwindPos) return '';
+          return `<button type="button" onclick="G.pickExceedWhirlwind({kind:'move',delta:${d}})">Move ${d > 0 ? `+${d}` : d} (Sp ${ns + 1})</button>`;
+        }).join('') : ''}
+        <button type="button" class="cancel-btn" onclick="G.pickExceedWhirlwind('skip')">Skip</button>
+      </div>
+    </div>`;
+  } else if (g.mode === 'whirlwind_scouter_choice') {
+    const p = g.human();
+    content = `<div class="stage-prompt-inline">
+      <span class="stage-prompt-title">Scouter Scan — Position Whirlwind</span>
+      <div class="btn-row">
+        <button type="button" class="big-btn" onclick="G.pickWhirlwindScouter('place', 0)">Place in your space (Sp ${p.pos + 1})</button>
+        ${p.whirlwindPos != null ? [-2, -1, 1, 2].map(d => {
+          const ns = Math.max(0, Math.min(BOARD_SIZE - 1, p.whirlwindPos + d));
+          if (ns === p.whirlwindPos) return '';
+          return `<button type="button" onclick="G.pickWhirlwindScouter('move', ${d})">Move ${d > 0 ? `+${d}` : d} (Sp ${ns + 1})</button>`;
+        }).join('') : ''}
+      </div>
+    </div>`;
+  } else if (g.mode === 'wind_enhanced_choice') {
+    const req = g.sel.request;
+    const payoff = req.hasCritical ? 'activate Critical (no Gauge)' : '+1 POW';
+    content = `<div class="stage-prompt-inline">
+      <span class="stage-prompt-title">Wind-Enhanced (${esc(req.cardName)}) — Remove Whirlwind to ${payoff}?</span>
+      <div class="btn-row">
+        <button type="button" class="big-btn" onclick="G.resolveWindEnhanced(true)">Remove Whirlwind (${payoff})</button>
+        <button type="button" class="cancel-btn" onclick="G.resolveWindEnhanced(false)">Keep Whirlwind</button>
+      </div>
+    </div>`;
+  } else if (g.mode === 'place_whirlwind_choice') {
+    const req = g.sel.request;
+    content = `<div class="stage-prompt-inline">
+      <span class="stage-prompt-title">${esc(req.cardName)} — Place Whirlwind between you and CPU</span>
+      <div class="btn-row">
+        ${(req.validSpaces || []).map(s => `<button type="button" class="big-btn" onclick="G.resolvePlaceWhirlwind(${s})">Sp ${s + 1}</button>`).join('')}
+      </div>
+    </div>`;
+  } else if (g.mode === 'altair_consume_whirlwind_choice') {
+    const req = g.sel.request;
+    content = `<div class="stage-prompt-inline">
+      <span class="stage-prompt-title">${esc(req.cardName)} — Remove Whirlwind for +2 POW &amp; Ignore Guard?</span>
+      <div class="btn-row">
+        <button type="button" class="big-btn" onclick="G.resolveAltairConsumeWhirlwind(true)">Remove Whirlwind (+2 POW, Ignore Guard)</button>
+        <button type="button" class="cancel-btn" onclick="G.resolveAltairConsumeWhirlwind(false)">Keep Whirlwind</button>
       </div>
     </div>`;
   } else if (g.mode === 'special_move1') {
@@ -2732,8 +2972,8 @@ function actionPromptBarHTML(g) {
   }
   if (g.mode === 'action_charge_select') {
     return `<div class="action-prompt-row">
-      <span class="prompt-label">Charge Punch — pick 1 card from hand to set face-down on your Character Card (then draw 1)</span>
-      <button type="button" class="cancel-btn" onclick="G.mode='awaiting_action'; render();">Cancel</button>
+      <span class="prompt-label">Charge Punch — pick 1 card from hand to set face-down on your Character Card</span>
+      <button type="button" class="cancel-btn" onclick="G.cancelChargeSelect()">Cancel</button>
     </div>`;
   }
   if (g.mode === 'action_fuha_select') {
@@ -3162,15 +3402,15 @@ function setGameplayBodyClass(active, gameStateName) {
 function topUtilityStripHTML(g) {
   const isMuted = typeof UXSettings !== 'undefined' && !!UXSettings.get('muted');
   const isFs = typeof isFullscreenActive === 'function' && isFullscreenActive();
-  const fsLabel = isFs ? 'Exit Fullscreen (F)' : 'Toggle Fullscreen (F)';
+  const fsLabel = isFs ? _t('btn.fullscreen_exit_aria', {}, 'Exit Fullscreen (F)') : _t('btn.fullscreen_aria', {}, 'Toggle Fullscreen (F)');
   const hasLastStrike = !!(g.engine && g.engine.lastStrikeInfo);
   return `<div class="top-utility-strip">
-    ${hasLastStrike ? `<button type="button" class="util-mini-btn" onclick="G.toggleLastStrikeModal()" title="View Last Strike Recap">Last Strike</button>` : ''}
-    <button type="button" class="util-mini-btn${isMuted ? ' muted' : ''}" onclick="G.toggleMute()" title="Toggle Audio">${isMuted ? '🔇' : '🔊'}</button>
-    <button type="button" class="util-mini-btn settings-btn" onclick="toggleSettingsPopover()" title="Settings">⚙</button>
-    <button type="button" class="util-mini-btn${isFs ? ' active' : ''}" data-fullscreen-btn="true" onclick="toggleFullscreen()" aria-pressed="${isFs ? 'true' : 'false'}" aria-label="${fsLabel}" title="${fsLabel}">${isFs ? '\u2922' : '\u26F6'}</button>
-    <button type="button" class="util-mini-btn" onclick="openHowToPlay()" title="How to Play">Rules</button>
-    <button type="button" class="util-mini-btn panel-toggle-btn${!g.rightRailCollapsed ? ' active' : ''}" onclick="G.toggleRightRail()" aria-expanded="${!g.rightRailCollapsed ? 'true' : 'false'}" title="Toggle Log, Normals & Coach Panel">${g.rightRailCollapsed ? '◀ Panel' : '✕ Panel'}</button>
+    ${hasLastStrike ? `<button type="button" class="util-mini-btn" onclick="G.toggleLastStrikeModal()" title="${esc(_t('btn.last_strike_title', {}, 'View Last Strike Recap'))}">${esc(_t('btn.last_strike', {}, 'Last Strike'))}</button>` : ''}
+    <button type="button" class="util-mini-btn${isMuted ? ' muted' : ''}" onclick="G.toggleMute()" title="${esc(_t('btn.toggle_audio', {}, 'Toggle Audio'))}">${isMuted ? '🔇' : '🔊'}</button>
+    <button type="button" class="util-mini-btn settings-btn" onclick="toggleSettingsPopover()" title="${esc(_t('btn.settings_title', {}, 'Settings'))}">⚙</button>
+    <button type="button" class="util-mini-btn${isFs ? ' active' : ''}" data-fullscreen-btn="true" onclick="toggleFullscreen()" aria-pressed="${isFs ? 'true' : 'false'}" aria-label="${esc(fsLabel)}" title="${esc(fsLabel)}">${isFs ? '\u2922' : '\u26F6'}</button>
+    <button type="button" class="util-mini-btn" onclick="openHowToPlay()" title="${esc(_t('btn.howtoplay', {}, 'How to Play'))}">${esc(_t('btn.rules', {}, 'Rules'))}</button>
+    <button type="button" class="util-mini-btn panel-toggle-btn${!g.rightRailCollapsed ? ' active' : ''}" onclick="G.toggleRightRail()" aria-expanded="${!g.rightRailCollapsed ? 'true' : 'false'}" title="${esc(_t('btn.panel_title', {}, 'Toggle Log, Normals & Coach Panel'))}">${g.rightRailCollapsed ? `◀ ${esc(_t('btn.panel', {}, 'Panel'))}` : `✕ ${esc(_t('btn.panel', {}, 'Panel'))}`}</button>
   </div>`;
 }
 
@@ -3183,19 +3423,19 @@ function lastStrikeModalHTML(g) {
   const headSummary = (you && cpu)
     ? `<div class="inspector-dual-cards">
         <div class="inspector-dual-col you-col">
-          <div class="dual-col-head">You: <b>${esc(you.cardName)}</b>${esc(sideMarkers(you))}</div>
-          ${youDef && youDef.text ? `<div class="dual-card-text">${boldCardKeywords(esc(youDef.text))}</div>` : ''}
+          <div class="dual-col-head">${esc(_t('hud.you', {}, 'You'))}: <b>${esc(_cardName(youDef || you.cardKey, you.cardName))}</b>${esc(sideMarkers(you))}</div>
+          ${youDef && youDef.text ? `<div class="dual-card-text">${boldCardKeywords(esc(_cardText(youDef, youDef.text)))}</div>` : ''}
         </div>
         <div class="inspector-dual-col cpu-col">
-          <div class="dual-col-head">CPU: <b>${esc(cpu.cardName)}</b>${esc(sideMarkers(cpu))}</div>
-          ${cpuDef && cpuDef.text ? `<div class="dual-card-text">${boldCardKeywords(esc(cpuDef.text))}</div>` : ''}
+          <div class="dual-col-head">${esc(_t('hud.cpu', {}, 'CPU'))}: <b>${esc(_cardName(cpuDef || cpu.cardKey, cpu.cardName))}</b>${esc(sideMarkers(cpu))}</div>
+          ${cpuDef && cpuDef.text ? `<div class="dual-card-text">${boldCardKeywords(esc(_cardText(cpuDef, cpuDef.text)))}</div>` : ''}
         </div>
       </div>`
     : '';
   return `<div class="modal-overlay" onclick="if(event.target===this) G.closeLastStrikeModal()">
     <div class="modal-panel">
       <div class="modal-header">
-        <b>Last Strike Recap</b>
+        <b>${esc(_t('modal.last_strike_recap', {}, 'Last Strike Recap'))}</b>
         <button type="button" class="modal-close" onclick="G.closeLastStrikeModal()">✕</button>
       </div>
       <div class="modal-body">${headSummary}${strikeBreakdownHTML({ modal: true })}</div>

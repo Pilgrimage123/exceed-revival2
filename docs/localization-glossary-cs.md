@@ -14,8 +14,9 @@ Authoritative English ↔ Czech terminology table for **Exceed Revival**. All UI
   - `1 poškození` / `2 poškození` / `5 poškození` *(invariable)*
   - `1 bod Energie` / `2 body Energie` / `5 bodů Energie` *(or `1 Energie` / `2 Energie` / `5 Energií` in compact costs)*
 - **Naming Policy**:
-  - **Universal & Guilty Gear Normals (16 cards)**: Translated into Czech (see table below).
-  - **Character Specials, Ultras & Astral Heats (336 cards)**: Keep original move titles (e.g. `Hadoken`, `Shoryuken`, `Sonic Boom`, `Volcanic Viper`) and all licensed/custom character proper names unchanged; translate 100% of their attack, boost, critical, and character ability text.
+  - **Universal & Guilty Gear Normals (16 cards)**: Translate both attack titles (see table below) and Boost titles into Czech.
+  - **Character Specials, Ultras & Astral Heats (336 cards)**: Keep original move titles (e.g. `Hadoken`, `Shoryuken`, `Sonic Boom`, `Volcanic Viper`) and all licensed/custom character proper names unchanged; translate 100% of their attack, boost, critical, and notes text, plus descriptive English Boost titles (keeping proper-noun move/form names like `Satsui no Hado`, `Dragon Install`, `V-Trigger` unchanged).
+  - **Fighters & Franchises (46 fighters)**: Translate fighter archetypes, roles, playstyles, bios, innate/exceed rules, Overdrive text, and character action labels into Czech; keep franchise/series names (`Street Fighter`, `Guilty Gear Strive`, `BlazBlue`) in English.
 
 ---
 
@@ -127,3 +128,21 @@ Authoritative English ↔ Czech terminology table for **Exceed Revival**. All UI
 | `gg_grasp` | Grasp | `Chvat` | Guilty Gear |
 | `gg_slash` | Slash | `Sek` | Guilty Gear |
 | `gg_sweep` | Sweep | `Podmet` | Guilty Gear |
+
+---
+
+## Compact HUD & Stat Badges
+
+To preserve the compact horizontal gameplay stage (ADR-0007) without wrapping or clipping, tight HUD pills and stat badges use these abbreviated Czech forms while tooltips, cards, modals, and the Fight Log always use the full glossary terms above:
+
+| English (Compact) | Czech (`cs`) Compact | Full Term | Context |
+| --- | --- | --- | --- |
+| `Deck` | `Balík` | `Balíček` | HUD pile badge |
+| `Discard` | `Odhoz` | `Odkládací balíček` | HUD pile badge |
+| `Sealed` | `Zapeč.` | `Zapečetěné` | HUD pile badge |
+| `Gauge` | `Ukaz.` | `Ukazatel` | Tight HUD badge (when abbreviated) |
+| `RNG` | `Dos.` | `Dosah` | Compact card/preview stat badge |
+| `POW` | `Síl.` | `Síla` | Compact card/preview stat badge |
+| `SPD` | `Rych.` | `Rychlost` | Compact card/preview stat badge |
+| `ARM` | `Zbr.` | `Zbroj` | Compact card/preview stat badge |
+| `GRD` | `Obr.` | `Obrana` | Compact card/preview stat badge |

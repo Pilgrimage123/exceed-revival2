@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { buildOpponentBeliefForTier } from '../src/ai/layer1/roster-adapter.ts';
+import { buildCardPoolFromRawData, buildOpponentBeliefForTier, createBeliefStateFromPublicSnapshot } from '../src/ai/layer1/roster-adapter.ts';
 import { sampleWeightedChargedIndex, solveStrike } from '../src/ai/layer2/strike-resolver.ts';
 import { evaluatePostStrikeState } from '../src/ai/layer2/evaluator.ts';
 import {
@@ -108,7 +108,7 @@ test('Balrog and Juri Han are registered as Custom SF3 fighters with 30-card dec
     };
   })()`);
 
-  assert.equal(res.total, 46);
+  assert.ok(res.total >= 46, `Expected at least 46 fighters (got ${res.total})`);
   assert.equal(res.balrog.exists, true);
   assert.equal(res.balrog.isCustom, true);
   assert.equal(res.balrog.isSF, true);
@@ -639,8 +639,8 @@ test('Balrog & Juri audit regressions: setCardAsCharge drawAfter, charge heurist
   assert.ok(jSolved.opponentActions.every((o: any) => o.fromChargedCard === true && o.kind !== 'wild_swing'), 'Layer 2 models opponent Balrog Charged Card without illegal wild_swing');
 
   // Evaluator values Balrog Charged Card and Juri Fuha stocks strictly antisymmetrically
-  const evalP1 = evaluatePostStrikeState(ep, 'p1', CHARACTERS);
-  const evalP2 = evaluatePostStrikeState(ep, 'p2', CHARACTERS);
+  const evalP1 = evaluatePostStrikeState(ep, 'p1', undefined, CHARACTERS);
+  const evalP2 = evaluatePostStrikeState(ep, 'p2', undefined, CHARACTERS);
   assert.ok(Math.abs(evalP1 + evalP2) < 1e-9, `evaluatePostStrikeState stays strictly antisymmetric with Charged + Fuha (${evalP1} vs ${evalP2})`);
 
   // 7. Modern Planner policy headless match: Balrog vs Juri runs cleanly with Modern policy
@@ -774,4 +774,94 @@ test('Phase 1 AI regressions: Exceeded Juri Fuha spend in Layer 2/3, Balrog thre
   const macros = enumerateCanonicalNeutralMacros(ePick, 'p1', globals);
   const chargeMacro = macros.find((m: any) => m.actionId === 'action');
   assert.equal(chargeMacro?.payload?.chargeCardKey, 'balrog_buffalo_headbutt', 'Balrog Charge picker prefers Buffalo Headbutt over Sweep');
+
+  // 7. Regressions: Balrog Charge Punch no-draw & Exceed->Cancel, empty-hand legacy chooseStrike,
+  // Juri Exceed Fuha preview, Layer 1 revealedHand with hasChargedCard, Water-Fill familyCaps
+  const reg = evalExpr(`(() => {
+    const e1 = new Engine('balrog', 'ryu', { silent: true, seed: 901 });
+    const b1 = e1.P('p1');
+    e1.draw(b1, 5);
+    const handBefore = b1.hand.length;
+    const g = Object.create(GameController.prototype);
+    g.engine = e1;
+    g.humanId = 'p1';
+    g.aiId = 'p2';
+    g.mode = 'char_exceed_action_choice';
+    g.sel = {};
+    g.log = () => {};
+    g.emitActionCallout = () => {};
+    g.finishNonStrikeAction = () => { g.mode = 'finished'; };
+    g.actionSpecial();
+    const modeAfterAction = g.mode;
+    g.cancelChargeSelect();
+    const modeAfterCancel = g.mode;
+    g.actionSpecial();
+    g.pickChargeCard(b1.hand[0].uid);
+    const handAfterCharge = b1.hand.length;
+
+    const e2 = new Engine('balrog', 'ryu', { silent: true, seed: 902 });
+    const b2 = e2.P('p1');
+    b2.hand = [];
+    b2.chargedCard = Engine.createCardInstance('balrog', 'sweep', () => e2.nextUid());
+    const legacy = Engine.createClassicAiPolicy();
+    const emptyHandStrike = legacy.chooseStrike(e2, b2, e2.P('p2'), { iAmInitiator: true });
+
+    const e3 = new Engine('juri', 'ryu', { silent: true, seed: 903 });
+    const j3 = e3.P('p1');
+    e3.draw(j3, 5);
+    j3.exceeded = true;
+    const fuhajin = Engine.createCardInstance('juri', 'juri_fuhajin', () => e3.nextUid());
+    j3.fuhaCards.push(fuhajin);
+    const jSweep = j3.hand.find((c) => c.key === 'sweep') || Engine.createCardInstance('juri', 'sweep', () => e3.nextUid());
+    const jPreview = SimulateStrikePreview.run(e3.getInformationSet('p1'), jSweep, { isInitiator: true, fuhaSpent: 1 });
+
+    return {
+      modeAfterAction,
+      modeAfterCancel,
+      handDelta: handAfterCharge - handBefore,
+      emptyHandStrikeType: emptyHandStrike && emptyHandStrike.type,
+      jCanPreviewFuha: jPreview.canPreviewFuha,
+      jFuhaSpent: jPreview.fuhaSpent,
+    };
+  })()`);
+  assert.equal(reg.modeAfterAction, 'action_charge_select');
+  assert.equal(reg.modeAfterCancel, 'char_exceed_action_choice', 'Cancel from Exceed Charge select returns to char_exceed_action_choice');
+  assert.equal(reg.handDelta, -1, 'Balrog Charge Punch sets 1 card from hand without drawing a free card');
+  assert.equal(reg.emptyHandStrikeType, 'charged', 'Legacy chooseStrike returns charged instead of wildswing when empty-handed with Charged Card');
+  assert.equal(reg.jCanPreviewFuha, true, 'Exceeded Juri can still preview 1-Fuha spend');
+  assert.equal(reg.jFuhaSpent, 1, 'Exceeded Juri Strike Preview applies fuhaSpent = 1');
+
+  // Layer 1 revealedHand preserved when Balrog hasChargedCard
+  const bPool = buildCardPoolFromRawData(CHARACTERS.balrog as any, NORMALS);
+  const revState = createBeliefStateFromPublicSnapshot(bPool, {
+    characterKey: 'balrog',
+    handCount: 2,
+    deckCount: 25,
+    discardKeys: ['sweep', 'cross'],
+    gaugeKeys: [],
+    boostKeys: [],
+    hasChargedCard: true,
+    revealedHand: {
+      keys: ['grasp', 'focus'],
+      handCount: 2,
+      deckCount: 25,
+      discardCount: 2,
+      gaugeCount: 0,
+      boostsCount: 0,
+    },
+  });
+  assert.equal(revState.knownHand[bPool.indexOf('grasp')], 1, 'revealedHand preserved with hasChargedCard');
+  assert.equal(revState.knownHand[bPool.indexOf('focus')], 1, 'revealedHand preserved with hasChargedCard');
+  assert.equal(revState.getUnknownHandSlots(), 1, '1 unknown hand slot remains for hidden Charged Card');
+
+  // Balrog Water-Fill with low hand count & Charged Card succeeds without probability mass leak
+  const eWf = new Engine('ryu', 'balrog', { silent: true, seed: 904 });
+  const rWf = eWf.P('p1'), bWf = eWf.P('p2');
+  eWf.draw(rWf, 5);
+  eWf.draw(bWf, 1);
+  bWf.chargedCard = pullCardToHand(bWf, 'balrog_turn_punch');
+  bWf.hand.pop(); // pullCardToHand pushed to hand; move it cleanly to chargedCard only
+  rWf.pos = 3; bWf.pos = 6;
+  const wfSolved = solveStrike(eWf.getInformationSet('p1'), globals, { tier: 'warrior', seed: 904, actorInitiates: true });
+  assert.ok(wfSolved.opponentActions.length > 0 && Number.isFinite(wfSolved.gameValue), 'Balrog Water-Fill solves cleanly at low hand count');
 });

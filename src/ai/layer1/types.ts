@@ -15,7 +15,7 @@ export type PublicZoneName =
   | 'outOfPlay';
 
 export interface BeforeMoveSpec {
-  readonly kind: 'advance' | 'close';
+  readonly kind: 'advance' | 'close' | 'teleport';
   readonly amount: number;
   readonly upTo: boolean;
 }
@@ -43,6 +43,7 @@ export interface CardDescriptor {
   readonly isDefensive: boolean;
   readonly beforeMove: BeforeMoveSpec | null;
   readonly rangeMaxBonusIfInitiating: number;
+  readonly fuhaRangeMaxBonus?: number;
   readonly boostCancelable?: boolean;
   readonly boostGaugeBattery?: boolean;
   readonly boostIsDefensiveTrap?: boolean;
@@ -75,6 +76,8 @@ export interface BoardState {
   readonly oppEddiePos?: number | null;
   /** Public continuous-boost range modifiers currently active on the opponent. */
   readonly oppBoostMods?: ActiveBoostRangeMods;
+  /** Opponent's current public Fuha card count (Juri Han). */
+  readonly oppFuhaCount?: number;
   /** Cards currently invalidated as Strikes by character passives (e.g., Exceeded Nagoriyuki Specials). */
   readonly oppInvalidStrikeKeys?: ReadonlySet<string>;
 }
@@ -307,6 +310,7 @@ export class CardPool {
       boostMods?: ActiveBoostRangeMods;
       oppEddiePos?: number | null;
       ourPos?: number;
+      oppFuhaCount?: number;
     },
   ): boolean {
     if (card.alwaysMiss || !card.range) return false;
@@ -322,6 +326,7 @@ export class CardPool {
     const boostMods = opts?.boostMods;
     const rangeBonus =
       (opts?.isInitiating ? card.rangeMaxBonusIfInitiating : 0) +
+      (opts?.oppFuhaCount && opts.oppFuhaCount > 0 ? (card.fuhaRangeMaxBonus ?? 0) : 0) +
       (boostMods?.rangeMaxBonus ?? 0) +
       (card.type === 'normal' ? (boostMods?.normalsRangeBonus ?? 0) : 0);
 
@@ -333,6 +338,12 @@ export class CardPool {
       (boostMods?.grantsBeforeAdvance ?? 0);
     const boostRetreat = boostMods?.grantsBeforeRetreat ?? 0;
     const spec = card.beforeMove;
+
+    if (spec?.kind === 'teleport') {
+      const minLanded = Math.max(1, effectiveDist - spec.amount);
+      const maxLanded = Math.min(BOARD_SIZE - 1, effectiveDist + spec.amount + boostRetreat);
+      return maxLanded >= lo && minLanded <= hi;
+    }
 
     if (!spec && boostAdvance === 0 && boostRetreat === 0) {
       return effectiveDist >= lo && effectiveDist <= hi;

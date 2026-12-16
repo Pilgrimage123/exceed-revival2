@@ -62,6 +62,7 @@ const SimulateStrikePreview = (() => {
       maxLife: pub.maxLife || 30,
       pos: pub.pos,
       eddiePos: pub.eddiePos != null ? pub.eddiePos : null,
+      whirlwindPos: pub.whirlwindPos != null ? pub.whirlwindPos : null,
       exceeded: !!pub.exceeded,
       advantage: !!pub.advantage,
       reshuffleUsed: !!pub.reshuffleUsed,
@@ -288,7 +289,14 @@ const SimulateStrikePreview = (() => {
         }
       : {};
     const fuhaCardMods = (fuhaActive && card.fuha.statMods) ? card.fuha.statMods : {};
-    for (const m of [cdm, mods, roleBoostMods, cm, nsm, esm, wsm, rcb, asm, chb, cardChargedMods, fuhaCharBonus, fuhaCardMods]) addMods(m);
+    const kunaiMode = opts.kunaiMode || 'none';
+    const kunaiSetMods = (char.hasKunai && !rawCard.alwaysMiss && kunaiMode !== 'none')
+      ? {
+          pow: (kunaiMode === 'pow' || kunaiMode === 'both') ? 1 : 0,
+          spd: (kunaiMode === 'spd' || kunaiMode === 'both') ? 1 : 0,
+        }
+      : {};
+    for (const m of [cdm, mods, roleBoostMods, cm, nsm, esm, wsm, rcb, asm, chb, cardChargedMods, fuhaCharBonus, fuhaCardMods, kunaiSetMods]) addMods(m);
     statTotal.pow += cancelBonus + actionStrikeBonus + oppPowDebuff;
     statTotal.spd += rangeSpdBonus + gaugeSpdBonus;
 
@@ -317,7 +325,7 @@ const SimulateStrikePreview = (() => {
       printedMinRange: rangeInfo.printedMinRange,
       printedMaxRange: rangeInfo.printedMaxRange,
       ignoreArmor: !!(card.hooks && card.hooks.ignoreArmor) || !!mods.ignoreArmor || !!(criticalActive && card.critical && card.critical.ignoreArmor) || !!(fuhaActive && card.fuha && card.fuha.ignoreArmor),
-      ignoreGuard: !!(card.hooks && card.hooks.ignoreGuard) || !!(criticalActive && card.critical && card.critical.ignoreGuard),
+      ignoreGuard: !!(card.hooks && card.hooks.ignoreGuard) || !!mods.ignoreGuard || !!(criticalActive && card.critical && card.critical.ignoreGuard),
       oppVisibleArm: oppMods.arm || 0,
       oppVisibleGrd: oppMods.grd || 0,
       oppStunImmune: !!oppMods.stunImmune,
@@ -542,15 +550,23 @@ const SimulateStrikePreview = (() => {
 
     const fuhaAvail = Array.isArray(mePub.fuhaKeys) ? mePub.fuhaKeys.length : 0;
     const maxFuhaSpend = (char.hasFuha && !rawCard.alwaysMiss && fuhaAvail > 0)
-      ? (rawCard.allowsExtraFuhaSpend ? fuhaAvail : (!simMe.exceeded ? 1 : 0))
+      ? (rawCard.allowsExtraFuhaSpend ? fuhaAvail : 1)
       : 0;
     const canPreviewFuha = maxFuhaSpend > 0;
     const clampedFuhaSpent = Math.max(0, Math.min(maxFuhaSpend, Number(opts.fuhaSpent) || 0));
+
+    const kunaiAvail = Number(mePub.kunai) || 0;
+    const canPreviewKunai = !!(char.hasKunai && !rawCard.alwaysMiss && kunaiAvail > 0);
+    const rawKunaiMode = opts.kunaiMode || 'none';
+    const clampedKunaiMode = !canPreviewKunai
+      ? 'none'
+      : (simMe.exceeded ? (rawKunaiMode === 'both' ? 'both' : 'none') : ((rawKunaiMode === 'pow' || rawKunaiMode === 'spd') ? rawKunaiMode : 'none'));
 
     const stats = computeVisibleStats(simMe, simOpp, mePub, oppPub, card, {
       ...opts,
       fromChargedCard,
       fuhaSpent: clampedFuhaSpent,
+      kunaiMode: clampedKunaiMode,
       isInitiator,
       criticalActive,
     });
@@ -779,6 +795,10 @@ const SimulateStrikePreview = (() => {
 
     // 1. Boost-granted Before movement
     for (const b of simMe.boostsInPlay) {
+      if (b.card && b.card.boost && b.card.boost.wallJumpEdgeBonus && (simMe.pos === 0 || simMe.pos === BOARD_SIZE - 1)) {
+        powBonus += 2;
+        applyBeforeMove(2, 'advance');
+      }
       const bonus = b.card && b.card.boost && b.card.boost.grantsNormalsBeforeAdvance;
       if (bonus && card.type === 'normal') {
         const beforeSide = simMe.pos < simOpp.pos;
@@ -800,6 +820,13 @@ const SimulateStrikePreview = (() => {
     }
 
     // 3. Card Before hook & Critical Before hook
+    if (card.key === 'rashid_altair') {
+      applyBeforeMove(1, 'advance');
+      if (simMe.life <= 8 || (simMe.whirlwindPos != null && (simMe.whirlwindPos === simMe.pos || simMe.whirlwindPos === simOpp.pos))) {
+        powBonus += 2;
+        simCtx.ignoreGuardThisHit = true;
+      }
+    }
     if (card.hooks && card.hooks.before) {
       try {
         card.hooks.before(simCtx);
@@ -812,7 +839,7 @@ const SimulateStrikePreview = (() => {
       if (spec.kind === 'advance') {
         const minSt = spec.min || 0;
         const maxSt = spec.max || 3;
-        const wantsCross = !!(card.hooks.bonusIfSideSwapped || simMe.exceeded);
+        const wantsCross = !!(card.hooks.bonusIfSideSwapped || simMe.exceeded || (criticalActive && card.key === 'blanka_rolling_attack'));
         let bestSteps = minSt;
         let bestScore = -Infinity;
         for (let st = minSt; st <= maxSt; st++) {
@@ -879,6 +906,9 @@ const SimulateStrikePreview = (() => {
     if (card.hooks && card.hooks.liveRangePowBonus && postBeforeDist === card.hooks.liveRangePowBonus.range) {
       powBonus += card.hooks.liveRangePowBonus.pow || 0;
     }
+    if (char.usesWhirlwind && simMe.whirlwindPos != null && simOpp.pos === simMe.whirlwindPos) {
+      powBonus += 1;
+    }
 
     const hitboxSpaces = computeHitboxSpaces(attackOrigin, stats.minRange, stats.maxRange, card);
     const passiveRangeInclude = !!(char.sideSwapRangeInclude && didCrossUp) || !!(card.rangeIncludeIfSideSwapped && didCrossUp);
@@ -924,7 +954,13 @@ const SimulateStrikePreview = (() => {
       closeSelf: (m, o, amt) => {
         if (m.id === simOpp.id) applyOppHitMove(m, o.pos, amt, 'pull_nopass');
       },
-      retreatSelf: () => {},
+      retreatSelf: (m, o, amt) => {
+        if (m.id === simMe.id) {
+          const cappedAmt = cappedSelfMove(simMe, simOpp, amt, false);
+          const r = Engine.simulateMovementPath(simMe.pos, simOpp.pos, cappedAmt, 'retreat', {});
+          simMe.pos = r.endSpace;
+        }
+      },
       pushAway: (target, source, amt) => applyOppHitMove(target, source.pos, amt, 'push'),
       pushToward: (target, source, amt) => applyOppHitMove(target, source.pos, amt, 'pull_pass'),
       pullNoPass: (target, source, amt) => applyOppHitMove(target, source.pos, amt, 'pull_nopass'),
@@ -1029,10 +1065,15 @@ const SimulateStrikePreview = (() => {
     const effectiveOppGuard = stats.ignoreGuard ? 0 : stats.oppVisibleGrd;
     const projectedDamage = willWhiff ? 0 : Math.max(0, stats.pow - effectiveOppArmor);
     const oppLifeBefore = oppPub.life;
-    const totalOppLoss = willWhiff ? 0 : (projectedDamage + edgePushBonusLoss);
-    const oppLifeAfter = Math.max(0, oppLifeBefore - totalOppLoss);
-    const oppLifeLoss = oppLifeBefore - oppLifeAfter;
-    const isPublicStateLethal = !willWhiff && !hasStochasticVariance && totalOppLoss >= oppLifeBefore && oppLifeBefore > 0;
+    const passThroughLifeLoss = (simMe.exceeded && didCrossUp && char.onPassThroughOpponent) ? 1 : 0;
+    const hasOverchargeBoost = simMe.boostsInPlay.some(b => b.card && b.card.boost && b.card.boost.onEndOfStrike);
+    const overchargeRangeCap = hasOverchargeBoost
+      ? (simMe.boostsInPlay.find(b => b.card && b.card.boost && b.card.boost.onEndOfStrike).card.boost.onEndOfStrikeMaxRange || 2)
+      : 0;
+    let totalOppLoss = (willWhiff ? 0 : (projectedDamage + edgePushBonusLoss)) + passThroughLifeLoss;
+    let oppLifeAfter = Math.max(0, oppLifeBefore - totalOppLoss);
+    let oppLifeLoss = oppLifeBefore - oppLifeAfter;
+    let isPublicStateLethal = !willWhiff && !hasStochasticVariance && totalOppLoss >= oppLifeBefore && oppLifeBefore > 0;
     const breaksVisibleGuard = !willWhiff && !stats.oppStunImmune && projectedDamage > effectiveOppGuard;
 
     let damageFormula;
@@ -1055,7 +1096,7 @@ const SimulateStrikePreview = (() => {
     let afterWallTruncated = false;
     let afterCrossUp = false;
     const hasAfterHook = !!(
-      (card.hooks && card.hooks.after) ||
+      (card.hooks && (card.hooks.after || card.hooks.afterSelfMove)) ||
       (stats.fuhaActive && card.fuha && card.fuha.after) ||
       (criticalActive && card.critical && card.critical.after) ||
       char.attackAfterHook
@@ -1107,6 +1148,13 @@ const SimulateStrikePreview = (() => {
         afterPath = afterSteps;
       }
       simMe.pos = savedPos;
+    }
+    const endOfStrikePos = postAfterSpace != null ? postAfterSpace : simMe.pos;
+    if (hasOverchargeBoost && Math.abs(endOfStrikePos - simOpp.pos) <= overchargeRangeCap) {
+      totalOppLoss += 2;
+      oppLifeAfter = Math.max(0, oppLifeBefore - totalOppLoss);
+      oppLifeLoss = oppLifeBefore - oppLifeAfter;
+      isPublicStateLethal = !hasStochasticVariance && totalOppLoss >= oppLifeBefore && oppLifeBefore > 0;
     }
 
     // 9. Card Cleanup preview (e.g. Nagoriyuki Exceed Normals non-lethal self-damage)
@@ -1363,13 +1411,31 @@ const StrikePreviewController = (() => {
       const card = activeHover.card;
       const fuhaCount = human && Array.isArray(human.fuhaCards) ? human.fuhaCards.length : 0;
       const maxSpend = (char && char.hasFuha && card && !card.alwaysMiss && fuhaCount > 0)
-        ? (card.allowsExtraFuhaSpend ? fuhaCount : (!human.exceeded ? 1 : 0))
+        ? (card.allowsExtraFuhaSpend ? fuhaCount : 1)
         : 0;
       if (maxSpend <= 0) return;
       if (payload && typeof payload.count === 'number') {
         activeHover.fuhaSpent = Math.max(0, Math.min(maxSpend, payload.count | 0));
       } else {
         activeHover.fuhaSpent = ((activeHover.fuhaSpent || 0) + 1) % (maxSpend + 1);
+      }
+      refresh();
+    });
+    EventBus.on('OnToggleKunaiPreview', (payload) => {
+      if (!activeHover || typeof G === 'undefined' || !G || !G.engine) return;
+      const human = typeof G.human === 'function' ? G.human() : null;
+      const char = human && typeof CHARACTERS !== 'undefined' ? CHARACTERS[human.characterKey] : null;
+      const card = activeHover.card;
+      const kunaiAvail = human ? (human.kunai || 0) : 0;
+      if (!char || !char.hasKunai || !card || card.alwaysMiss || kunaiAvail <= 0) return;
+      if (payload && typeof payload.mode === 'string') {
+        activeHover.kunaiMode = payload.mode;
+      } else if (human.exceeded) {
+        activeHover.kunaiMode = activeHover.kunaiMode === 'both' ? 'none' : 'both';
+      } else {
+        const order = ['none', 'pow', 'spd'];
+        const idx = order.indexOf(activeHover.kunaiMode || 'none');
+        activeHover.kunaiMode = order[(idx + 1) % order.length];
       }
       refresh();
     });

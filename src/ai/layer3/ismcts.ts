@@ -141,6 +141,8 @@ function computeInfoSetKey(
     opp.pos,
     act.eddiePos ?? -1,
     opp.eddiePos ?? -1,
+    act.whirlwindPos ?? -1,
+    opp.whirlwindPos ?? -1,
     act.life,
     opp.life,
     act.gauge.length,
@@ -197,6 +199,8 @@ function buildStrikeMemoKey(
     opp.pos,
     me.eddiePos ?? -1,
     opp.eddiePos ?? -1,
+    me.whirlwindPos ?? -1,
+    opp.whirlwindPos ?? -1,
     me.life,
     opp.life,
     me.gauge.length,
@@ -305,6 +309,11 @@ function materializeConcreteStrikeSelection(
     const actual = Math.min(action.fuhaSpent, maxSpend);
     if (actual > 0) {
       sel.fuhaSpent = engine.spendFuha(player, actual);
+    }
+  }
+  if (!sel.fromWildSwing && action.kunaiMode && action.kunaiMode !== 'none' && typeof engine.spendSetTimeKunai === 'function') {
+    if (engine.spendSetTimeKunai(player)) {
+      sel.kunaiMode = action.kunaiMode;
     }
   }
 
@@ -453,6 +462,20 @@ function pickFastRolloutStrikeSelection(
       sel.fuhaSpent = simEngine.spendFuha(player, player.fuhaCards.length);
     } else if (inRangeWithFuha && (player.exceeded || cardFuha || isInitiator)) {
       sel.fuhaSpent = simEngine.spendFuha(player, 1);
+    }
+  }
+  if (
+    !sel.fromWildSwing &&
+    charDef &&
+    charDef.hasKunai &&
+    (player.kunai || 0) >= 1 &&
+    sel.card &&
+    !sel.card.alwaysMiss &&
+    typeof simEngine.spendSetTimeKunai === 'function'
+  ) {
+    const inRange = canCardReachAtDist(sel.card, dist, player, opp, charDef);
+    if (inRange && simEngine.spendSetTimeKunai(player)) {
+      sel.kunaiMode = player.exceeded ? 'both' : ((sel.card.spd || 0) >= 4 ? 'spd' : 'pow');
     }
   }
   return sel;

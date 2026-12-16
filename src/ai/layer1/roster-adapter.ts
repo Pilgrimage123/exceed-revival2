@@ -155,8 +155,16 @@ function toCardDescriptorWithoutIndex(
     alwaysMiss: !!raw.alwaysMiss,
     isAstral,
     isDefensive,
-    beforeMove: parseBeforeMoveSpec(raw.text),
+    beforeMove:
+      raw.hooks && (raw.hooks as Record<string, any>).beforeInteractiveMove?.kind === 'teleport'
+        ? {
+            kind: 'teleport' as const,
+            amount: Number((raw.hooks as Record<string, any>).beforeInteractiveMove.maxDist) || 3,
+            upTo: true,
+          }
+        : parseBeforeMoveSpec(raw.text),
     rangeMaxBonusIfInitiating: raw.hooks?.rangeMaxBonusIfInitiating ?? 0,
+    fuhaRangeMaxBonus: Number((raw as Record<string, any>).fuha?.rangeMaxBonus) || 0,
     boostCancelable,
     boostGaugeBattery,
     boostIsDefensiveTrap,
@@ -287,7 +295,6 @@ export function createBeliefStateFromPublicSnapshot(
   const hasRevStrike = (snapshot.revealedStrike || []).length > 0;
   let revConsistent = !!(
     rev &&
-    !snapshot.hasChargedCard &&
     !hasRevStrike &&
     Array.isArray(rev.keys) &&
     rev.keys.length === snapshot.handCount &&
@@ -316,7 +323,16 @@ export function createBeliefStateFromPublicSnapshot(
     }
   }
   if (revConsistent && rev) {
-    state.observeFullHandReveal(rev.keys);
+    if (snapshot.hasChargedCard) {
+      state.knownHand.fill(0);
+      for (const k of rev.keys) {
+        state.observeKnownHandCard(k, 1);
+      }
+      state.logWeights.fill(0);
+      state.assertInvariants();
+    } else {
+      state.observeFullHandReveal(rev.keys);
+    }
   } else {
     if (Array.isArray(snapshot.excludedHandKeys) && snapshot.excludedHandKeys.length > 0) {
       for (const k of snapshot.excludedHandKeys) {
@@ -388,6 +404,21 @@ export function buildOpponentBeliefForTier(
         }
       }
     }
+    const oppChar = globals.CHARACTERS[infoSet.opponent.characterKey] as Record<string, any> | undefined;
+    const rawOppBoostMods = ((infoSet.opponent as Record<string, any>).activeBoostMods || {}) as Record<string, any>;
+    const charNormalsMinBonus =
+      typeof oppChar?.normalsRangeMinBonus === 'function'
+        ? Number(oppChar.normalsRangeMinBonus(infoSet.opponent)) || 0
+        : 0;
+    const charNormalsMaxBonus =
+      typeof oppChar?.normalsRangeBonus === 'function'
+        ? Number(oppChar.normalsRangeBonus(infoSet.opponent)) || 0
+        : 0;
+    const oppBoostMods = {
+      ...rawOppBoostMods,
+      normalsRangeMinBonus: (Number(rawOppBoostMods.normalsRangeMinBonus) || 0) + charNormalsMinBonus,
+      normalsRangeBonus: (Number(rawOppBoostMods.normalsRangeBonus) || 0) + charNormalsMaxBonus,
+    };
     const baseBoard: BoardState = {
       currentDist: curDist,
       ourThreatRanges: Array.from(threatSet),
@@ -398,6 +429,8 @@ export function buildOpponentBeliefForTier(
       ourPos: infoSet.actor.pos,
       oppPos: infoSet.opponent.pos,
       oppEddiePos: (infoSet.opponent as Record<string, any>).eddiePos ?? null,
+      oppBoostMods,
+      oppFuhaCount: (infoSet.opponent.fuhaKeys || []).length,
     };
 
     let curBelief = belief;

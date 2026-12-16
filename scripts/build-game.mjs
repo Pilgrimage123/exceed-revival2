@@ -14,6 +14,16 @@ const aiWorkerEntry = path.join(rootDir, 'src', 'ai', 'worker', 'index.ts');
 const PLACEHOLDER = '<!-- EXCEED_BUNDLE_SCRIPTS -->';
 
 const CORE_MODULES = ['events.js', 'cards.js', 'engine.js', 'preview.js', 'native-ai.js', 'modern-worker.js', 'coach.js', 'ai.js'];
+const I18N_MODULES = [
+  'i18n.js',
+  'locales/cs-ui.js',
+  'locales/cs-howtoplay.js',
+  'locales/cs-cards-normals.js',
+  'locales/cs-cards-sf.js',
+  'locales/cs-cards-gg.js',
+  'locales/cs-cards-bb.js',
+  'locales/cs-log-coach.js',
+];
 const UI_MODULES = ['ui.js', 'telegraph.js', 'playback.js', 'audio.js', 'input.js', 'howtoplay.js', 'portraits.js', 'standees.js', 'standee-stage.js', 'render.js', 'fighter-preview.js', 'portrait-tester.js'];
 
 function readGameFile(name) {
@@ -205,6 +215,12 @@ export function buildGameBundle(opts = {}) {
     return src;
   });
 
+  const i18nSources = I18N_MODULES.filter((name) => fs.existsSync(path.join(gameDir, name))).map((name) => {
+    const src = readGameFile(name);
+    validateJsSyntax(`game/${name}`, src);
+    return src;
+  });
+
   const uiSources = UI_MODULES.map((name) => {
     let src = readGameFile(name);
     if (standalone && (name === 'portraits.js' || name === 'portrait-tester.js')) {
@@ -218,6 +234,7 @@ export function buildGameBundle(opts = {}) {
     '<script>',
     ...coreSources,
     '</script>',
+    ...i18nSources.flatMap((src) => ['<script>', src, '</script>']),
     ...uiSources.flatMap((src) => ['<script>', src, '</script>']),
   ].join('\n');
 

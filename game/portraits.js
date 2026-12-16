@@ -49,6 +49,7 @@ const FIGHTER_PHOTOS = {
   balrog: '/assets/portraits/photos/balrog.jpg',
   juri: '/assets/portraits/photos/juri.jpg',
   ehonda: '/assets/portraits/photos/ehonda.jpg',
+  ibuki: '/assets/portraits/photos/ibuki.jpg',
 };
 
 const FIGHTER_HEADSHOTS = {
@@ -98,6 +99,7 @@ const FIGHTER_HEADSHOTS = {
   balrog: '/assets/portraits/headshots/balrog.jpg',
   juri: '/assets/portraits/headshots/juri.jpg',
   ehonda: '/assets/portraits/headshots/ehonda.jpg',
+  ibuki: '/assets/portraits/headshots/ibuki.jpg',
 };
 
 // FIGHTER_POPOUTS: two-layer transparent alpha-WebP cutout sets (base + overhang)
@@ -149,4 +151,5 @@ const FIGHTER_POPOUTS = {
   balrog: { base: '/assets/portraits/popouts/balrog_base.webp', overhang: '/assets/portraits/popouts/balrog_overhang.webp', panX: '-1%', zoomHeight: '114%' },
   juri: { base: '/assets/portraits/popouts/juri_base.webp', overhang: '/assets/portraits/popouts/juri_overhang.webp', panX: '-1%', zoomHeight: '114%' },
   ehonda: { base: '/assets/portraits/popouts/ehonda_base.webp', overhang: '/assets/portraits/popouts/ehonda_overhang.webp', panX: '-1%', zoomHeight: '114%' },
+  ibuki: { base: '/assets/portraits/popouts/ibuki_base.webp', overhang: '/assets/portraits/popouts/ibuki_overhang.webp', panX: '0%', zoomHeight: '114%' },
 };

@@ -2078,12 +2078,15 @@ const DHALSIM = [
     },
     boost: {
       force: 0, continuous: false,
-      choice: { kind: 'direction', amount: 2 },
+      choice: { kind: 'self_move_up_to', max: 2 },
       triggersStrike: true,
       resolve(ctx) {
+        const steps = (ctx.advanceSteps != null) ? Math.max(0, Math.min(2, ctx.advanceSteps | 0)) : 2;
         const dir = ctx.moveDirection || 'retreat';
-        if (dir === 'advance') ctx.engine.advanceSelf(ctx.player, ctx.opponent, 2, true);
-        else ctx.engine.retreatSelf(ctx.player, ctx.opponent, 2);
+        if (steps > 0) {
+          if (dir === 'advance') ctx.engine.advanceSelf(ctx.player, ctx.opponent, steps, true);
+          else ctx.engine.retreatSelf(ctx.player, ctx.opponent, steps);
+        }
       },
     },
   },
@@ -2403,6 +2406,135 @@ const JURI = [
   },
 ];
 
+// === IBUKI (owner: 'ibuki') === Custom SF3: High-Speed Setplay / Mix-Up Ninja
+const IBUKI_NORMALS = NORMALS.map(c => {
+  if (c.key === 'cross' || c.key === 'dive') return { ...c, copies: 3 };
+  if (c.key === 'block' || c.key === 'focus') return { ...c, copies: 1 };
+  return c;
+});
+
+const IBUKI = [
+  {
+    key: 'ibuki_kunai', name: 'Kunai', type: 'special', owner: 'ibuki',
+    range: [2, 4], pow: 3, spd: 5, arm: 0, grd: 0,
+    text: 'Before: You may spend up to 2 Kunai for +1 POW and +0~1 RNG each.',
+    boostText: 'Gain 2 Kunai, then draw 1.',
+    hooks: {
+      beforeOptionalKunaiSpend: { max: 2, powPer: 1, rangeMaxPer: 1 },
+    },
+    boost: {
+      force: 0, continuous: false,
+      resolve(ctx) {
+        ctx.engine.gainKunai(ctx.player, 2, 'Kunai Hoju');
+        ctx.engine.draw(ctx.player, 1);
+      },
+    },
+  },
+  {
+    key: 'ibuki_kazekiri', name: 'Kazekiri', type: 'special', owner: 'ibuki',
+    range: [1, 1], pow: 4, spd: 6, arm: 0, grd: 0,
+    text: 'Hit: Push 2.',
+    criticalText: 'Critical: +1 POW, +1 SPD.',
+    boostText: '[+] Now: Advance 2. +1 SPD.',
+    hooks: {
+      hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 2); },
+    },
+    critical: { statMods: { pow: 1, spd: 1 } },
+    boost: {
+      force: 1, continuous: true, statMods: { spd: 1 },
+      resolve(ctx) { ctx.engine.advanceSelf(ctx.player, ctx.opponent, 2, true); },
+    },
+  },
+  {
+    key: 'ibuki_tsumuji', name: 'Tsumuji', type: 'special', owner: 'ibuki',
+    range: [1, 2], pow: 4, spd: 4, arm: 0, grd: 2,
+    text: 'Hit: You may spend 1 Kunai to gain Advantage.',
+    boostText: '[+] Now: Retreat 2. +2 GRD.',
+    hooks: {
+      hitOptionalKunaiSpend: { max: 1, grantsAdvantage: true },
+    },
+    boost: {
+      force: 1, continuous: true, statMods: { grd: 2 },
+      resolve(ctx) { ctx.engine.retreatSelf(ctx.player, ctx.opponent, 2); },
+    },
+  },
+  {
+    key: 'ibuki_neck_breaker', name: 'Neck Breaker', type: 'special', owner: 'ibuki',
+    range: [1, 1], pow: 5, spd: 4, arm: 0, grd: 2,
+    text: 'Before: Close 2.\nHit: Opponent discards 1 card at random.',
+    criticalText: 'Critical: Ignore Guard.',
+    boostText: '[+] +2 POW. Hit: Push 2.',
+    hooks: {
+      before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2); },
+      hit(ctx) { ctx.engine.randomDiscardFromHand(ctx.defender, 1); },
+    },
+    critical: { ignoreGuard: true },
+    boost: {
+      force: 1, continuous: true, statMods: { pow: 2 },
+      onHit(ctx) { ctx.engine.pushAway(ctx.opponent, ctx.player, 2); },
+    },
+  },
+  {
+    key: 'ibuki_rokushaku_horokudama', name: 'Rokushaku Horokudama', type: 'special', owner: 'ibuki',
+    range: [2, 3], pow: 4, spd: 3, arm: 0, grd: 3,
+    text: 'After: If the opponent was not stunned during this Strike, gain 2 Kunai.',
+    criticalText: 'Critical: +2 GRD.',
+    boostText: '[+] Cleanup: If the opponent is at Range 1~2, they lose 2 Life.',
+    hooks: {
+      after(ctx) {
+        if (!ctx.opponentStunned && ctx.attacker.life > 0 && ctx.defender.life > 0) {
+          ctx.engine.gainKunai(ctx.attacker, 2, 'Rokushaku Horokudama');
+        }
+      },
+    },
+    critical: { statMods: { grd: 2 } },
+    boost: {
+      force: 1, continuous: true,
+      onEndOfStrike(engine, owner, opp) {
+        if (owner.life > 0 && opp.life > 0 && engine.range(owner, opp) <= 2) {
+          engine.loseLife(opp, 2, 'Horokudama');
+        }
+      },
+    },
+  },
+  {
+    key: 'ibuki_hashinsho', name: 'Hashinsho', type: 'ultra', owner: 'ibuki', gaugeCost: 2,
+    range: [1, 2], pow: 5, spd: 5, arm: 0, grd: 3,
+    text: 'Before: Close 2. You may spend up to 3 Kunai for +1 POW each.\nHit: Push 2.',
+    boostText: '[+] +1 POW, +1 SPD. Cleanup: Gain 2 Kunai.',
+    hooks: {
+      before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2); },
+      beforeOptionalKunaiSpend: { max: 3, powPer: 1 },
+      hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 2); },
+    },
+    boost: {
+      force: 1, continuous: true, statMods: { pow: 1, spd: 1 },
+      onEndOfStrike(engine, owner, opp) {
+        if (owner.life > 0 && opp.life > 0) {
+          engine.gainKunai(owner, 2, 'Shinobi Ambush');
+        }
+      },
+    },
+  },
+  {
+    key: 'ibuki_kasumi_suzaku', name: 'Kasumi Suzaku', type: 'ultra', owner: 'ibuki', gaugeCost: 3,
+    range: [2, 4], pow: 5, spd: 5, arm: 0, grd: 4,
+    text: 'Before: You may Retreat 1.\nHit: You may spend any number of Kunai; opponent loses 1 Life for each Kunai spent.',
+    boostText: 'Refill your Kunai to 6, then draw 1.',
+    hooks: {
+      optionalRetreat: 1,
+      hitOptionalKunaiSpend: { max: 6, lifeLossPer: 1 },
+    },
+    boost: {
+      force: 0, continuous: false,
+      resolve(ctx) {
+        ctx.engine.refillKunai(ctx.player, 6, 'Full Stockpile');
+        ctx.engine.draw(ctx.player, 1);
+      },
+    },
+  },
+];
+
 // === E. HONDA (owner: 'ehonda') === Custom SF3: Armored Brawler / Corner-Carry Grappler
 const EHONDA = [
   {
@@ -2563,6 +2695,174 @@ const EHONDA = [
         }
         if (spent > 0) ctx.engine.gainLife(ctx.player, spent);
       },
+    },
+  },
+];
+
+// === RASHID (owner: 'rashid') === Custom SF3: High-Mobility Wind Rushdown / Cross-Up Mix-Up
+const RASHID = [
+  {
+    key: 'rashid_spinning_mixer', name: 'Spinning Mixer', type: 'special', owner: 'rashid',
+    range: [1, 1], pow: 2, spd: 6, arm: 0, grd: 0,
+    text: 'Before: Advance 1.\nHit: Push 1, then Advance 1.',
+    criticalText: '+2 POW.\nHit: Advantage.',
+    boostText: 'Advance 2. Place Whirlwind in the space you started in. Take another action.',
+    hooks: {
+      before(ctx) { ctx.engine.advanceSelf(ctx.attacker, ctx.defender, 1, true); },
+      hit(ctx) {
+        ctx.engine.pushAway(ctx.defender, ctx.attacker, 1);
+        ctx.engine.advanceSelf(ctx.attacker, ctx.defender, 1, true);
+      },
+    },
+    critical: {
+      statMods: { pow: 2 },
+      hit(ctx) { ctx.engine.grantAdvantage(ctx.attacker, 'Spinning Mixer'); },
+    },
+    boost: {
+      force: 1, continuous: false, bonusAction: true,
+      resolve(ctx) {
+        const startPos = ctx.player.pos;
+        ctx.engine.advanceSelf(ctx.player, ctx.opponent, 2, true);
+        ctx.engine.placeWhirlwind(ctx.player, startPos, 'Rolling Assault');
+      },
+    },
+  },
+  {
+    key: 'rashid_eagle_spike', name: 'Eagle Spike', type: 'special', owner: 'rashid',
+    range: [1, 1], pow: 5, spd: 3, arm: 0, grd: 0,
+    text: 'Before: Close 3.\nHit: Push 2.',
+    criticalText: '+2 SPD.\nBefore: Close 2.',
+    boostText: '[+] +1 SPD.\nIf at the edge of the arena on Reveal, +2 POW and Before: Advance 2.',
+    hooks: {
+      before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 3); },
+      hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 2); },
+    },
+    critical: {
+      statMods: { spd: 2 },
+      before(ctx) { ctx.engine.closeSelf(ctx.attacker, ctx.defender, 2); },
+    },
+    boost: {
+      force: 0, continuous: true, statMods: { spd: 1 }, wallJumpEdgeBonus: true,
+    },
+  },
+  {
+    key: 'rashid_whirlwind_shot', name: 'Whirlwind Shot', type: 'special', owner: 'rashid',
+    range: [2, 4], pow: 3, spd: 3, arm: 0, grd: 0,
+    text: 'Before: Place Whirlwind between you and opponent (or in your space if adjacent).\nHit: Pull 1.\nAfter: Move Whirlwind 1 toward opponent.',
+    criticalText: '+2 Max RNG, +1 SPD.\nAfter: You may Advance 2.',
+    boostText: "Look at opponent's hand. Place Whirlwind in your space or move it up to 2. Take another action.",
+    hooks: {
+      // Before placement (interactive at Range 3+) is handled in Engine.resolveStrikeSteps.
+      hit(ctx) { ctx.engine.pushToward(ctx.defender, ctx.attacker, 1); },
+      after(ctx) { ctx.engine.moveWhirlwindToward(ctx.attacker, ctx.defender, 1, 'Whirlwind Shot'); },
+    },
+    critical: {
+      rangeMaxBonus: 2, statMods: { spd: 1 },
+      // Critical After: "You may Advance 2" is handled in Engine.resolveStrikeSteps.
+    },
+    boost: {
+      force: 1, continuous: false, bonusAction: true,
+      choice: { kind: 'whirlwind_scouter' },
+      resolve(ctx) {
+        ctx.engine.recordHandReveal(ctx.opponent);
+        if (ctx.whirlwindChoice === 'place') {
+          ctx.engine.placeWhirlwind(ctx.player, ctx.player.pos, 'Scouter Scan');
+        } else if (typeof ctx.whirlwindDelta === 'number' && ctx.whirlwindDelta !== 0) {
+          ctx.engine.moveWhirlwindSigned(ctx.player, ctx.whirlwindDelta, 'Scouter Scan');
+        } else {
+          ctx.engine.placeWhirlwind(ctx.player, ctx.player.pos, 'Scouter Scan');
+        }
+      },
+    },
+  },
+  {
+    key: 'rashid_arabian_cyclone', name: 'Arabian Cyclone', type: 'special', owner: 'rashid',
+    range: [1, 2], pow: 4, spd: 4, arm: 0, grd: 2,
+    text: "Hit: Place Whirlwind in opponent's space.\nAfter: You may Advance 2 or Retreat 2.",
+    criticalText: '+1 POW, +1 SPD.\nHit: Advantage.',
+    boostText: '[+] +1 POW, +1 GRD.\nNow: Advance 1 or Retreat 1, then place Whirlwind in the space you started in.',
+    hooks: {
+      hit(ctx) { ctx.engine.placeWhirlwind(ctx.attacker, ctx.defender.pos, 'Arabian Cyclone'); },
+      // After: "You may Advance 2 or Retreat 2" is handled in Engine.resolveStrikeSteps.
+    },
+    critical: {
+      statMods: { pow: 1, spd: 1 },
+      hit(ctx) { ctx.engine.grantAdvantage(ctx.attacker, 'Arabian Cyclone'); },
+    },
+    boost: {
+      force: 0, continuous: true, statMods: { pow: 1, grd: 1 },
+      choice: { kind: 'direction', amount: 1 },
+      resolve(ctx) {
+        const startPos = ctx.player.pos;
+        if (ctx.moveDirection === 'retreat') ctx.engine.retreatSelf(ctx.player, ctx.opponent, 1);
+        else ctx.engine.advanceSelf(ctx.player, ctx.opponent, 1, true);
+        ctx.engine.placeWhirlwind(ctx.player, startPos, 'Wing Stroke');
+      },
+    },
+  },
+  {
+    key: 'rashid_arabian_skyhigh', name: 'Arabian Skyhigh', type: 'special', owner: 'rashid',
+    range: [1, 2], pow: 3, spd: 4, arm: 0, grd: 0,
+    text: 'Before: Advance 1 or 2. If you passed through opponent, +2 POW and +2 GRD.\nHit: Push 1.',
+    criticalText: '+1 SPD.\nAfter: You may Retreat 2.',
+    boostText: 'Advance 2 or 3. If you passed through opponent, draw 1 and take another action.',
+    hooks: {
+      beforeInteractiveMove: { kind: 'advance', min: 1, max: 2 },
+      bonusIfSideSwapped: { pow: 2, grd: 2 },
+      hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 1); },
+    },
+    critical: {
+      statMods: { spd: 1 },
+      // Critical After: "You may Retreat 2" is handled in Engine.resolveStrikeSteps.
+    },
+    boost: {
+      force: 1, continuous: false,
+      choice: { kind: 'self_advance', min: 2, max: 3 },
+      resolve(ctx) {
+        const beforeSide = ctx.player.pos < ctx.opponent.pos;
+        const steps = ctx.advanceSteps != null ? Math.max(2, Math.min(3, ctx.advanceSteps | 0)) : 2;
+        ctx.engine.advanceSelf(ctx.player, ctx.opponent, steps, true);
+        if ((ctx.player.pos < ctx.opponent.pos) !== beforeSide) {
+          ctx.engine.draw(ctx.player, 1);
+          ctx.grantBonusAction = true;
+        }
+      },
+    },
+  },
+  {
+    key: 'rashid_ysaar', name: 'Ysaar', type: 'ultra', owner: 'rashid', gaugeCost: 2,
+    range: [1, 4], pow: 4, spd: 3, arm: 0, grd: 2,
+    text: "Before: Place Whirlwind in your space, then move it 2 toward opponent; if it enters opponent's space, Push 1.\nHit: Push 1 and Advantage.\nAfter: Move Whirlwind up to 2 toward opponent, then you may Advance up to 2.",
+    boostText: '[+] After: If you passed through opponent this Strike, draw 1.\nCleanup: If not stunned, sustain.',
+    hooks: {
+      before(ctx) {
+        ctx.engine.placeWhirlwind(ctx.attacker, ctx.attacker.pos, 'Ysaar');
+        const mv = ctx.engine.moveWhirlwindToward(ctx.attacker, ctx.defender, 2, 'Ysaar');
+        if (mv.enteredOpponentSpace) {
+          ctx.engine.pushAway(ctx.defender, ctx.attacker, 1);
+        }
+      },
+      hit(ctx) {
+        ctx.engine.pushAway(ctx.defender, ctx.attacker, 1);
+        ctx.engine.grantAdvantage(ctx.attacker, 'Ysaar');
+      },
+      // After: "Move Whirlwind up to 2 toward opponent, then you may Advance up to 2" is handled in Engine.resolveStrikeSteps.
+    },
+    boost: {
+      force: 0, continuous: true, drawOnPassThrough: 1, sustainIfNotStunned: true,
+    },
+  },
+  {
+    key: 'rashid_altair', name: 'Altair', type: 'ultra', owner: 'rashid', gaugeCost: 3,
+    range: [1, 2], pow: 6, spd: 5, arm: 0, grd: 2,
+    text: "Before: Advance 1. If Whirlwind is in your or opponent's space, you may remove it for +2 POW and Ignore Guard (at <=8 Life, gain this without removing Whirlwind).\nHit: Push 2.",
+    boostText: '[+] +2 ARM, +3 GRD.',
+    hooks: {
+      // Before: Advance 1 + Whirlwind/<=8 Life bonus is handled in Engine.resolveStrikeSteps.
+      hit(ctx) { ctx.engine.pushAway(ctx.defender, ctx.attacker, 2); },
+    },
+    boost: {
+      force: 0, continuous: true, statMods: { arm: 2, grd: 3 },
     },
   },
 ];
@@ -6686,6 +6986,64 @@ const CHARACTERS = {
         const actualMoved = Math.abs(ctx.defender.pos - beforePos);
         if (actualMoved > 0) {
           ctx.engine.logMsg(`${ctx.attacker.name}'s Ozeki of the Bathhouse pushes ${ctx.defender.name} ${ctx.engine.spaceWord(actualMoved)}.`, 'move', ctx.defender.id, { amount: actualMoved });
+        }
+      }
+    },
+  },
+
+  ibuki: {
+    key: 'ibuki', name: 'Ibuki', exceedCost: 3, isStreetFighter: true, isCustom: true,
+    hasKunai: true, startingKunai: 3, maxKunai: 6,
+    innateText: 'Innate — Start with 3 Kunai (max 6). When you set an attack, you may spend 1 Kunai for +1 POW or +1 SPD. When you take a Move or Change Cards action spending at least 1 Force, gain 1 Kunai.',
+    exceedText: 'Exceeded — When you set an attack, you may spend 1 Kunai for +1 POW and +1 SPD. When you take a Move or Change Cards action spending at least 1 Force, gain 1 Kunai. After: If you spent at least 1 Kunai during this Strike, you may Advance 1 or Retreat 1.',
+    blurb: 'High-speed kunoichi setplay and mix-up specialist. Stockpiles up to 6 Kunai through Shinobi Footwork to threaten secret Power/Speed spikes, cross-up Advantage, and un-armorable Life Loss bursts.',
+    normals: IBUKI_NORMALS, specials: IBUKI,
+    persona: { style: 'mixup', preferredRanges: [1, 3], aggression: 0.80, defensiveHabit: 0.30, signatureKeys: ['ibuki_kunai', 'ibuki_kazekiri', 'ibuki_tsumuji'] },
+    *onAfterStrike(engine, player, opponent, info) {
+      if (!player.exceeded || player.life <= 0 || opponent.life <= 0) return;
+      if (info && info.wasStunned) return;
+      if (!player.strikeState || (player.strikeState.kunaiSpentThisStrike || 0) < 1) return;
+      const choice = yield {
+        type: 'named_choice_effect', playerId: player.id,
+        promptText: "Ibuki's Exceeded Afterimage — After:",
+        options: [
+          { key: 'advance', label: 'Advance 1' },
+          { key: 'retreat', label: 'Retreat 1' },
+        ],
+        allowDecline: true,
+      };
+      if (choice === 'advance') {
+        engine.advanceSelf(player, opponent, 1, true);
+        engine.logMsg(`${player.name} advances 1 space (Afterimage).`, 'move', player.id, { amount: 1 });
+      } else if (choice === 'retreat') {
+        engine.retreatSelf(player, opponent, 1);
+        engine.logMsg(`${player.name} retreats 1 space (Afterimage).`, 'move', player.id, { amount: 1 });
+      }
+    },
+  },
+
+  rashid: {
+    key: 'rashid', name: 'Rashid', exceedCost: 3, isStreetFighter: true, isCustom: true,
+    usesWhirlwind: true,
+    innateText: 'Innate — Setup: Place Whirlwind 1 space ahead. After Prepare: place it 1 space ahead or move it 1 toward opponent.\nOnce per action, Moving/Advancing/Closing through Whirlwind grants +1 movement.\nOn Reveal, if Whirlwind is between you and opponent (or on them), you may remove it for Critical (+1 POW if none).\n+1 POW vs. opponent on Whirlwind.',
+    exceedText: 'Exceeded — On Exceed: place Whirlwind within Range 2 or move it up to 2.\nAfter Prepare: place 1 space ahead or move up to 2 toward opponent.\nSurfing Whirlwind during a Strike also grants +1 POW.\nvs. opponent on Whirlwind: +1 POW and "Hit: You may Push 1."',
+    blurb: 'High-mobility wind rushdown. Positions a movable Whirlwind launchpad ahead of him to surf for extended movement, threaten +1 POW space control, and burn on reveal for free Criticals.',
+    specials: RASHID,
+    persona: { style: 'rushdown', preferredRanges: [1, 2], aggression: 0.84, defensiveHabit: 0.25, signatureKeys: ['rashid_spinning_mixer', 'rashid_eagle_spike', 'rashid_arabian_skyhigh'] },
+    *attackHitHook(ctx) {
+      if (!ctx.attacker.exceeded || ctx.defender.life <= 0) return;
+      if (ctx.attacker.whirlwindPos == null || ctx.attacker.whirlwindPos !== ctx.defender.pos) return;
+      const answer = yield {
+        type: 'grasp_move', playerId: ctx.attacker.id, min: 0, max: 1, forceDirection: 'retreat',
+        cardName: `${ctx.attackerCard.name} (Updraft)`, cardKey: ctx.attackerCard.key,
+      };
+      const amount = Math.max(0, Math.min(1, (answer && answer.amount != null) ? answer.amount : 0));
+      if (amount > 0) {
+        const beforePos = ctx.defender.pos;
+        ctx.engine.pushAway(ctx.defender, ctx.attacker, amount);
+        const actualMoved = Math.abs(ctx.defender.pos - beforePos);
+        if (actualMoved > 0) {
+          ctx.engine.logMsg(`${ctx.attacker.name}'s Updraft pushes ${ctx.defender.name} ${ctx.engine.spaceWord(actualMoved)}.`, 'move', ctx.defender.id, { amount: actualMoved });
         }
       }
     },

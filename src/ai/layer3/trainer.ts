@@ -24,7 +24,26 @@ import type {
   TrainerAdviceOptions,
   TrainerAdviceResult,
   TrainerAlternative,
+  TrainerI18nSpec,
+  TrainerStrikeActionSpec,
 } from './types.ts';
+
+function buildStrikeActionSpec(
+  action: StrikeAction,
+  cardNames: ReadonlyMap<string, string>,
+): TrainerStrikeActionSpec {
+  return {
+    kind: action.kind,
+    cardKey: action.cardKey || null,
+    cardFallback: action.cardKey ? (cardNames.get(action.cardKey) || action.cardKey) : undefined,
+    fromChargedCard: !!action.fromChargedCard,
+    spendCrit: !!action.spendCrit,
+    faceUp: !!action.faceUp,
+    spendSetTimeOption: !!action.spendSetTimeOption,
+    ...(action.fuhaSpent ? { fuhaSpent: action.fuhaSpent } : {}),
+    ...(action.kunaiMode && action.kunaiMode !== 'none' ? { kunaiMode: action.kunaiMode } : {}),
+  };
+}
 
 function deterministicPositionSeed(infoSet: InformationSetSnapshot, mode: string): number {
   const sig = [
@@ -70,6 +89,9 @@ function formatStrikeActionLabel(
   if (action.faceUp) tags.push('Face-Up');
   if (action.spendSetTimeOption) tags.push('Set-Time Option');
   if (action.fuhaSpent && action.fuhaSpent > 0) tags.push(`Fuha ×${action.fuhaSpent}`);
+  if (action.kunaiMode && action.kunaiMode !== 'none') {
+    tags.push(action.kunaiMode === 'both' ? 'Kunai +1/+1' : action.kunaiMode === 'pow' ? 'Kunai +1 POW' : 'Kunai +1 SPD');
+  }
   return tags.length > 0 ? `${base} (${tags.join(', ')})` : base;
 }
 
@@ -134,17 +156,30 @@ export function advisePosition(
       source: 'modern_worker',
       tier: 'champion',
       contextLabel: 'Opening Mulligan (Champion)',
+      contextSpec: { key: 'coach.ctx.mulligan' },
       headline,
+      headlineSpec: setAsideNames.length === 0
+        ? { key: 'coach.mulligan.keep_all' }
+        : { key: 'coach.mulligan.swap_n', params: { count: setAsideKeys.length, cardKeys: setAsideKeys } },
       exactPlay: setAsideNames.length === 0 ? 'Confirm Mulligan (0 cards)' : `Set aside ${setAsideNames.join(', ')}`,
+      exactPlaySpec: setAsideNames.length === 0
+        ? { key: 'coach.mulligan.confirm_zero' }
+        : { key: 'coach.mulligan.set_aside', params: { cardKeys: setAsideKeys } },
       why:
         setAsideNames.length === 0
           ? 'Your opening hand balances Turn-1 Range 4 coverage, playable attacks, and strong EX pair potential.'
           : 'Returning slow/unaffordable bricks improves Turn-1 Range 3–4 reachability and early EX pair odds.',
+      whySpec: { key: setAsideNames.length === 0 ? 'coach.mulligan.why_keep' : 'coach.mulligan.why_swap' },
       reasons: [
         'Turn 1 begins at Range 4; keeping flexible range bands and zero-cost tools controls early neutral.',
         'High-Gauge Ultras and passive low-economy cards are better cycled back into the deck.',
       ],
+      reasonSpecs: [
+        { key: 'coach.mulligan.reason_1' },
+        { key: 'coach.mulligan.reason_2' },
+      ],
       breakpoints: [],
+      breakpointSpecs: [],
       alternatives: [],
       winEstimate: 0.5,
       cancelled: false,
@@ -170,11 +205,16 @@ export function advisePosition(
       source: 'modern_worker',
       tier: 'champion',
       contextLabel: 'Mid-Strike Prompt (Champion)',
+      contextSpec: { key: 'coach.ctx.mid_strike' },
       headline: `Recommended choice: ${summary}`,
+      headlineSpec: { key: 'coach.mid_strike.headline', params: { summary } },
       exactPlay: summary,
       why: 'Evaluated deterministically with the shared post-Strike potential model to protect life and card equity.',
+      whySpec: { key: 'coach.mid_strike.why' },
       reasons: ['Matches the exact zero-randomness decision used inside Champion Strike search.'],
+      reasonSpecs: [{ key: 'coach.mid_strike.reason_1' }],
       breakpoints: [],
+      breakpointSpecs: [],
       alternatives: [],
       winEstimate: 0.5,
       cancelled: false,
@@ -223,11 +263,22 @@ export function advisePosition(
       winEstimate: Number((0.5 + 0.5 * Math.tanh(e.expectedValue / 15.0)).toFixed(3)),
       share: Number(e.probability.toFixed(3)),
       payload: e.action,
+      actionSpec: buildStrikeActionSpec(e.action, cardNames),
     }));
 
+    const bestSpec = buildStrikeActionSpec(best.action, cardNames);
     let postStrikeReview: TrainerAdviceResult['postStrikeReview'] = null;
     let headline = `Play ${bestLabel}`;
+    let headlineSpec: TrainerI18nSpec = { key: 'coach.strike.play', params: { actionSpec: bestSpec } };
     let why = `Top equilibrium Strike at Range ${dist} (EV ${best.expectedValue >= 0 ? '+' : ''}${best.expectedValue.toFixed(2)}, Nash mix ${(best.probability * 100).toFixed(0)}%).`;
+    let whySpec: TrainerI18nSpec = {
+      key: 'coach.strike.why_top',
+      params: {
+        dist,
+        ev: `${best.expectedValue >= 0 ? '+' : ''}${best.expectedValue.toFixed(2)}`,
+        mix: (best.probability * 100).toFixed(0),
+      },
+    };
 
     if (mode === 'post_strike_review' && opts.humanPlayedActionId) {
       const played =
@@ -236,6 +287,8 @@ export function advisePosition(
       const playedEv = played ? played.expectedValue : best.expectedValue;
       const evDelta = playedEv - best.expectedValue;
       const grade = gradeEvDelta(evDelta);
+      const gradeKey = grade.toLowerCase() as 'optimal' | 'good' | 'inaccuracy' | 'blunder';
+      const playedSpec = played ? buildStrikeActionSpec(played.action, cardNames) : undefined;
       postStrikeReview = {
         playedActionId: played ? played.action.id : opts.humanPlayedActionId,
         playedEv: Number(playedEv.toFixed(2)),
@@ -243,24 +296,61 @@ export function advisePosition(
         bestEv: Number(best.expectedValue.toFixed(2)),
         evDelta: Number(evDelta.toFixed(2)),
         grade,
+        gradeKey,
+        ...(playedSpec ? { playedSpec } : {}),
+        optimalSpec: bestSpec,
       };
       headline = `${grade}: ${played ? formatStrikeActionLabel(played.action, cardNames) : opts.humanPlayedActionId}`;
+      headlineSpec = {
+        key: 'coach.review.headline',
+        params: {
+          gradeKey,
+          actionSpec: playedSpec,
+          fallbackAction: opts.humanPlayedActionId,
+        },
+      };
       why =
         grade === 'Optimal'
           ? `Your choice matched the Champion equilibrium line (EV delta ${evDelta.toFixed(2)}).`
           : `Best alternative was ${bestLabel} (${evDelta >= 0 ? '+' : ''}${evDelta.toFixed(2)} EV compared to optimal).`;
+      whySpec = grade === 'Optimal'
+        ? { key: 'coach.review.why_optimal', params: { delta: evDelta.toFixed(2) } }
+        : {
+            key: 'coach.review.why_alt',
+            params: {
+              actionSpec: bestSpec,
+              delta: `${evDelta >= 0 ? '+' : ''}${evDelta.toFixed(2)}`,
+            },
+          };
     }
 
     const reasons: string[] = [
       `Equilibrium value: ${eq.gameValue >= 0 ? '+' : ''}${eq.gameValue.toFixed(2)} HP-eq (${(winEst * 100).toFixed(0)}% win rate estimate).`,
       `Computed over exact Layer 1 opponent hand/deck probabilities at Range ${dist} with ${eq.prunedRowCount} strictly dominated lines pruned.`,
     ];
+    const reasonSpecs: TrainerI18nSpec[] = [
+      {
+        key: 'coach.strike.reason_ev',
+        params: {
+          ev: `${eq.gameValue >= 0 ? '+' : ''}${eq.gameValue.toFixed(2)}`,
+          winPct: (winEst * 100).toFixed(0),
+        },
+      },
+      {
+        key: 'coach.strike.reason_layer1',
+        params: { dist, pruned: eq.prunedRowCount },
+      },
+    ];
     if (best.action.spendCrit) {
       reasons.push('Spending 1 Gauge for Critical pays off against the opponent’s live defensive distribution.');
+      reasonSpecs.push({ key: 'coach.strike.reason_crit' });
     }
     if (best.action.kind === 'ex') {
       reasons.push('Committing the EX pair wins key Speed/Guard breakpoints in this exchange.');
+      reasonSpecs.push({ key: 'coach.strike.reason_ex' });
     }
+
+    const supportCount = ranked.filter((e) => e.probability >= 0.05).length;
 
     return {
       mode,
@@ -272,13 +362,26 @@ export function advisePosition(
           : isInitiator
             ? 'Initiate Strike (Champion)'
             : 'Defend Strike (Champion)',
+      contextSpec: {
+        key: mode === 'post_strike_review'
+          ? 'coach.ctx.review'
+          : (isInitiator ? 'coach.ctx.initiate' : 'coach.ctx.defend'),
+      },
       headline,
+      headlineSpec,
       exactPlay: bestLabel,
+      actionSpec: bestSpec,
       why,
+      whySpec,
       reasons,
+      reasonSpecs,
       breakpoints: [
         `Range ${dist} · ${isInitiator ? 'Active Player (wins Speed ties)' : 'Defender (loses Speed ties)'}`,
-        `Mixed Strategy Support: ${ranked.filter((e) => e.probability >= 0.05).length} line(s)`,
+        `Mixed Strategy Support: ${supportCount} line(s)`,
+      ],
+      breakpointSpecs: [
+        { key: isInitiator ? 'coach.bp.range_active' : 'coach.bp.range_defender', params: { dist } },
+        { key: 'coach.bp.mixed_support', params: { count: supportCount } },
       ],
       alternatives,
       winEstimate: Number(winEst.toFixed(3)),
@@ -292,6 +395,7 @@ export function advisePosition(
               cardKey: best.action.cardKey,
               fromChargedCard: !!best.action.fromChargedCard,
               ...(best.action.fuhaSpent != null ? { fuhaSpent: best.action.fuhaSpent } : {}),
+              ...(best.action.kunaiMode && best.action.kunaiMode !== 'none' ? { kunaiMode: best.action.kunaiMode } : {}),
               spendCrit: best.action.spendCrit,
               faceUp: best.action.faceUp,
               spendSetTimeOption: best.action.spendSetTimeOption,
@@ -324,6 +428,16 @@ export function advisePosition(
   const reasons: string[] = [
     `Selected across ${plan.rolloutsCompleted} belief-consistent rollouts (${best ? Math.round(best.visitShare * 100) : 100}% search share, ${(plan.winEstimate * 100).toFixed(0)}% win estimate).`,
   ];
+  const reasonSpecs: TrainerI18nSpec[] = [
+    {
+      key: 'coach.neutral.reason_rollouts',
+      params: {
+        rollouts: plan.rolloutsCompleted,
+        share: best ? Math.round(best.visitShare * 100) : 100,
+        winPct: (plan.winEstimate * 100).toFixed(0),
+      },
+    },
+  ];
   if (plan.chosenAction.forceCardKeys && plan.chosenAction.forceCardKeys.length > 0) {
     const payNames = plan.chosenAction.forceCardKeys
       .map((e) => {
@@ -333,9 +447,19 @@ export function advisePosition(
       })
       .join(', ');
     reasons.push(`Lowest-cost Force payment: ${payNames}.`);
+    reasonSpecs.push({
+      key: 'coach.neutral.reason_force',
+      params: {
+        cardKeys: plan.chosenAction.forceCardKeys.map((e) => (typeof e === 'string' ? e : e.key)),
+      },
+    });
   }
   if (infoSet.actor.reshuffleUsed && infoSet.actor.deckCount <= 4) {
     reasons.push(`Cycle-1 deck conservation active (${infoSet.actor.deckCount} cards left in deck).`);
+    reasonSpecs.push({
+      key: 'coach.neutral.reason_deck_save',
+      params: { count: infoSet.actor.deckCount },
+    });
   }
 
   return {
@@ -343,12 +467,26 @@ export function advisePosition(
     source: 'modern_worker',
     tier: 'champion',
     contextLabel: 'Neutral Turn (Champion IS-MCTS)',
+    contextSpec: { key: 'coach.ctx.neutral' },
     headline: plan.chosenMacro.label,
     exactPlay: plan.chosenMacro.label,
     why: `Top neutral plan at Range ${dist} balancing initiative, Force economy, EX pairs, and Layer 2 Strike value.`,
+    whySpec: { key: 'coach.neutral.why', params: { dist } },
     reasons,
+    reasonSpecs,
     breakpoints: [
       `Range ${dist} · Hand ${infoSet.actor.handCount} · Gauge ${infoSet.actor.gaugeKeys.length} · Deck ${infoSet.actor.deckCount}`,
+    ],
+    breakpointSpecs: [
+      {
+        key: 'coach.bp.neutral_state',
+        params: {
+          dist,
+          hand: infoSet.actor.handCount,
+          gauge: infoSet.actor.gaugeKeys.length,
+          deck: infoSet.actor.deckCount,
+        },
+      },
     ],
     alternatives,
     winEstimate: Number(plan.winEstimate.toFixed(3)),

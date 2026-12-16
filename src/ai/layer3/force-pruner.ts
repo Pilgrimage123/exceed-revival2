@@ -507,6 +507,21 @@ export function buildCanonicalBoostChoice(
       }
     }
     choice.eddieSpace = bestSpace;
+  } else if (choiceKind === 'whirlwind_scouter') {
+    const pAny = player as Record<string, any>;
+    const dirToOpp = opp.pos >= player.pos ? 1 : -1;
+    const targetAhead = Math.max(0, Math.min(8, player.pos + dirToOpp));
+    if (pAny.whirlwindPos == null) {
+      choice.whirlwindChoice = 'place';
+    } else {
+      const delta = Math.max(-2, Math.min(2, targetAhead - pAny.whirlwindPos));
+      if (delta !== 0) {
+        choice.whirlwindChoice = 'move';
+        choice.whirlwindDelta = delta;
+      } else {
+        choice.whirlwindChoice = 'place';
+      }
+    }
   } else if (choiceKind === 'self_advance') {
     const minSt = (b.choice && b.choice.min) || 0;
     const maxSt = (b.choice && b.choice.max) || 2;

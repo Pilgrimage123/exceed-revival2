@@ -51,7 +51,10 @@ function buildDeck(characterKey, uidFn) {
   // NORMALS (S1-5) set when omitted, so Ryu/Ken/Cammy/Zangief are unaffected by
   // this becoming per-character instead of hardcoded to NORMALS.
   const normalsPool = char.normals || NORMALS;
-  for (const c of normalsPool) { cards.push(cloneCard(c)); cards.push(cloneCard(c)); }
+  for (const c of normalsPool) {
+    const n = c.copies == null ? 2 : c.copies;
+    for (let i = 0; i < n; i++) cards.push(cloneCard(c));
+  }
   // `copies` on a card definition overrides the default 2-per-deck count (see
   // Axl's Sickle Flash, which the source spreadsheet explicitly calls out as
   // having four copies instead of the usual two) — everything else keeps
@@ -86,6 +89,9 @@ function makeStrikeState() {
     movedPastOpponent: false,
     immuneToMinRangeAtLeast: null,
     edgePushTriggeredThisStrike: false,
+    kunaiSpentThisStrike: 0,
+    beforeKunaiPowBonus: 0,
+    beforeKunaiRangeMaxBonus: 0,
   };
 }
 
@@ -104,6 +110,14 @@ function resetStrikeState(player) {
   s.movedPastOpponent = false;
   s.immuneToMinRangeAtLeast = null;
   s.edgePushTriggeredThisStrike = false;
+  s.kunaiSpentThisStrike = 0;
+  s.beforeKunaiPowBonus = 0;
+  s.beforeKunaiRangeMaxBonus = 0;
+  s.windEnhancedPowBonus = 0;
+  s.wallJumpActive = false;
+  s.tailwindPowBonus = 0;
+  s.altairPowBonus = 0;
+  s.altairIgnoreGuard = false;
 }
 
 function makeTurnState() {
@@ -153,16 +167,22 @@ function makePlayer(id, name, characterKey, startPos, isHuman = id === 'p1') {
     // not a character: `null` means "out of play" (where he starts and where his
     // owner's Specials/Ultras send him back at Cleanup), otherwise a board space.
     eddiePos: null,
+    // Rashid's Whirlwind token (Season 3 Custom): `null` when removed, otherwise 0..8.
+    whirlwindPos: null,
+    _tailwindUsedThisAction: false,
     // Balrog's face-down Charge card on his Character Card (max 1, private to owner).
     chargedCard: null,
     // Juri Han's face-up Fuha stocks on her Character Card (max 3, public to both players).
     fuhaCards: [],
+    // Ibuki's Kunai stockpile (integer counter, public to both players).
+    kunai: 0,
     // Belief / Information Set tracking (declared upfront rather than lazily attached)
     aiObs: [],
     revealedHand: null,
     knownHandKeys: [],
     excludedHandKeys: [],
     knownDeckTop: [],
+    publicKnownDeckTop: [],
     knownDeckBottom: [],
     tendencies: {
       totalTurns: 0,
@@ -215,8 +235,15 @@ class Engine {
     // Season 5 Astral Heat: one copy, out of play, claimed by the Reshuffle action.
     for (const pid of ['p1', 'p2']) {
       const p = this.players[pid];
-      const astral = CHARACTERS[p.characterKey].specials.find(c => c.isAstral);
+      const char = CHARACTERS[p.characterKey];
+      const astral = char.specials.find(c => c.isAstral);
       p.astralCard = astral ? cloneCard(astral, 'astral_' + pid) : null;
+      p.kunai = char.startingKunai || 0;
+      if (char.usesWhirlwind) {
+        const opp = this.players[pid === 'p1' ? 'p2' : 'p1'];
+        const dir = opp.pos >= p.pos ? 1 : -1;
+        p.whirlwindPos = Math.max(0, Math.min(BOARD_SIZE - 1, p.pos + dir));
+      }
     }
 
     this.active = 'p1'; // whose turn it is to choose an action
@@ -228,7 +255,7 @@ class Engine {
   other(pid) { return pid === 'p1' ? 'p2' : 'p1'; }
   P(pid) { return this.players[pid]; }
 
-  emitMatchEvent({ kind = 'log', playerId = null, payload = null, text = null, isFx = false }) {
+  emitMatchEvent({ kind = 'log', playerId = null, payload = null, text = null, isFx = false, i18n = null }) {
     if (this.silent) return null;
     const entry = {
       seq: ++this._eventSeq,
@@ -239,6 +266,7 @@ class Engine {
       payload,
       text,
       isFx: !!isFx,
+      ...(i18n ? { i18n } : {}),
     };
     this.events.push(entry);
     if (this.events.length > 400) {
@@ -279,13 +307,125 @@ class Engine {
   logMsg(msg, kind, who, extra) {
     if (this.silent) return;
     const text = kind ? `${fxIcon(kind)} ${msg}`.trim() : msg;
+    const i18n = (extra && extra.i18n) || this._inferLogI18n(msg, kind, who, extra);
     this.emitMatchEvent({
       kind: kind || 'log',
       playerId: who || null,
       payload: extra || null,
       text,
       isFx: !!kind,
+      i18n,
     });
+  }
+
+  _inferLogI18n(msg, kind, who, extra) {
+    if (typeof msg !== 'string') return null;
+    let m;
+    if ((m = msg.match(/^\u2014{3} Round (\d+) \u2014{3}$/))) {
+      return { key: 'log.round_header', params: { round: Number(m[1]) } };
+    }
+    if ((m = msg.match(/^HP \u2014 (.+?) (\d+), (.+?) (\d+) \(spaces (\d+) & (\d+), range (\d+)\)$/))) {
+      return { key: 'log.hp_summary', params: { p1: m[1], hp1: m[2], p2: m[3], hp2: m[4], pos1: m[5], pos2: m[6], dist: m[7] } };
+    }
+    if ((m = msg.match(/^(.+?) keeps their opening hand\.$/))) {
+      return { key: 'log.mulligan_keep', params: { player: m[1] } };
+    }
+    if ((m = msg.match(/^(.+?) mulligans (\d+) card\(s\): drew (\d+) new, shuffled (\d+) back\.$/))) {
+      return { key: 'log.mulligan_swap', params: { player: m[1], count: Number(m[2]), drew: Number(m[3]), shuffled: Number(m[4]) } };
+    }
+    if ((m = msg.match(/^(.+?) Prepare: draws (.+?)\.$/))) {
+      return { key: 'log.prepare_draw', params: { player: m[1], cards: m[2] } };
+    }
+    if ((m = msg.match(/^(.+?) draws (\d+) card\(s\): (.+?)\.$/))) {
+      return { key: 'log.draw_n_named', params: { player: m[1], count: Number(m[2]), cards: m[3] } };
+    }
+    if ((m = msg.match(/^(.+?) draws (.+?) from the top of their deck\.$/))) {
+      return { key: 'log.draw_top', params: { player: m[1], cardName: m[2] } };
+    }
+    if ((m = msg.match(/^(.+?) discards (.+?) at random\.$/))) {
+      return { key: 'log.discard_random', params: { player: m[1], cardName: m[2] } };
+    }
+    if ((m = msg.match(/^(.+?) discards their entire hand: (.+?)\.$/))) {
+      return { key: 'log.discard_hand', params: { player: m[1], cards: m[2] } };
+    }
+    if ((m = msg.match(/^(.+?) discards (.+?)\.$/))) {
+      return { key: 'log.discard_card', params: { player: m[1], cardName: m[2] } };
+    }
+    if ((m = msg.match(/^(.+?)'s deck is empty \u2014 automatic reshuffle\.$/))) {
+      return { key: 'log.auto_reshuffle', params: { player: m[1] } };
+    }
+    if ((m = msg.match(/^(.+?) reshuffles their discard into their deck\.$/))) {
+      return { key: 'log.reshuffle', params: { player: m[1] } };
+    }
+    if ((m = msg.match(/^(.+?) shuffles (\d+) card\(s\) from their discard into their deck\.$/))) {
+      return { key: 'log.shuffle_from_discard', params: { player: m[1], count: Number(m[2]) } };
+    }
+    if ((m = msg.match(/^(.+?) takes (.+?) \(Astral Heat\) into hand instead of drawing\.$/))) {
+      return { key: 'log.astral_take', params: { player: m[1], cardName: m[2] } };
+    }
+    if ((m = msg.match(/^(.+?) has no cards (?:left to draw and no reshuffle left|anywhere left to draw) \u2014 LOSS\.$/))) {
+      return { key: 'log.deckout_loss', params: { player: m[1] } };
+    }
+    if ((m = msg.match(/^(.+?) sets a Strike face-down(?:\.| \(from Character Card\)\.| \+1 Gauge for Critical\.)$/))) {
+      if (msg.includes('Critical')) return { key: 'log.strike_set_crit', params: { player: m[1] } };
+      if (msg.includes('Character Card')) return { key: 'log.strike_set_charged', params: { player: m[1] } };
+      return { key: 'log.strike_set', params: { player: m[1] } };
+    }
+    if ((m = msg.match(/^(.+?) Wild Swings face-down!$/))) {
+      return { key: 'log.wild_swing_set', params: { player: m[1] } };
+    }
+    if ((m = msg.match(/^(.+?) reveals (.+?)(?: \(EX\))?!$/))) {
+      return { key: msg.includes('(EX)') ? 'log.reveal_ex' : 'log.reveal', params: { player: m[1], cardName: m[2] } };
+    }
+    if ((m = msg.match(/^(.+?) advances (\d+) space(?:s)?\.$/))) {
+      return { key: 'log.advance', params: { player: m[1], count: Number(m[2]) } };
+    }
+    if ((m = msg.match(/^(.+?) retreats (\d+) space(?:s)?\.$/))) {
+      return { key: 'log.retreat', params: { player: m[1], count: Number(m[2]) } };
+    }
+    if ((m = msg.match(/^(.+?) closes (\d+) space(?:s)?\.$/))) {
+      return { key: 'log.close', params: { player: m[1], count: Number(m[2]) } };
+    }
+    if ((m = msg.match(/^(.+?) pushes (.+?) (\d+) space(?:s)?\.$/))) {
+      return { key: 'log.push', params: { player: m[1], target: m[2], count: Number(m[3]) } };
+    }
+    if ((m = msg.match(/^(.+?) pulls (.+?) (\d+) space(?:s)?\.$/))) {
+      return { key: 'log.pull', params: { player: m[1], target: m[2], count: Number(m[3]) } };
+    }
+    if ((m = msg.match(/^(.+?) teleports to space (\d+)(?: \((.+?)\))?\.$/))) {
+      return { key: 'log.teleport', params: { player: m[1], space: m[2], reason: m[3] || '' } };
+    }
+    if ((m = msg.match(/^(.+?) plays Boost: (.+?)\.$/))) {
+      return { key: 'log.boost_play', params: { player: m[1], cardName: m[2] } };
+    }
+    if ((m = msg.match(/^(.+?) EXCEEDS!$/))) {
+      return { key: 'log.exceed', params: { player: m[1] } };
+    }
+    if ((m = msg.match(/^(.+?) reverts to Normal side\.$/))) {
+      return { key: 'log.revert', params: { player: m[1] } };
+    }
+    if ((m = msg.match(/^(.+?) hits (.+?) for (\d+) damage(?: \((\d+) Armor\))?!$/))) {
+      return { key: 'log.hit_damage', params: { player: m[1], target: m[2], dmg: Number(m[3]), arm: m[4] || '0' } };
+    }
+    if ((m = msg.match(/^(.+?)'s (.+?) misses \(range ([^,]+), distance (\d+)\)\.$/))) {
+      return { key: 'log.miss_range', params: { player: m[1], cardName: m[2], range: m[3], dist: m[4] } };
+    }
+    if ((m = msg.match(/^(.+?) is STUNNED!$/))) {
+      return { key: 'log.stunned', params: { player: m[1] } };
+    }
+    if ((m = msg.match(/^(.+?) gains Advantage!$/))) {
+      return { key: 'log.advantage', params: { player: m[1] } };
+    }
+    if ((m = msg.match(/^(.+?) loses (\d+) life(?: \((.+?)\))?\.$/))) {
+      return { key: 'log.lose_life', params: { player: m[1], count: Number(m[2]), reason: m[3] || '' } };
+    }
+    if ((m = msg.match(/^(.+?) gains (\d+) life(?: \((.+?)\))?\.$/))) {
+      return { key: 'log.gain_life', params: { player: m[1], count: Number(m[2]), reason: m[3] || '' } };
+    }
+    if ((m = msg.match(/^(.+?) wins the match!$/))) {
+      return { key: 'log.match_win', params: { player: m[1] } };
+    }
+    return { key: 'log.raw', params: { msg } };
   }
 
   // Pluralization helper for movement log messages — "1 space" vs "3 spaces" —
@@ -301,7 +441,11 @@ class Engine {
   // for that action.
   startRound() {
     this.roundNum = (this.roundNum || 0) + 1;
-    if (!this.silent) this.logMsg(`\u2014\u2014\u2014 Round ${this.roundNum} \u2014\u2014\u2014`);
+    if (!this.silent) {
+      this.logMsg(`\u2014\u2014\u2014 Round ${this.roundNum} \u2014\u2014\u2014`, undefined, undefined, {
+        i18n: { key: 'log.round_header', params: { round: this.roundNum } },
+      });
+    }
     return this.roundNum;
   }
 
@@ -322,6 +466,12 @@ class Engine {
     const peeked = [];
     for (let i = 0; i < n && player.deck.length > 0; i++) {
       peeked.push(player.deck.pop());
+      if (Array.isArray(player.knownDeckTop) && player.knownDeckTop.length > 0) {
+        player.knownDeckTop.pop();
+      }
+      if (Array.isArray(player.publicKnownDeckTop) && player.publicKnownDeckTop.length > 0) {
+        player.publicKnownDeckTop.pop();
+      }
     }
     return peeked;
   }
@@ -413,12 +563,16 @@ class Engine {
       if (!used.has(c.uid)) { topList.push(c); used.add(c.uid); }
     }
     // Push topList in reverse so topList[0] is at deck[deck.length - 1] (topmost)
+    if (!Array.isArray(player.knownDeckTop)) player.knownDeckTop = [];
     for (let i = topList.length - 1; i >= 0; i--) {
       player.deck.push(topList[i]);
+      player.knownDeckTop.push(topList[i].key);
     }
     // Unshift bottomList so bottomList[0] is at the bottom
+    if (!Array.isArray(player.knownDeckBottom)) player.knownDeckBottom = [];
     for (let i = bottomList.length - 1; i >= 0; i--) {
       player.deck.unshift(bottomList[i]);
+      player.knownDeckBottom.unshift(bottomList[i].key);
     }
     this.logMsg(
       `${player.name} arranges the top ${peeked.length} cards (${label}): ` +
@@ -501,6 +655,7 @@ class Engine {
           player.discard = [];
           player.reshuffleUsed = true;
           player.knownDeckTop = [];
+          player.publicKnownDeckTop = [];
           player.knownDeckBottom = [];
           if (!this.silent && typeof EventBus !== 'undefined') {
             EventBus.emit('OnDeckReshuffled', {
@@ -528,6 +683,9 @@ class Engine {
       const card = player.deck.pop();
       player.hand.push(card);
       drawn.push(card);
+      if (Array.isArray(player.publicKnownDeckTop) && player.publicKnownDeckTop.length > 0) {
+        player.publicKnownDeckTop.pop();
+      }
       if (Array.isArray(player.knownDeckTop) && player.knownDeckTop.length > 0) {
         const knownTopKey = player.knownDeckTop.pop();
         if (knownTopKey) {
@@ -569,6 +727,7 @@ class Engine {
     player.deck = shuffle([...player.deck, ...player.discard], this.rng);
     player.discard = [];
     player.knownDeckTop = [];
+    player.publicKnownDeckTop = [];
     player.knownDeckBottom = [];
     this.logMsg(`${player.name} shuffles ${n} card(s) from their discard into their deck.`, 'reshuffle', player.id);
     return n;
@@ -580,6 +739,7 @@ class Engine {
     player.discard = [];
     player.reshuffleUsed = true;
     player.knownDeckTop = [];
+    player.publicKnownDeckTop = [];
     player.knownDeckBottom = [];
     this.logMsg(`${player.name} reshuffles their discard into their deck.`, 'reshuffle', player.id);
     if (!this.silent && typeof EventBus !== 'undefined') {
@@ -660,6 +820,7 @@ class Engine {
     this.draw(player, setAside.length);
     player.deck = shuffle([...player.deck, ...setAside], this.rng);
     player.knownDeckTop = [];
+    player.publicKnownDeckTop = [];
     player.knownDeckBottom = [];
     this.logMsg(`${player.name} mulligans ${setAside.length} card(s): drew ${setAside.length} new, shuffled the rest back into their deck.`, 'draw', player.id);
   }
@@ -763,8 +924,21 @@ class Engine {
     const beforePos = mover.pos;
     const beforeSide = opponent ? (mover.pos < opponent.pos) : false;
     const mode = allowPass ? 'advance' : 'close';
-    const res = Engine.simulateMovementPath(mover.pos, opponent.pos, amount, mode, {
-      blocksPassThrough: !!opponent.strikeState.blocksOpponentPassThrough,
+    const blocksPass = !!(opponent && opponent.strikeState && opponent.strikeState.blocksOpponentPassThrough);
+    let effAmount = amount;
+    if (!forced && effAmount > 0 && this.usesWhirlwind(mover) && mover.whirlwindPos != null && !mover._tailwindUsedThisAction && mover._tailwindOptOut !== true) {
+      const probe = Engine.simulateMovementPath(mover.pos, opponent.pos, effAmount, mode, { blocksPassThrough: blocksPass });
+      if (this.pathEntersOrCrosses(probe.path, mover.whirlwindPos)) {
+        mover._tailwindUsedThisAction = true;
+        effAmount += 1;
+        if (mover.exceeded && mover._inStrike && mover.strikeState) {
+          mover.strikeState.tailwindPowBonus = (mover.strikeState.tailwindPowBonus || 0) + 1;
+        }
+        this.logMsg(`${mover.name}'s Tailwind extends movement by 1${mover.exceeded && mover._inStrike ? ' (+1 POW)' : ''}!`, 'move', mover.id);
+      }
+    }
+    const res = Engine.simulateMovementPath(mover.pos, opponent.pos, effAmount, mode, {
+      blocksPassThrough: blocksPass,
     });
     mover.pos = res.endSpace;
     if (!forced && mover.pos !== beforePos && mover.strikeState) {
@@ -935,6 +1109,9 @@ class Engine {
       if (char && char.onPassThroughOpponent) char.onPassThroughOpponent(this, mover, opponent);
     }
     this.recordObservation(mover, { type: 'move', dist: Math.abs(pos - opponent.pos) });
+    if (force >= 1 && CHARACTERS[mover.characterKey]?.hasKunai) {
+      this.gainKunai(mover, 1, 'Shinobi Footwork');
+    }
     return force;
   }
 
@@ -947,6 +1124,9 @@ class Engine {
     const force = Math.abs(target - mover.pos);
     mover.pos = target;
     this.recordObservation(mover, { type: 'move', dist: Math.abs(target - opponent.pos) });
+    if (force >= 1 && CHARACTERS[mover.characterKey]?.hasKunai) {
+      this.gainKunai(mover, 1, 'Shinobi Footwork');
+    }
     return force;
   }
 
@@ -1139,6 +1319,153 @@ class Engine {
     player.eddiePos = null;
     this.logMsg(`Eddie is removed from play${sourceName ? ` (${sourceName})` : ''}.`, 'boostexpire', player.id);
     return true;
+  }
+
+  // ---- Rashid's Whirlwind Token (Season 3 Custom) ----
+  usesWhirlwind(player) {
+    return !!(player && CHARACTERS[player.characterKey] && CHARACTERS[player.characterKey].usesWhirlwind);
+  }
+  whirlwindInPlay(player) {
+    return this.usesWhirlwind(player) && player.whirlwindPos != null;
+  }
+  placeWhirlwind(player, pos, sourceName) {
+    if (!player) return null;
+    const clamped = Math.max(0, Math.min(BOARD_SIZE - 1, pos | 0));
+    const wasOut = player.whirlwindPos == null;
+    player.whirlwindPos = clamped;
+    this.logMsg(`${player.name} ${wasOut ? 'places' : 'moves'} Whirlwind ${wasOut ? 'into' : 'to'} space ${clamped + 1}${sourceName ? ` (${sourceName})` : ''}.`, 'boost', player.id);
+    return clamped;
+  }
+  removeWhirlwind(player, sourceName) {
+    if (!player || player.whirlwindPos == null) return false;
+    player.whirlwindPos = null;
+    this.logMsg(`Whirlwind is removed from play${sourceName ? ` (${sourceName})` : ''}.`, 'boostexpire', player.id);
+    return true;
+  }
+  moveWhirlwindToward(player, opponent, steps, sourceName) {
+    if (!player || player.whirlwindPos == null || !opponent || steps <= 0) {
+      return { moved: 0, enteredOpponentSpace: false };
+    }
+    let pos = player.whirlwindPos;
+    let moved = 0;
+    let enteredOpponentSpace = false;
+    for (let i = 0; i < steps; i++) {
+      if (pos === opponent.pos) break; // stops at opponent's space
+      pos += pos < opponent.pos ? 1 : -1;
+      moved++;
+      if (pos === opponent.pos) {
+        enteredOpponentSpace = true;
+        break;
+      }
+    }
+    if (moved > 0) {
+      player.whirlwindPos = pos;
+      this.logMsg(`${player.name} moves Whirlwind ${this.spaceWord(moved)} toward ${opponent.name} to space ${pos + 1}${sourceName ? ` (${sourceName})` : ''}.`, 'boost', player.id);
+    }
+    return { moved, enteredOpponentSpace };
+  }
+  moveWhirlwindSigned(player, delta, sourceName) {
+    if (!player || player.whirlwindPos == null || !delta) return 0;
+    const before = player.whirlwindPos;
+    const clamped = Math.max(0, Math.min(BOARD_SIZE - 1, before + (delta | 0)));
+    const moved = Math.abs(clamped - before);
+    if (moved > 0) {
+      player.whirlwindPos = clamped;
+      this.logMsg(`${player.name} moves Whirlwind to space ${clamped + 1}${sourceName ? ` (${sourceName})` : ''}.`, 'boost', player.id);
+    }
+    return moved;
+  }
+  isWhirlwindAhead(player, opponent) {
+    if (!this.whirlwindInPlay(player) || !opponent) return false;
+    const w = player.whirlwindPos;
+    if (w === opponent.pos) return true;
+    const lo = Math.min(player.pos, opponent.pos);
+    const hi = Math.max(player.pos, opponent.pos);
+    return w > lo && w < hi;
+  }
+  pathEntersOrCrosses(path, targetPos) {
+    if (!Array.isArray(path) || path.length < 2 || targetPos == null) return false;
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1];
+      const b = path[i];
+      if (b === targetPos) return true;
+      if ((a < targetPos && targetPos < b) || (b < targetPos && targetPos < a)) return true;
+    }
+    return false;
+  }
+  paidMoveCostWithTailwind(player, opponent, dir, targetSteps) {
+    if (!player || !opponent || targetSteps <= 0) return { force: 0, tailwind: false };
+    let normalForce = targetSteps;
+    if (dir === 'advance') {
+      const sim = this.simulateAdvance(player.pos, opponent.pos, targetSteps, player);
+      normalForce = sim.force;
+    }
+    if (this.usesWhirlwind(player) && player.whirlwindPos != null && !player._tailwindUsedThisAction && targetSteps >= 2) {
+      const baseSteps = targetSteps - 1;
+      if (dir === 'advance') {
+        const simBase = this.simulateAdvance(player.pos, opponent.pos, baseSteps, player);
+        const path = [player.pos];
+        let p = player.pos;
+        const stepDir = player.pos <= opponent.pos ? 1 : -1;
+        for (let i = 0; i < baseSteps; i++) {
+          let next = p + stepDir;
+          if (next === opponent.pos) next += stepDir;
+          if (next < 0 || next >= BOARD_SIZE) break;
+          p = next;
+          path.push(p);
+        }
+        if (this.pathEntersOrCrosses(path, player.whirlwindPos) && simBase.force > 0 && simBase.force < normalForce) {
+          return { force: simBase.force, tailwind: true };
+        }
+      } else if (dir === 'retreat') {
+        const retDir = player.pos <= opponent.pos ? -1 : 1;
+        const path = [player.pos];
+        for (let i = 1; i <= baseSteps; i++) {
+          const np = this.clampPos(player.pos + retDir * i);
+          path.push(np);
+        }
+        if (this.pathEntersOrCrosses(path, player.whirlwindPos)) {
+          return { force: baseSteps, tailwind: true };
+        }
+      }
+    }
+    return { force: normalForce, tailwind: false };
+  }
+  applyWindDraft(player, opponent, choice) {
+    if (!this.usesWhirlwind(player) || !opponent) return false;
+    const mode = choice || 'place_ahead';
+    if (mode === 'skip') return false;
+    if (mode === 'move_1' && player.whirlwindPos != null && player.whirlwindPos !== opponent.pos) {
+      this.moveWhirlwindToward(player, opponent, 1, 'Wind Draft');
+      return true;
+    }
+    if (mode === 'move_2' && player.exceeded && player.whirlwindPos != null && player.whirlwindPos !== opponent.pos) {
+      this.moveWhirlwindToward(player, opponent, 2, 'Wind Draft');
+      return true;
+    }
+    if (mode === 'place_ahead') {
+      const dir = opponent.pos >= player.pos ? 1 : -1;
+      const ahead = this.clampPos(player.pos + dir);
+      this.placeWhirlwind(player, ahead, 'Wind Draft');
+      return true;
+    }
+    return false;
+  }
+  applyExceedWhirlwind(player, opponent, choice) {
+    if (!this.usesWhirlwind(player) || !choice || choice === 'skip') return false;
+    if (choice.kind === 'place' && Number.isInteger(choice.space)) {
+      if (Math.abs(choice.space - player.pos) <= 2 && choice.space >= 0 && choice.space < BOARD_SIZE) {
+        this.placeWhirlwind(player, choice.space, 'Easifa');
+        return true;
+      }
+    } else if (choice.kind === 'move' && Number.isInteger(choice.delta) && player.whirlwindPos != null) {
+      const d = Math.max(-2, Math.min(2, choice.delta));
+      if (d !== 0) {
+        this.moveWhirlwindSigned(player, d, 'Easifa');
+        return true;
+      }
+    }
+    return false;
   }
   // Every space Eddie may legally be placed in for a given effect. "Any space" is the
   // whole board; "within this attack's Range" is measured from the ATTACKER (the
@@ -1485,6 +1812,9 @@ class Engine {
       }
     }
     this.draw(player, forceValue);
+    if (forceValue >= 1 && char && char.hasKunai) {
+      this.gainKunai(player, 1, 'Shinobi Footwork');
+    }
     this.recordObservation(player, {
       type: 'changecards',
       spentCount: spent.length,
@@ -1638,6 +1968,59 @@ class Engine {
       this.logMsg(`${player.name} discards ${spent.length} Fuha (${spent.map(c => c.name).join(', ')}).`, 'discard', player.id);
     }
     return spent.length;
+  }
+
+  maxKunai(player) {
+    return (CHARACTERS[player.characterKey] && CHARACTERS[player.characterKey].maxKunai) || 6;
+  }
+
+  canSpendKunai(player) {
+    const char = player && CHARACTERS[player.characterKey];
+    return !!(char && char.hasKunai && (player.kunai || 0) >= 1);
+  }
+
+  gainKunai(player, n, reason = null) {
+    if (!player || n <= 0) return 0;
+    const max = this.maxKunai(player);
+    const before = player.kunai || 0;
+    player.kunai = Math.min(max, before + (n | 0));
+    const gained = player.kunai - before;
+    if (gained > 0) {
+      this.logMsg(`${player.name} gains ${gained} Kunai${reason ? ` (${reason})` : ''} [${player.kunai}/${max}].`, 'force', player.id);
+    }
+    return gained;
+  }
+
+  refillKunai(player, target, reason = null) {
+    if (!player) return 0;
+    const max = this.maxKunai(player);
+    const before = player.kunai || 0;
+    const clampedTarget = Math.min(max, target | 0);
+    if (clampedTarget <= before) return 0;
+    player.kunai = clampedTarget;
+    const gained = player.kunai - before;
+    this.logMsg(`${player.name} refills Kunai to ${player.kunai}/${max}${reason ? ` (${reason})` : ''}.`, 'force', player.id);
+    return gained;
+  }
+
+  spendKunai(player, n, reason = null) {
+    if (!player || n <= 0) return 0;
+    const avail = player.kunai || 0;
+    const spent = Math.min(avail, n | 0);
+    if (spent <= 0) return 0;
+    player.kunai = avail - spent;
+    if (this._inStrike && player.strikeState) {
+      player.strikeState.kunaiSpentThisStrike = (player.strikeState.kunaiSpentThisStrike || 0) + spent;
+    }
+    this.logMsg(`${player.name} spends ${spent} Kunai${reason ? ` (${reason})` : ''} [${player.kunai}/${this.maxKunai(player)}].`, 'force', player.id);
+    return spent;
+  }
+
+  spendSetTimeKunai(player) {
+    if (!this.canSpendKunai(player)) return false;
+    player.kunai -= 1;
+    this.logMsg(`${player.name} spends 1 Kunai on set attack [${player.kunai}/${this.maxKunai(player)}].`, 'force', player.id);
+    return true;
   }
 
   chooseDefaultChargeCard(player, opponent) {
@@ -1842,6 +2225,12 @@ class Engine {
   addTopDeckToGauge(player, why) {
     if (!player || player.deck.length === 0) return null;
     const top = player.deck.pop();
+    if (Array.isArray(player.knownDeckTop) && player.knownDeckTop.length > 0) {
+      player.knownDeckTop.pop();
+    }
+    if (Array.isArray(player.publicKnownDeckTop) && player.publicKnownDeckTop.length > 0) {
+      player.publicKnownDeckTop.pop();
+    }
     player.gauge.push(top);
     this.logMsg(`${player.name} adds the top card of their deck to Gauge${why ? ` (${why})` : ''}.`, 'gauge', player.id);
     return top;
@@ -2207,6 +2596,7 @@ class Engine {
   }
 
   playBoost(player, opponent, uid, forceCardsUids, extra) {
+    player._tailwindUsedThisAction = false;
     const idx = player.hand.findIndex(c => c.uid === uid);
     if (idx === -1) return { ok: false, reason: 'not in hand' };
     const card = player.hand[idx];
@@ -2254,6 +2644,8 @@ class Engine {
       eddieSpace: extra && extra.eddieSpace,
       advanceSteps: extra && extra.advanceSteps,
       teleportSpace: extra && extra.teleportSpace,
+      whirlwindChoice: extra && extra.whirlwindChoice,
+      whirlwindDelta: extra && extra.whirlwindDelta,
       extra: extra || {},
       handToGaugeUid: extra ? extra.handToGaugeUid : undefined,
       oppDiscardUid: extra ? extra.oppDiscardUid : undefined,
@@ -2699,6 +3091,9 @@ class Engine {
       if (Array.isArray(player.knownDeckTop) && player.knownDeckTop.length > 0) {
         player.knownDeckTop.pop();
       }
+      if (Array.isArray(player.publicKnownDeckTop) && player.publicKnownDeckTop.length > 0) {
+        player.publicKnownDeckTop.pop();
+      }
       if (!this.isValidStrikeCard(player, card)) {
         const skipped = [card];
         let found = null;
@@ -2706,6 +3101,9 @@ class Engine {
           const cand = player.deck.pop();
           if (Array.isArray(player.knownDeckTop) && player.knownDeckTop.length > 0) {
             player.knownDeckTop.pop();
+          }
+          if (Array.isArray(player.publicKnownDeckTop) && player.publicKnownDeckTop.length > 0) {
+            player.publicKnownDeckTop.pop();
           }
           if (this.isValidStrikeCard(player, cand)) { found = cand; break; }
           skipped.push(cand);
@@ -2715,6 +3113,7 @@ class Engine {
           player.deck.push(...skipped);
           player.deck = shuffle(player.deck, this.rng);
           player.knownDeckTop = [];
+          player.publicKnownDeckTop = [];
           player.knownDeckBottom = [];
         }
         if (!found && !player.reshuffleUsed && player.discard.length > 0) {
@@ -2722,6 +3121,7 @@ class Engine {
           player.discard = [];
           player.reshuffleUsed = true;
           player.knownDeckTop = [];
+          player.publicKnownDeckTop = [];
           player.knownDeckBottom = [];
           const validIdx = player.deck.findIndex(c => this.isValidStrikeCard(player, c));
           if (validIdx !== -1) [found] = player.deck.splice(validIdx, 1);
@@ -2816,8 +3216,20 @@ class Engine {
   *resolveStrikeSteps({ initiator, attackerSel, defenderSel, gaugePay }) {
     const other = this.other(initiator);
     const A = this.P(initiator), D = this.P(other);
-    if (A.strikeState) { A.strikeState.movedThisStrike = false; A.strikeState.movedPastOpponent = false; A.strikeState.edgePushTriggeredThisStrike = false; }
-    if (D.strikeState) { D.strikeState.movedThisStrike = false; D.strikeState.movedPastOpponent = false; D.strikeState.edgePushTriggeredThisStrike = false; }
+    if (A.strikeState) {
+      A.strikeState.movedThisStrike = false; A.strikeState.movedPastOpponent = false; A.strikeState.edgePushTriggeredThisStrike = false;
+      A.strikeState.kunaiSpentThisStrike = 0; A.strikeState.beforeKunaiPowBonus = 0; A.strikeState.beforeKunaiRangeMaxBonus = 0;
+    }
+    if (D.strikeState) {
+      D.strikeState.movedThisStrike = false; D.strikeState.movedPastOpponent = false; D.strikeState.edgePushTriggeredThisStrike = false;
+      D.strikeState.kunaiSpentThisStrike = 0; D.strikeState.beforeKunaiPowBonus = 0; D.strikeState.beforeKunaiRangeMaxBonus = 0;
+    }
+    if (attackerSel && attackerSel.kunaiMode && attackerSel.kunaiMode !== 'none' && A.strikeState) {
+      A.strikeState.kunaiSpentThisStrike += 1;
+    }
+    if (defenderSel && defenderSel.kunaiMode && defenderSel.kunaiMode !== 'none' && D.strikeState) {
+      D.strikeState.kunaiSpentThisStrike += 1;
+    }
     this._inStrike = true;
     try {
     this.roundNum = (this.roundNum || 0) + 1;
@@ -2857,7 +3269,14 @@ class Engine {
     if (hasConditionalFreeCrit(A, aCard) || this.hasFreeCriticalBoost(A)) gp[A.id] = true;
     if (hasConditionalFreeCrit(D, dCard) || this.hasFreeCriticalBoost(D)) gp[D.id] = true;
 
-    this.logMsg(`\u2014\u2014\u2014 Round ${roundNum}: ${A.name} plays ${aCard.name}${aCard.isEX ? ' (EX)' : ''}${attackerSel.fromWildSwing ? ' [Wild Swing]' : ''}${attackerSel.fromChargedCard ? ' [Charged]' : ''}${attackerSel.fuhaSpent ? ` [Fuha×${attackerSel.fuhaSpent}]` : ''}${gp[A.id] ? ' [Critical]' : ''}, ${D.name} plays ${dCard.name}${dCard.isEX ? ' (EX)' : ''}${defenderSel.fromWildSwing ? ' [Wild Swing]' : ''}${defenderSel.fromChargedCard ? ' [Charged]' : ''}${defenderSel.fuhaSpent ? ` [Fuha×${defenderSel.fuhaSpent}]` : ''}${gp[D.id] ? ' [Critical]' : ''} \u2014\u2014\u2014`);
+    const kunaiTag = (sel) => {
+      if (!sel || !sel.kunaiMode || sel.kunaiMode === 'none') return '';
+      if (sel.kunaiMode === 'pow') return ' [Kunai: +1 POW]';
+      if (sel.kunaiMode === 'spd') return ' [Kunai: +1 SPD]';
+      if (sel.kunaiMode === 'both') return ' [Kunai: +1 POW/+1 SPD]';
+      return '';
+    };
+    this.logMsg(`\u2014\u2014\u2014 Round ${roundNum}: ${A.name} plays ${aCard.name}${aCard.isEX ? ' (EX)' : ''}${attackerSel.fromWildSwing ? ' [Wild Swing]' : ''}${attackerSel.fromChargedCard ? ' [Charged]' : ''}${attackerSel.fuhaSpent ? ` [Fuha×${attackerSel.fuhaSpent}]` : ''}${kunaiTag(attackerSel)}${gp[A.id] ? ' [Critical]' : ''}, ${D.name} plays ${dCard.name}${dCard.isEX ? ' (EX)' : ''}${defenderSel.fromWildSwing ? ' [Wild Swing]' : ''}${defenderSel.fromChargedCard ? ' [Charged]' : ''}${defenderSel.fuhaSpent ? ` [Fuha×${defenderSel.fuhaSpent}]` : ''}${kunaiTag(defenderSel)}${gp[D.id] ? ' [Critical]' : ''} \u2014\u2014\u2014`);
 
     // Validate Gauge cost for Ultras and Force cost for paid Specials (forced Wild Swing if unaffordable).
     const payAttackCosts = (player, card, sel) => {
@@ -2897,6 +3316,40 @@ class Engine {
     aCard = attackerSel.card; dCard = defenderSel.card;
     if (hasConditionalFreeCrit(A, aCard) || this.hasFreeCriticalBoost(A)) gp[A.id] = true;
     if (hasConditionalFreeCrit(D, dCard) || this.hasFreeCriticalBoost(D)) gp[D.id] = true;
+
+    A._inStrike = true; D._inStrike = true;
+    A._tailwindUsedThisAction = false; D._tailwindUsedThisAction = false;
+
+    // Rashid's Wind-Enhanced (On-Reveal, before Speed comparison):
+    // If Whirlwind is between Rashid and opponent or on opponent, and attack is not already Critical,
+    // prompt to remove Whirlwind for free Critical (or +1 POW if card has no Critical).
+    for (const [p, opp, pCard] of [[A, D, aCard], [D, A, dCard]]) {
+      if (this.usesWhirlwind(p) && !gp[p.id] && this.isWhirlwindAhead(p, opp)) {
+        const hasCritical = !!(pCard && pCard.critical && Object.keys(pCard.critical).length > 0);
+        const wantsWind = yield {
+          type: 'wind_enhanced_choice',
+          playerId: p.id,
+          cardName: pCard.name,
+          cardKey: pCard.key,
+          hasCritical,
+          whirlwindPos: p.whirlwindPos,
+        };
+        if (wantsWind) {
+          this.removeWhirlwind(p, 'Wind-Enhanced');
+          if (hasCritical) {
+            gp[p.id] = true;
+            this.logMsg(`${p.name} activates Wind-Enhanced Critical (${pCard.name})!`, 'critical', p.id);
+          } else {
+            p.strikeState.windEnhancedPowBonus = 1;
+            this.logMsg(`${p.name} activates Wind-Enhanced (+1 POW on ${pCard.name})!`, 'buff', p.id);
+          }
+        }
+      }
+      if (p.boostsInPlay.some(b => b.card.boost && b.card.boost.wallJumpEdgeBonus) && (p.pos === 0 || p.pos === BOARD_SIZE - 1)) {
+        p.strikeState.wallJumpActive = true;
+        this.logMsg(`${p.name}'s Wall Jump activates at the arena edge (+2 POW, Before: Advance 2)!`, 'buff', p.id);
+      }
+    }
 
     // Update public behavioral tendency profile from the revealed Strike cards.
     const setDist = Math.abs(A.pos - D.pos);
@@ -2987,6 +3440,7 @@ class Engine {
         maxR += card.fuha.rangeMaxBonus;
       }
       maxR += owner.strikeState.setOptionRangeBonus || 0;
+      maxR += owner.strikeState.beforeKunaiRangeMaxBonus || 0;
       if (card.hooks && card.hooks.dynamicRangeMaxBonus) {
         maxR += card.hooks.dynamicRangeMaxBonus(owner, opponent, this, isInit) || 0;
       }
@@ -3131,7 +3585,21 @@ class Engine {
         : {};
       const fuhaCardActive = isFuhaActive(owner, card, sel);
       const fuhaCardMods = (fuhaCardActive && card.fuha.statMods) ? card.fuha.statMods : {};
-      for (const m of [cdm, mods, roleBoostMods, cm, nsm, esm, wsm, rcb, fub, asm, sto, chb, cardChargedMods, fuhaCharBonus, fuhaCardMods]) addStatMods(m);
+      const kunaiMode = sel && sel.kunaiMode;
+      const kunaiSetMods = (char.hasKunai && kunaiMode && kunaiMode !== 'none')
+        ? {
+            pow: (kunaiMode === 'pow' || kunaiMode === 'both') ? 1 : 0,
+            spd: (kunaiMode === 'spd' || kunaiMode === 'both') ? 1 : 0,
+          }
+        : {};
+      const beforeKunaiPowMods = (owner.strikeState && owner.strikeState.beforeKunaiPowBonus)
+        ? { pow: owner.strikeState.beforeKunaiPowBonus }
+        : {};
+      const rashidRevealMods = {
+        pow: ((owner.strikeState && owner.strikeState.windEnhancedPowBonus) || 0)
+          + ((owner.strikeState && owner.strikeState.wallJumpActive) ? 2 : 0),
+      };
+      for (const m of [cdm, mods, roleBoostMods, cm, nsm, esm, wsm, rcb, fub, asm, sto, chb, cardChargedMods, fuhaCharBonus, fuhaCardMods, kunaiSetMods, beforeKunaiPowMods, rashidRevealMods]) addStatMods(m);
       const baseKey = (card && card._baseCard && card._baseCard.key) || (card && card.key);
       if (mods.conditionalAttackBuffs) {
         for (const cab of mods.conditionalAttackBuffs) {
@@ -3378,6 +3846,7 @@ class Engine {
       const attacker = whoTag === 'A' ? A : D;
       const defender = whoTag === 'A' ? D : A;
       const attCard = whoTag === 'A' ? aCard : dCard;
+      const attBaseKey = (attCard && attCard._baseCard && attCard._baseCard.key) || (attCard && attCard.key);
       const defCard = whoTag === 'A' ? dCard : aCard;
       const attStats = whoTag === 'A' ? aStats : dStats;
       const defStats = whoTag === 'A' ? dStats : aStats;
@@ -3540,7 +4009,56 @@ class Engine {
         }
       }
 
+      if (attacker.strikeState && attacker.strikeState.wallJumpActive) {
+        engine.advanceSelf(attacker, defender, 2, true);
+        engine.logMsg(`${attacker.name} advances 2 spaces (Wall Jump).`, 'move', attacker.id);
+      }
       if (attCard.hooks && attCard.hooks.before) attCard.hooks.before(ctx);
+      if (attBaseKey === 'rashid_whirlwind_shot') {
+        const lo = Math.min(attacker.pos, defender.pos);
+        const hi = Math.max(attacker.pos, defender.pos);
+        const between = [];
+        for (let sp = lo + 1; sp < hi; sp++) between.push(sp);
+        if (between.length === 0) {
+          engine.placeWhirlwind(attacker, attacker.pos, 'Whirlwind Shot');
+        } else if (between.length === 1) {
+          engine.placeWhirlwind(attacker, between[0], 'Whirlwind Shot');
+        } else {
+          const chosen = yield {
+            type: 'place_whirlwind',
+            playerId: attacker.id,
+            cardName: attCard.name,
+            cardKey: attCard.key,
+            validSpaces: between,
+            currentPos: attacker.whirlwindPos,
+            opponentPos: defender.pos,
+          };
+          const target = (Number.isInteger(chosen) && between.includes(chosen)) ? chosen : between[0];
+          engine.placeWhirlwind(attacker, target, 'Whirlwind Shot');
+        }
+      }
+      if (attBaseKey === 'rashid_altair') {
+        engine.advanceSelf(attacker, defender, 1, true);
+        if (attacker.life <= 8) {
+          ctx.powBonus += 2;
+          ctx.ignoreGuardThisHit = true;
+          engine.logMsg(`${attacker.name}'s Altair surges at ${attacker.life} Life (+2 POW, Ignore Guard)!`, 'buff', attacker.id);
+        } else if (attacker.whirlwindPos != null && (attacker.whirlwindPos === attacker.pos || attacker.whirlwindPos === defender.pos)) {
+          const wantsConsume = yield {
+            type: 'altair_consume_whirlwind',
+            playerId: attacker.id,
+            cardName: attCard.name,
+            cardKey: attCard.key,
+            whirlwindPos: attacker.whirlwindPos,
+          };
+          if (wantsConsume) {
+            engine.removeWhirlwind(attacker, 'Altair');
+            ctx.powBonus += 2;
+            ctx.ignoreGuardThisHit = true;
+            engine.logMsg(`${attacker.name} consumes Whirlwind for Altair (+2 POW, Ignore Guard)!`, 'buff', attacker.id);
+          }
+        }
+      }
       if (attCard.hooks && attCard.hooks.beforeInteractiveMove) {
         const spec = attCard.hooks.beforeInteractiveMove;
         const effMoveBand = getEffectiveRangeBand(attacker, defender, attCard, attCriticalPaid, attacker.id === initiator, whoTag === 'A' ? attackerSel : defenderSel);
@@ -3581,9 +4099,46 @@ class Engine {
       if (attCard.hooks && attCard.hooks.beforeOptionalForceSpendForPow) {
         yield* spendForPow(attCard.hooks.beforeOptionalForceSpendForPow, 'before');
       }
+      if (attCard.hooks && attCard.hooks.beforeOptionalKunaiSpend && (attacker.kunai || 0) > 0) {
+        const spec = attCard.hooks.beforeOptionalKunaiSpend;
+        const max = Math.min(spec.max || 0, attacker.kunai || 0);
+        if (max > 0) {
+          const effRangeBand = getEffectiveRangeBand(attacker, defender, attCard, attCriticalPaid, attacker.id === initiator, whoTag === 'A' ? attackerSel : defenderSel);
+          const curDist = engine.range(attacker, defender);
+          const defCritPaid = !!gp[defender.id];
+          const defStunImmune = !!(defCard && defCard.critical && defCard.critical.stunImmune && defCritPaid) ||
+            !!(defCard && defCard.hooks && defCard.hooks.stunImmune) ||
+            defender.boostsInPlay.some(b => b.card.boost && b.card.boost.stunImmune);
+          const ans = yield {
+            type: 'optional_kunai_spend', timing: 'before', playerId: attacker.id, max,
+            powPer: spec.powPer || 0, rangeMaxPer: spec.rangeMaxPer || 0,
+            cardName: attCard.name, cardKey: attCard.key,
+            dist: curDist,
+            cardRange: effRangeBand.minR != null ? [effRangeBand.minR, effRangeBand.maxR] : null,
+            currentPow: (attStats.pow || 0) + (ctx.powBonus || 0),
+            defenderArm: attStats.ignoreArmor ? 0 : (defStats.arm || 0),
+            defenderGrd: (ctx.ignoreGuardThisHit || attStats.ignoreGuard) ? 0 : (defStats.grd || 0),
+            defenderLife: defender.life,
+            defenderStunImmune: defStunImmune,
+            isFirstActivation: whoTag === first,
+          };
+          const want = Math.max(0, Math.min(max, (ans && typeof ans === 'object' ? ans.amount : ans) | 0));
+          if (want > 0) {
+            const spent = engine.spendKunai(attacker, want, attCard.name);
+            if (spent > 0) {
+              const pBonus = spent * (spec.powPer || 0);
+              const rBonus = spent * (spec.rangeMaxPer || 0);
+              ctx.powBonus += pBonus;
+              attacker.strikeState.beforeKunaiPowBonus = (attacker.strikeState.beforeKunaiPowBonus || 0) + pBonus;
+              attacker.strikeState.beforeKunaiRangeMaxBonus = (attacker.strikeState.beforeKunaiRangeMaxBonus || 0) + rBonus;
+            }
+          }
+        }
+      }
       if (attCard.hooks && attCard.hooks.bonusIfSideSwapped && (ctx.sideSwapped || attacker.strikeState.movedPastOpponent)) {
         const bsw = attCard.hooks.bonusIfSideSwapped;
         if (bsw.pow) ctx.powBonus += bsw.pow;
+        if (bsw.grd) attStats.grd += bsw.grd;
         if (bsw.ignoreGuard) ctx.ignoreGuardThisHit = true;
       }
       if (attCriticalPaid && attCard.critical && attCard.critical.before) attCard.critical.before(ctx);
@@ -3675,6 +4230,11 @@ class Engine {
         } else if (attCard.hooks && attCard.hooks.hit) {
           attCard.hooks.hit(ctx);
         }
+        if (defender.life <= 0 || engine.gameOver) {
+          if (whoTag === first) secondHappens = false;
+          if (!koWinnerId) koWinnerId = attacker.id;
+          return;
+        }
         if (attCriticalPaid && attCard.critical && attCard.critical.hit) attCard.critical.hit(ctx);
         // Axl Bomber's "Hit: ... You may spend 1 Gauge. If you do, Advantage." —
         // a genuine cost/benefit yielded choice (see cards.js's AXL header
@@ -3754,6 +4314,12 @@ class Engine {
           if (b.card.boost.onHit) {
             b.card.boost.onHit(ctx);
           }
+        }
+        if (attChar.usesWhirlwind && attacker.whirlwindPos != null && defender.pos === attacker.whirlwindPos) {
+          ctx.powBonus += 1;
+        }
+        if (attacker.strikeState && attacker.strikeState.tailwindPowBonus) {
+          ctx.powBonus += attacker.strikeState.tailwindPowBonus;
         }
         ctx.hitLanded = true;
         const rawHitPowBonus = ctx.powBonus || 0;
@@ -3878,17 +4444,18 @@ class Engine {
           if (defChar && defChar.onWasHitAtRange1) {
             defChar.onWasHitAtRange1(engine, attacker, defender);
           }
-          if (defCard && defCard.hooks && defCard.hooks.onWasHitAtRange1) {
+          if (attacker.life > 0 && defCard && defCard.hooks && defCard.hooks.onWasHitAtRange1) {
             defCard.hooks.onWasHitAtRange1(ctx);
           }
           for (const b of defender.boostsInPlay) {
-            if (b.card && b.card.boost && b.card.boost.onWasHitAtRange1) {
+            if (attacker.life > 0 && b.card && b.card.boost && b.card.boost.onWasHitAtRange1) {
               b.card.boost.onWasHitAtRange1(ctx);
             }
           }
-          if (attacker.life <= 0 && !koWinnerId) {
-            koWinnerId = defender.id;
+          if (attacker.life <= 0) {
+            if (!koWinnerId) koWinnerId = defender.id;
             if (whoTag === first) secondHappens = false;
+            return;
           }
         }
       } else {
@@ -3938,6 +4505,33 @@ class Engine {
           dmg, grd, immune: !!(dmg > grd && stunImmune),
         });
       }
+      if (ctx.hitLanded && defender.life > 0 && attacker.life > 0 && !engine.gameOver &&
+          attCard.hooks && attCard.hooks.hitOptionalKunaiSpend && (attacker.kunai || 0) > 0) {
+        const spec = attCard.hooks.hitOptionalKunaiSpend;
+        const max = Math.min(spec.max || 6, attacker.kunai || 0);
+        if (max > 0) {
+          const ans = yield {
+            type: 'optional_kunai_spend', timing: 'hit', playerId: attacker.id, max,
+            grantsAdvantage: !!spec.grantsAdvantage, lifeLossPer: spec.lifeLossPer || 0,
+            cardName: attCard.name, cardKey: attCard.key,
+            defenderLife: defender.life,
+          };
+          const want = Math.max(0, Math.min(max, (ans && typeof ans === 'object' ? ans.amount : ans) | 0));
+          if (want > 0) {
+            const spent = engine.spendKunai(attacker, want, attCard.name);
+            if (spent > 0) {
+              if (spec.grantsAdvantage) engine.grantAdvantage(attacker, attCard.name);
+              if (spec.lifeLossPer) {
+                engine.loseLife(defender, spent * spec.lifeLossPer, attCard.name);
+                if (defender.life <= 0) {
+                  if (whoTag === first) secondHappens = false;
+                  koWinnerId = attacker.id;
+                }
+              }
+            }
+          }
+        }
+      }
       if (attCard.hooks && attCard.hooks.interactiveAfter === 'hadoken_recycle') {
         if (ctx.hitLanded && defender.life > 0) {
           const wantsRecycle = yield {
@@ -3949,11 +4543,14 @@ class Engine {
             attacker.deck.push(baseCard);
             if (!Array.isArray(attacker.knownDeckTop)) attacker.knownDeckTop = [];
             attacker.knownDeckTop.push(baseCard.key);
+            if (!Array.isArray(attacker.publicKnownDeckTop)) attacker.publicKnownDeckTop = [];
+            attacker.publicKnownDeckTop.push(baseCard.key);
             engine.recycleHadoken(attacker);
             ctx.attackGoesToGauge = false; // returned to deck instead of gauge
           }
         }
       } else if (attCard.hooks && attCard.hooks.after) {
+        ctx.opponentStunned = stunnedPlayerId === defender.id;
         attCard.hooks.after(ctx);
       }
       const attSelForFuha = whoTag === 'A' ? attackerSel : defenderSel;
@@ -3982,6 +4579,72 @@ class Engine {
         attStats.arm = 0;
       }
       if (attCriticalPaid && attCard.critical && attCard.critical.after) attCard.critical.after(ctx);
+      if (attacker.life > 0 && defender.life > 0 && !koWinnerId) {
+        if (attBaseKey === 'rashid_arabian_cyclone') {
+          const choice = yield {
+            type: 'named_choice_effect',
+            playerId: attacker.id,
+            promptText: 'Arabian Cyclone — After:',
+            options: [
+              { key: 'advance', label: 'Advance 2' },
+              { key: 'retreat', label: 'Retreat 2' },
+            ],
+            allowDecline: true,
+          };
+          if (choice === 'advance') engine.advanceSelf(attacker, defender, 2, true);
+          else if (choice === 'retreat') engine.retreatSelf(attacker, defender, 2);
+        } else if (attBaseKey === 'rashid_whirlwind_shot' && attCriticalPaid) {
+          const { spaces, stepBySpace } = engine.getAdvanceSpaces(attacker, defender, 0, 2);
+          const defaultSpace = engine.chooseDefaultTeleportSpace(attacker, defender, spaces, null);
+          const answer = yield {
+            type: 'self_move', timing: 'after', mode: 'advance',
+            playerId: attacker.id, cardName: `${attCard.name} (Critical)`, cardKey: attCard.key,
+            spaces, stepBySpace, selfPos: attacker.pos, opponentPos: defender.pos, defaultSpace,
+          };
+          const targetPos = (Number.isInteger(answer) && spaces.includes(answer)) ? answer : defaultSpace;
+          const steps = stepBySpace[targetPos] != null ? stepBySpace[targetPos] : 0;
+          if (steps > 0) engine.advanceSelf(attacker, defender, steps, true);
+        } else if (attBaseKey === 'rashid_arabian_skyhigh' && attCriticalPaid) {
+          const wantsRetreat = yield {
+            type: 'optional_retreat', playerId: attacker.id, cardName: `${attCard.name} (Critical)`,
+            amount: 2,
+          };
+          if (wantsRetreat) engine.retreatSelf(attacker, defender, 2);
+        } else if (attBaseKey === 'rashid_ysaar') {
+          if (attacker.whirlwindPos != null && attacker.whirlwindPos !== defender.pos) {
+            const wwChoice = yield {
+              type: 'named_choice_effect',
+              playerId: attacker.id,
+              promptText: 'Ysaar — Move Whirlwind toward opponent:',
+              options: [
+                { key: 'move_1', label: 'Move Whirlwind 1' },
+                { key: 'move_2', label: 'Move Whirlwind 2' },
+              ],
+              allowDecline: true,
+            };
+            if (wwChoice === 'move_1') engine.moveWhirlwindToward(attacker, defender, 1, 'Ysaar');
+            else if (wwChoice === 'move_2') engine.moveWhirlwindToward(attacker, defender, 2, 'Ysaar');
+          }
+          const { spaces, stepBySpace } = engine.getAdvanceSpaces(attacker, defender, 0, 2);
+          const defaultSpace = engine.chooseDefaultTeleportSpace(attacker, defender, spaces, null);
+          const answer = yield {
+            type: 'self_move', timing: 'after', mode: 'advance',
+            playerId: attacker.id, cardName: attCard.name, cardKey: attCard.key,
+            spaces, stepBySpace, selfPos: attacker.pos, opponentPos: defender.pos, defaultSpace,
+          };
+          const targetPos = (Number.isInteger(answer) && spaces.includes(answer)) ? answer : defaultSpace;
+          const steps = stepBySpace[targetPos] != null ? stepBySpace[targetPos] : 0;
+          if (steps > 0) engine.advanceSelf(attacker, defender, steps, true);
+        }
+        if (attacker.strikeState && attacker.strikeState.movedPastOpponent) {
+          for (const b of attacker.boostsInPlay) {
+            if (b.card.boost && b.card.boost.drawOnPassThrough) {
+              engine.draw(attacker, b.card.boost.drawOnPassThrough);
+              engine.logMsg(`${attacker.name} draws ${b.card.boost.drawOnPassThrough} (${b.card.name})!`, 'draw', attacker.id);
+            }
+          }
+        }
+      }
       // Character-level After clause (Jin's Exceed "After: Draw 1"), and the
       // After granted by a paid set-time option (Jin's Innate buys "After: Draw 2").
       // Both are ungated by card type, matching their printed text.
@@ -4128,14 +4791,16 @@ class Engine {
     const charD = CHARACTERS[D.characterKey];
     if (!koWinnerId && !this.gameOver && A.life > 0 && D.life > 0) {
       if (charA && charA.onAfterStrike) {
-        yield* charA.onAfterStrike(this, A, D, { opponentStunned: stunnedPlayerId === D.id });
+        yield* charA.onAfterStrike(this, A, D, { opponentStunned: stunnedPlayerId === D.id, wasStunned: stunnedPlayerId === A.id });
       }
       if (charD && charD.onAfterStrike) {
-        yield* charD.onAfterStrike(this, D, A, { opponentStunned: stunnedPlayerId === A.id });
+        yield* charD.onAfterStrike(this, D, A, { opponentStunned: stunnedPlayerId === A.id, wasStunned: stunnedPlayerId === D.id });
       }
     }
     resetStrikeState(A);
     resetStrikeState(D);
+    A._inStrike = false;
+    D._inStrike = false;
     // "Revert during cleanup" (Happy Chaos's Exceed, Nagoriyuki's Zansetsu): the effect
     // sets `revertPending` when it happens; the Revert itself lands here, once the Strike
     // is fully resolved, so nothing mid-Strike sees the Exceed state change under it.
@@ -4313,14 +4978,17 @@ class Engine {
         : (Array.isArray(p.boostEntries) ? p.boostEntries.map(e => ({ ...e })) : null),
       astralState: p.astralState || astralState,
       eddiePos: p.eddiePos != null ? p.eddiePos : null,
+      whirlwindPos: p.whirlwindPos != null ? p.whirlwindPos : null,
       hasChargedCard: !!(p.chargedCard || p.hasChargedCard),
       fuhaKeys: mapZoneKeys(p.fuhaCards || p.fuhaKeys),
+      kunai: p.kunai || 0,
       activeBoostMods: p.activeBoostMods || activeBoostMods,
-      knownDeckTop: Array.isArray(p.knownDeckTop) ? p.knownDeckTop.slice() : [],
+      knownDeckTop: Array.isArray(p.publicKnownDeckTop) ? p.publicKnownDeckTop.slice() : [],
     };
     if (isActor) {
       base.handKeys = p.handKeys ? p.handKeys.slice() : mapZoneKeys(p.hand);
       base.chargedCardKey = p.chargedCard ? p.chargedCard.key : (p.chargedCardKey || null);
+      base.knownDeckTop = Array.isArray(p.knownDeckTop) ? p.knownDeckTop.slice() : [];
       base.knownDeckBottom = Array.isArray(p.knownDeckBottom) ? p.knownDeckBottom.slice() : [];
       base.canceledThisTurn = !!(p.turnState ? p.turnState.canceledThisTurn : p.canceledThisTurn);
       base.actionStrikeThisTurn = !!(p.turnState ? p.turnState.actionStrikeThisTurn : p.actionStrikeThisTurn);
@@ -4435,6 +5103,18 @@ class Engine {
         setOptionRangeBonus: ss.setOptionRangeBonus,
         setOptionAfter: ss.setOptionAfter,
         wasHit: ss.wasHit,
+        movedThisStrike: ss.movedThisStrike,
+        movedPastOpponent: ss.movedPastOpponent,
+        immuneToMinRangeAtLeast: ss.immuneToMinRangeAtLeast,
+        edgePushTriggeredThisStrike: ss.edgePushTriggeredThisStrike,
+        kunaiSpentThisStrike: ss.kunaiSpentThisStrike || 0,
+        beforeKunaiPowBonus: ss.beforeKunaiPowBonus || 0,
+        beforeKunaiRangeMaxBonus: ss.beforeKunaiRangeMaxBonus || 0,
+        windEnhancedPowBonus: ss.windEnhancedPowBonus || 0,
+        wallJumpActive: !!ss.wallJumpActive,
+        tailwindPowBonus: ss.tailwindPowBonus || 0,
+        altairPowBonus: ss.altairPowBonus || 0,
+        altairIgnoreGuard: !!ss.altairIgnoreGuard,
       },
       turnState: {
         canceledThisTurn: ts.canceledThisTurn,
@@ -4450,13 +5130,16 @@ class Engine {
       astralCard: p.astralCard,
       _astralPending: p._astralPending,
       eddiePos: p.eddiePos,
+      whirlwindPos: p.whirlwindPos,
       chargedCard: p.chargedCard || null,
       fuhaCards: p.fuhaCards && p.fuhaCards.length ? p.fuhaCards.slice() : [],
+      kunai: p.kunai || 0,
       aiObs: [],
       revealedHand: null,
       knownHandKeys: p.knownHandKeys && p.knownHandKeys.length ? p.knownHandKeys.slice() : [],
       excludedHandKeys: p.excludedHandKeys && p.excludedHandKeys.length ? p.excludedHandKeys.slice() : [],
       knownDeckTop: p.knownDeckTop && p.knownDeckTop.length ? p.knownDeckTop.slice() : [],
+      publicKnownDeckTop: p.publicKnownDeckTop && p.publicKnownDeckTop.length ? p.publicKnownDeckTop.slice() : [],
       knownDeckBottom: p.knownDeckBottom && p.knownDeckBottom.length ? p.knownDeckBottom.slice() : [],
       tendencies: null,
     };
@@ -4605,6 +5288,7 @@ class Engine {
       p.advantage = !!snap.advantage;
       p.extraActionsRemaining = snap.extraActionsRemaining || 0;
       p.eddiePos = snap.eddiePos != null ? snap.eddiePos : null;
+      p.whirlwindPos = snap.whirlwindPos != null ? snap.whirlwindPos : null;
       if (isActorSide) {
         p.turnState.canceledThisTurn = !!snap.canceledThisTurn;
         p.turnState.actionStrikeThisTurn = !!snap.actionStrikeThisTurn;
@@ -4614,6 +5298,7 @@ class Engine {
       p.overdrive = (snap.overdriveKeys || []).map(k => Engine.createCardInstance(snap.characterKey, k, () => e.nextUid()));
       p.sealedCards = (snap.sealedKeys || []).map(k => Engine.createCardInstance(snap.characterKey, k, () => e.nextUid()));
       p.fuhaCards = (snap.fuhaKeys || []).map(k => Engine.createCardInstance(snap.characterKey, k, () => e.nextUid()));
+      p.kunai = snap.kunai || 0;
 
       if (Array.isArray(snap.boostEntries) && snap.boostEntries.length > 0) {
         p.boostsInPlay = snap.boostEntries.map(be => {
@@ -4643,6 +5328,7 @@ class Engine {
       }
 
       p.knownDeckTop = Array.isArray(snap.knownDeckTop) ? snap.knownDeckTop.slice() : [];
+      p.publicKnownDeckTop = isActorSide ? [] : (Array.isArray(snap.knownDeckTop) ? snap.knownDeckTop.slice() : []);
       p.knownDeckBottom = Array.isArray(snap.knownDeckBottom) ? snap.knownDeckBottom.slice() : [];
       p.knownHandKeys = Array.isArray(snap.knownHandKeys) ? snap.knownHandKeys.slice() : [];
       p.excludedHandKeys = Array.isArray(snap.excludedHandKeys) ? snap.excludedHandKeys.slice() : [];
@@ -5151,6 +5837,12 @@ class Engine {
     if (action.type === 'prepare') {
       this.startRound();
       this.draw(player, 1);
+      if (this.usesWhirlwind(player) && !this.gameOver) {
+        const wd = action.windDraft != null
+          ? action.windDraft
+          : (typeof opts.chooseWindDraft === 'function' ? opts.chooseWindDraft(this, player, opp) : 'place_ahead');
+        this.applyWindDraft(player, opp, wd);
+      }
       this.recordObservation(player, {
         type: 'prepare',
         handAfter: player.hand.length,
@@ -5172,6 +5864,14 @@ class Engine {
       if (!this.canExceed(player)) return { ok: false, reason: 'cannot_exceed' };
       this.startRound();
       const res = this.doExceed(player, { deferHandToGauge: true });
+      if (this.usesWhirlwind(player) && !this.gameOver) {
+        const exW = action.exceedWhirlwind !== undefined
+          ? action.exceedWhirlwind
+          : (typeof opts.chooseExceedWhirlwind === 'function'
+            ? opts.chooseExceedWhirlwind(this, player, opp)
+            : { kind: 'place', space: this.clampPos(player.pos + (opp.pos >= player.pos ? 1 : -1)) });
+        this.applyExceedWhirlwind(player, opp, exW);
+      }
       if (res.mayHandToGauge && player.hand.length > 0) {
         let pickUid = action.handToGaugeUid || null;
         if (!pickUid && action.handToGaugeKey) {
@@ -5252,9 +5952,11 @@ class Engine {
     }
 
     if (action.type === 'move') {
+      player._tailwindUsedThisAction = false;
       let dir = action.direction || null;
       let steps = action.steps || 0;
       let force = 0;
+      let usedTailwind = false;
 
       if (Number.isInteger(action.targetSpace)) {
         const ts = action.targetSpace;
@@ -5272,12 +5974,16 @@ class Engine {
         if (dir === 'advance') {
           const sim = this.simulateAdvance(player.pos, opp.pos, steps, player);
           if (sim.pos !== ts || sim.force <= 0) return { ok: false, reason: 'move_blocked' };
-          force = sim.force;
+          const tw = this.paidMoveCostWithTailwind(player, opp, 'advance', steps);
+          force = tw.force;
+          usedTailwind = tw.tailwind;
         } else {
           const retDir = player.pos <= opp.pos ? -1 : 1;
           const targetPos = this.clampPos(player.pos + retDir * steps);
           if (targetPos !== ts) return { ok: false, reason: 'move_blocked' };
-          force = Math.abs(targetPos - player.pos);
+          const tw = this.paidMoveCostWithTailwind(player, opp, 'retreat', steps);
+          force = tw.force;
+          usedTailwind = tw.tailwind;
         }
       } else if (dir === 'advance' || dir === 'retreat') {
         const maxAllowed = this.maxUsefulSpaces(player, opp, dir);
@@ -5286,9 +5992,13 @@ class Engine {
         if (dir === 'advance') {
           const sim = this.simulateAdvance(player.pos, opp.pos, steps, player);
           if (sim.pos === player.pos || sim.force <= 0) return { ok: false, reason: 'move_blocked' };
-          force = sim.force;
+          const tw = this.paidMoveCostWithTailwind(player, opp, 'advance', steps);
+          force = tw.force;
+          usedTailwind = tw.tailwind;
         } else {
-          force = steps;
+          const tw = this.paidMoveCostWithTailwind(player, opp, 'retreat', steps);
+          force = tw.force;
+          usedTailwind = tw.tailwind;
         }
       } else {
         return { ok: false, reason: 'missing_move_spec' };
@@ -5298,6 +6008,10 @@ class Engine {
       if (!uids) return { ok: false, reason: 'insufficient_force_for_move' };
       this.startRound();
       this.payForceFromHandOrGauge(player, uids, 'move');
+      if (usedTailwind) {
+        player._tailwindUsedThisAction = true;
+        this.logMsg(`${player.name}'s Tailwind extends Move by 1!`, 'move', player.id);
+      }
       if (dir === 'advance') this.advanceSelfPaid(player, opp, steps);
       else this.retreatSelfPaid(player, opp, steps);
       if (dir === 'advance' && player._lastPaidMoveCrossed && !this.gameOver && char && char.mayStrikeOnMovePassThrough && char.mayStrikeOnMovePassThrough(player)) {
@@ -5801,7 +6515,7 @@ class Engine {
         const oppPublic = publicInfoOf(opp, engine);
         const mods = engine.activeBoostMods(player);
         const choiceKind = card.boost && card.boost.choice && card.boost.choice.kind;
-        let namedKey = null, namedRange = null, targetBoostUid = null, pushPullDirection = null, moveDirection = null, bonusForceUids = null, eddieSpace = null, handToGaugeUid = undefined, advanceSteps = undefined, teleportSpace = undefined, oppDiscardUid = undefined;
+        let namedKey = null, namedRange = null, targetBoostUid = null, pushPullDirection = null, moveDirection = null, bonusForceUids = null, eddieSpace = null, handToGaugeUid = undefined, advanceSteps = undefined, teleportSpace = undefined, oppDiscardUid = undefined, whirlwindChoice = undefined, whirlwindDelta = undefined;
         if (choiceKind === 'card_name') {
           const oppPool = [];
           const seen = new Set();
@@ -5849,6 +6563,20 @@ class Engine {
             rng: effRng,
             randomness,
           });
+        } else if (choiceKind === 'whirlwind_scouter') {
+          const dirToOpp = opp.pos >= player.pos ? 1 : -1;
+          if (player.whirlwindPos == null) {
+            whirlwindChoice = 'place';
+          } else {
+            const targetAhead = engine.clampPos(player.pos + dirToOpp);
+            const delta = Math.max(-2, Math.min(2, targetAhead - player.whirlwindPos));
+            if (delta !== 0) {
+              whirlwindChoice = 'move';
+              whirlwindDelta = delta;
+            } else {
+              whirlwindChoice = 'place';
+            }
+          }
         } else if (choiceKind === 'self_advance') {
           const minSt = (card.boost.choice && card.boost.choice.min) || 0;
           const maxSt = (card.boost.choice && card.boost.choice.max) || 2;
@@ -5906,7 +6634,7 @@ class Engine {
         if (card.boost && card.boost.optionalForceSpend) {
           bonusForceUids = chooseOptionalBoostForceSpend({ player, oppPublic, card, baseForceUids });
         }
-        return { namedCardKey: namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid, advanceSteps, teleportSpace, oppDiscardUid };
+        return { namedCardKey: namedKey, namedRange, targetBoostUid, pushPullDirection, moveDirection, bonusForceUids, eddieSpace, handToGaugeUid, advanceSteps, teleportSpace, oppDiscardUid, whirlwindChoice, whirlwindDelta };
       },
       chooseChargeCardUid(engine, player, opp) {
         return engine.chooseDefaultChargeCard(player, opp);
@@ -5969,7 +6697,10 @@ class Engine {
       },
       chooseStrike(engine, player, opp, { iAmInitiator, handOverride = null, oppKnownStrike = null, activeReadingKey = null }) {
         const hand = handOverride || player.hand;
-        if (!hand || hand.length === 0) return { type: 'wildswing' };
+        if (!hand || hand.length === 0) {
+          if (player.chargedCard) return { type: 'charged' };
+          return { type: 'wildswing' };
+        }
         const oppPublic = publicInfoOf(opp, engine);
         const { selection } = chooseStrikeSelection({
           hand,
@@ -6191,6 +6922,22 @@ class Engine {
       } else {
         sel.fuhaSpent = 0;
       }
+      if (pChar && pChar.hasKunai && (player.kunai || 0) >= 1 && !sel.fromWildSwing && !sel.card.alwaysMiss) {
+        let wantKunai = 'none';
+        if (rawChoice && rawChoice.kunaiMode) {
+          wantKunai = rawChoice.kunaiMode;
+        } else if (typeof policy.chooseKunaiMode === 'function') {
+          wantKunai = policy.chooseKunaiMode(e, player, opp, sel.card, isInitiator) || 'none';
+        }
+        const valid = player.exceeded ? (wantKunai === 'both' ? 'both' : 'none') : ((wantKunai === 'pow' || wantKunai === 'spd') ? wantKunai : 'none');
+        if (valid !== 'none' && e.spendSetTimeKunai(player)) {
+          sel.kunaiMode = valid;
+        } else {
+          sel.kunaiMode = 'none';
+        }
+      } else {
+        sel.kunaiMode = 'none';
+      }
       return sel;
     };
 
@@ -6409,6 +7156,10 @@ class Engine {
           actionCounts[pid].exceed++;
           e.startRound();
           const res = e.doExceed(player, { deferHandToGauge: true });
+          if (e.usesWhirlwind(player) && !e.gameOver) {
+            const dir = opp.pos >= player.pos ? 1 : -1;
+            e.applyExceedWhirlwind(player, opp, { kind: 'place', space: e.clampPos(player.pos + dir) });
+          }
           if (res.mayHandToGauge) {
             const pickUid = policy.chooseExceedHandToGaugeUid(e, player, opp);
             const idx = pickUid ? player.hand.findIndex(c => c.uid === pickUid) : -1;
@@ -6595,11 +7346,13 @@ class Engine {
             const dir = movingTowardOpp ? 'advance' : 'retreat';
             const crossed = (player.pos < opp.pos && ts > opp.pos) || (player.pos > opp.pos && ts < opp.pos);
             const steps = Math.abs(ts - player.pos) - (crossed ? 1 : 0);
-            const force = dir === 'advance' ? e.simulateAdvance(player.pos, opp.pos, steps, player).force : steps;
+            const tw = e.paidMoveCostWithTailwind(player, opp, dir, steps);
+            const force = tw.force;
             const uids = steps > 0 ? policy.chooseForcePayment(e, player, opp, force, null, { afterEndTurnDraw: true }) : null;
             if (uids && steps > 0) {
               e.startRound();
               e.payForceFromHandOrGauge(player, uids, 'move');
+              if (tw.tailwind) player._tailwindUsedThisAction = true;
               if (dir === 'advance') e.advanceSelfPaid(player, opp, steps);
               else e.retreatSelfPaid(player, opp, steps);
               moved = true;
@@ -6817,6 +7570,12 @@ class Engine {
           actionCounts[pid].prepare++;
           e.startRound();
           e.draw(player, 1);
+          if (e.usesWhirlwind(player) && !e.gameOver) {
+            const wd = player.whirlwindPos != null && player.whirlwindPos !== opp.pos && Math.abs(player.whirlwindPos - player.pos) <= 2
+              ? (player.exceeded ? 'move_2' : 'move_1')
+              : 'place_ahead';
+            e.applyWindDraft(player, opp, wd);
+          }
           e.recordObservation(player, {
             type: 'prepare',
             handAfter: player.hand.length,
